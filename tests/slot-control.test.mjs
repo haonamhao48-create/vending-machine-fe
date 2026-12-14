@@ -5,7 +5,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ApiError, configureClient } from '../src/api/client.ts'
-import { authApi, batchesApi, inventoryApi, machinesApi, maintenanceCommandsApi, notificationsApi, optionsApi, ordersApi, slotsApi, workOrdersApi } from '../src/api/resources.ts'
+import { toOptionRow, authApi, batchesApi, inventoryApi, machinesApi, maintenanceCommandsApi, notificationsApi, optionsApi, ordersApi, slotsApi, workOrdersApi } from '../src/api/resources.ts'
 import { createMockFetcher, parseSelection } from '../src/api/mock/fetcher.ts'
 import { MOCK_ACCOUNTS, MOCK_PASSWORDS } from '../src/api/mock/seed.ts'
 import { createAttempts } from '../src/admin/maintenance-commands.ts'
@@ -240,7 +240,7 @@ test('options: at most 20 short rows, narrowed by q', async () => {
   await signIn(state, 'admin')
   const machines = await optionsApi.machines({})
   assert.ok(machines.length > 0 && machines.length <= 20)
-  assert.deepEqual(Object.keys(machines[0]).sort(), ['code', 'id', 'name'].filter(field => field in machines[0]).sort())
+  assert.deepEqual(Object.keys(machines[0]).sort(), ['code', 'detail', 'id', 'name'])
   const one = await optionsApi.machines({ q: machines[0].code })
   assert.ok(one.some(row => row.id === machines[0].id))
   assert.equal((await optionsApi.machines({ q: 'không-có-máy-này' })).length, 0)
@@ -250,6 +250,16 @@ test('options: at most 20 short rows, narrowed by q', async () => {
   assert.ok(batches.length <= 20)
   const staff = await optionsApi.users({ role: 'STAFF' })
   assert.ok(staff.some(row => row.id === STAFF))
+  assert.ok(staff.every(row => row.name), 'every staff choice has a label')
+})
+
+test('options: rows of the real BE get a label (fullName, sku, batchCode)', () => {
+  assert.deepEqual(toOptionRow({ id: 'u1', fullName: 'Nguyễn Văn A', email: 'a@x.vn', roles: ['STAFF'] }), { id: 'u1', code: 'a@x.vn', name: 'Nguyễn Văn A', detail: null })
+  assert.equal(toOptionRow({ id: 'u2', email: 'b@x.vn' }).name, 'b@x.vn')
+  assert.deepEqual(toOptionRow({ id: 'p1', sku: 'TAO-01', name: 'Táo' }), { id: 'p1', code: 'TAO-01', name: 'Táo', detail: null })
+  const batch = toOptionRow({ id: 'b1', batchCode: 'LOT-1', remaining: 5, expiresAt: '2026-12-20T00:00:00Z' })
+  assert.equal(batch.code, 'LOT-1'); assert.equal(batch.name, 'còn 5 hộp'); assert.equal(batch.detail, '2026-12-20T00:00:00Z')
+  assert.deepEqual(toOptionRow({ id: 'm1', code: 'M1', name: 'Máy 1' }), { id: 'm1', code: 'M1', name: 'Máy 1', detail: null })
 })
 
 test('work order history is paged, newest first', async () => {

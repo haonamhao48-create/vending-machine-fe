@@ -302,17 +302,21 @@ function optionRows<T>(rows: readonly T[], query: URLSearchParams, view: (row: T
 }
 const OPTION_ROUTES: Route[] = [
   route('GET', '/machines/options', 'any', ctx => optionRows(ctx.store.machines, ctx.query, machine => ({ id: machine.id!, code: machine.code, name: machine.name ?? machine.code ?? '' }))),
-  route('GET', '/products/options', 'any', ctx => optionRows(ctx.store.products.filter(product => ctx.query.get('activeOnly') !== 'true' || product.status === 'ACTIVE'), ctx.query,
+  route('GET', '/products/options', 'any', ctx => optionRows(ctx.store.products.filter(product => ctx.query.get('includeInactive') === 'true' || product.status === 'ACTIVE'), ctx.query,
     product => ({ id: product.id!, code: product.sku, name: product.name ?? '' }))),
-  route('GET', '/batches/options', 'any', ctx => {
+  route('GET', '/product-batches/options', 'any', ctx => {
     const productId = ctx.query.get('productId')
     const rows = ctx.store.batches.filter(batch => !productId || batch.productId === productId).sort((a, b) => a.expiresAt.localeCompare(b.expiresAt))
     const q = fold((ctx.query.get('q') ?? '').trim())
     return ok(rows.map(batch => ({ id: batch.id, code: batch.batchCode, name: batch.productName, detail: batch.expiresAt }))
       .filter(row => !q || fold(`${row.code} ${row.name}`).includes(q)).slice(0, 20))
   }),
-  route('GET', '/users/options', 'admin', ctx => optionRows(ctx.store.users.filter(user => user.status === 'ACTIVE' && (!ctx.query.get('role') || user.roles.some(role => role.replace(/^ROLE_/, '') === ctx.query.get('role')))),
-    ctx.query, user => ({ id: user.id!, code: user.email, name: user.fullName ?? user.email ?? '' }))),
+  // Shape of the real BE (UserOptionResponse): fullName, email, roles.
+  route('GET', '/users/options', 'admin', ctx => {
+    const reply = optionRows(ctx.store.users.filter(user => user.status === 'ACTIVE' && (!ctx.query.get('role') || user.roles.some(role => role.replace(/^ROLE_/, '') === ctx.query.get('role')))),
+      ctx.query, user => ({ id: user.id!, code: user.email, name: user.fullName ?? user.email ?? '' }))
+    return ok((reply.data as { id: string; code?: string | null; name: string }[]).map(row => ({ id: row.id, fullName: row.name, email: row.code, roles: [ctx.query.get('role') ?? 'STAFF'] })))
+  }),
 ]
 
 export const routes: Route[] = [

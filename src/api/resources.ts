@@ -588,12 +588,26 @@ export const salesReportsApi = {
 }
 
 // Đợt 4 (ĐX-9): pickers search on the server (at most 20 short rows) instead of loading 100 records.
+// The rows of the BE differ by kind (UserOptionResponse: fullName/email, ProductOptionResponse: sku/name,
+// ProductBatchOptionResponse: batchCode/remaining, MachineOptionResponse: code/name): `toOptionRow` turns each into the
+// one OptionRow the pickers read, so a staff account never shows as a blank choice. BE has no `activeOnly`: it returns
+// ACTIVE rows unless includeInactive=true, so activeOnly: false (filters) asks for the inactive ones too.
+type RawOptionRow = Partial<OptionRow> & { fullName?: string | null; email?: string | null; sku?: string | null; batchCode?: string | null; remaining?: number | null; expiresAt?: string | null }
+export function toOptionRow(row: RawOptionRow): OptionRow {
+  const code = row.code ?? row.sku ?? row.batchCode ?? row.email ?? null
+  const batchName = row.batchCode != null && row.name == null ? (row.remaining != null ? `còn ${row.remaining} hộp` : row.batchCode) : undefined
+  const name = row.name ?? row.fullName ?? batchName ?? row.email ?? code ?? ''
+  return { id: row.id ?? '', code: code === name ? null : code, name, detail: row.detail ?? row.expiresAt ?? null }
+}
 const optionsOf = (path: string) => (query: OptionsQuery = {}, signal?: AbortSignal) =>
-  api.get<OptionRow[]>(path, { q: query.q?.trim() || undefined, productId: query.productId || undefined, role: query.role || undefined, activeOnly: query.activeOnly || undefined }, signal)
+  api.get<RawOptionRow[] | null>(path, {
+    q: query.q?.trim() || undefined, productId: query.productId || undefined, role: query.role || undefined,
+    includeInactive: query.activeOnly === false ? true : undefined,
+  }, signal).then(rows => (rows ?? []).map(toOptionRow).filter(row => row.id))
 export const optionsApi = {
   machines: optionsOf('/machines/options'),
   products: optionsOf('/products/options'),
-  batches: optionsOf('/batches/options'),
+  batches: optionsOf('/product-batches/options'),
   users: optionsOf('/users/options'),
 }
 export type { GateCommandBody, GateOperation, LoadedBowls, OptionRow, OptionsQuery, RemovedBowls, StuckOrder } from './drafts/slot-control'
