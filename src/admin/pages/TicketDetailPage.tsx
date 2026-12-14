@@ -143,7 +143,11 @@ function TicketDetailPage({ ticketId }: { ticketId: string }) {
 function RestockEntry({ ticket, viewer }: { ticket: WorkOrder; viewer: TicketViewer }) {
   const summary = ticket.restockSummary
   const closed = isClosed(ticket)
-  const executes = mayExecute(ticket, viewer) && !!ticket.assignee
+  // The step-by-step restock opens only once the assignee has accepted (Nhận việc): while the work order waits for
+  // them (ASSIGNED) or went back to OPEN after Từ chối, staff do not see it; managers still see the plan/progress link.
+  const accepted = ticket.status === 'ACCEPTED' || ticket.status === 'IN_PROGRESS'
+  if (!closed && !accepted && !viewer.canWrite) return null
+  const executes = mayExecute(ticket, viewer) && !!ticket.assignee && accepted
   const label = closed ? 'Xem đối chiếu nạp hàng' : executes ? 'Thực hiện nạp hàng từng bước' : 'Xem tiến độ nạp hàng'
   return <div className="mb-4 grid gap-2 rounded-lg border bg-muted/40 px-3.5 py-3 text-[13px]">
     <p>{summary?.lines
