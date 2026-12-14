@@ -42,7 +42,9 @@ function MyWorkPage() {
   </>
 
   const todo = sortTasks(state.data.content)
-  const machines = taskMachines(todo)
+  // Việc tại máy (slot actions such as Gỡ tô kẹt) only for work orders already accepted (Nhận việc): a work order still
+  // waiting for me (ASSIGNED) gives no machine work yet.
+  const machines = taskMachines(todo.filter(task => task.status === 'ACCEPTED' || task.status === 'IN_PROGRESS'))
   return <>
     {head}
     {state.error && <p role="status" className="-mt-2 mb-4 text-xs text-destructive">Chưa làm mới được ({errorMessage(state.error)}); đang hiện danh sách lần trước.</p>}
@@ -71,7 +73,7 @@ function TaskCard({ task }: { task: WorkOrder }) {
   const viewer = useTicketViewer()
   const flags = taskFlags(task)
   const restock = isRestock(task)
-  const action = restock ? { to: restockPath(task.id ?? ''), label: 'Thực hiện nạp hàng' } : { to: ticketPath(task.id), label: task.status === 'IN_PROGRESS' ? 'Tiếp tục phiếu' : task.status === 'ASSIGNED' ? 'Mở phiếu để nhận việc' : 'Mở phiếu để check-in' }
+  const action = restock && task.status !== 'ASSIGNED' ? { to: restockPath(task.id ?? ''), label: 'Thực hiện nạp hàng' } : { to: ticketPath(task.id), label: task.status === 'IN_PROGRESS' ? 'Tiếp tục phiếu' : task.status === 'ASSIGNED' ? 'Mở phiếu để nhận việc' : 'Mở phiếu để check-in' }
   const urgent = task.priority === 'URGENT' || task.priority === 'HIGH'
   return <article data-task={task.code} className={cn(CARD, 'w-full', task.overdue && 'border-destructive/50')}>
     <header className="flex items-start gap-3">
