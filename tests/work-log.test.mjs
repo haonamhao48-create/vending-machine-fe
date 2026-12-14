@@ -6,7 +6,8 @@ import { durationText, hasWorkLog, workLogPhotos } from '../src/admin/work-log.t
 test('work log shows once checked in (or for an order finished by the old flow)', () => {
   assert.equal(hasWorkLog({ status: 'ACCEPTED' }), false)
   assert.equal(hasWorkLog({ status: 'ASSIGNED' }), false)
-  assert.equal(hasWorkLog({ status: 'IN_PROGRESS', checkedInAt: '2026-12-04T03:00:00Z' }), true)
+  assert.equal(hasWorkLog({ status: 'IN_PROGRESS', checkedInAt: '2026-12-04T03:00:00Z' }), false, 'BE: 409 WORK_ORDER_NOT_FINISHED until DONE or CANCELLED')
+  assert.equal(hasWorkLog({ status: 'CANCELLED' }), false)
   assert.equal(hasWorkLog({ status: 'DONE' }), true)
   assert.equal(hasWorkLog({ status: 'CANCELLED', startedAt: '2026-12-04T03:00:00Z' }), true)
 })
