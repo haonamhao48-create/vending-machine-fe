@@ -19,7 +19,7 @@ import {
   NEW_LINE, RESTOCK_NOT_ASSIGNEE, RESTOCK_STALE, VARIANCE_REQUIRED, bowls, columnState, columnText, defaultQuantity, describeCompleteError, describeLineLoadError,
   describePlanError, differenceText, leftToLoad, lineInputBody, manualRestockLines, planConflictText, lineLoadBody, linkedAttention, openGates, reconcile, removedText, restockCompleteBody, restockPath,
   restockStep, shownStep, stepProgress, stepState, suggestionText, updateLineBody, validateLine, varianceField, typedLoad, lineBatchText,
-  freeSpaceOf, planLimitOf, planLimitText, removalRequiredText, removalTaskText,
+  freeSpaceOf, loadOverFreeText, planLimitOf, planLimitText, removalRequiredText, removalTaskText,
 } from '../src/admin/restock.ts'
 
 const yaml = readMonorepoFile('api-contract/api.yaml')?.replace(/\r\n/g, '\n')
@@ -396,4 +396,9 @@ test('#130 mock: a column not emptied in the work order plans only its free spac
   await rejects(restockApi.updateLine(WO_RESTOCK, added.id, { plannedQuantity: 3 }), 400, error => /free space/.test(error.fieldErrors.plannedQuantity ?? ''))
   // B1 is emptied in the work order: up to its capacity.
   assert.equal((await restockApi.updateLine(WO_RESTOCK, LINE_B1, { plannedQuantity: 10 })).plannedQuantity, 10)
+})
+
+test('#130 load above the free space: the count step explains it before sending', () => {
+  assert.equal(loadOverFreeText('A', 5), 'Ngăn A chỉ còn 5 hộp chỗ trống: nhập tối đa 5. Nếu thực tế ngăn còn chỗ, kiểm tra lại số tô đã ghi khi xả ngăn.')
+  assert.match(loadOverFreeText(undefined, 0), /^Ngăn đã đầy theo hệ thống/)
 })
