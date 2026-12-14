@@ -13,6 +13,7 @@ import type { RepeatUnit } from '../drafts/maintenance-repeat'
 import { copyPlanChecklist, planChecklistView, requireChecklist, reviewFields } from './work-order-evidence.ts'
 import { readImage } from './media.ts'
 import type { WorkLog, WorkOrderFlowEvent, WorkOrderFlowEventType, WorkOrderStatusRead } from '../drafts/work-order-flow'
+import { taskView } from './work-order-tasks.ts'
 import { addTasks, alertTasks, commandTaskScope, copyPlanTasks, planTaskViews, requireOperator, requireTasksDone, settleTasks, taskFields, taskReason, tasksOf } from './work-order-tasks.ts'
 import { refillSuggestion, settingsOf, thresholdOf } from './stock.ts'
 import { adminIds, notify, notifyWorkOrderEvent } from './notifications.ts'
@@ -284,6 +285,7 @@ function checkLine(ctx: HandlerContext, order: Pick<MockWorkOrder, 'id' | 'machi
   const slot = ctx.store.slots.find(candidate => candidate.id === slotId)
   if (slotId && (!slot || slot.machineId !== order.machineId)) form.reject('slotId', 'Slot does not belong to the machine of the work order')
   if (slot && planned > (slot.capacity ?? 0)) form.reject('plannedQuantity', `Must be at most the slot capacity (${slot.capacity})`)
+  else if (slot && planned > plannedLimit(ctx.store, order.id, slot, ctx.now)) form.reject('plannedQuantity', `Must be at most the free space of the slot (${plannedLimit(ctx.store, order.id, slot, ctx.now)})`)
   if (field && Object.keys(form.errors).length) throw new MockHttpError(400, 'Validation Failed', Object.fromEntries(Object.entries(form.errors).map(([key, message]) => [`${field}.${key}`, message])))
   form.done()
   if (slot!.status === 'INACTIVE') throw conflict(`SLOT_INACTIVE: slot ${slot!.slotCode} is INACTIVE`)
@@ -364,10 +366,49 @@ export function lineBatch(store: MockStore, line: Pick<MockRestockLine, 'batchId
       && store.items.filter(item => item.batchId === batch.id).length < batch.quantity && (batch as { saleStopped?: boolean }).saleStopped !== true)
     .sort((a, b) => a.expiresAt.localeCompare(b.expiresAt))[0]
 }
+// ---- #130: a column to empty before loading always has its removal task
+
+const REMOVAL_TYPES: readonly string[] = ['EMPTY_COLUMN', 'REMOVE_EXPIRED', 'REMOVE_DAMAGED']
+/** The column's removal task in the work order: OPEN first, then DONE, then SKIPPED. */
+function removalTaskOf(store: MockStore, workOrderId: string, slotId: string) {
+  const tasks = store.workOrderTasks.filter(task => task.workOrderId === workOrderId && task.slotId === slotId && REMOVAL_TYPES.includes(task.type))
+  return tasks.find(task => task.status === 'OPEN') ?? tasks.find(task => task.status === 'DONE') ?? tasks[0]
+}
+/** The column is emptied in this work order: it has an OPEN or DONE removal task, or its suggestion is EMPTY_THEN_LOAD. */
+function emptiedInOrder(store: MockStore, workOrderId: string, slot: MockStore['slots'][number], now: number): boolean {
+  const task = removalTaskOf(store, workOrderId, slot.id!)
+  if (task && task.status !== 'SKIPPED') return true
+  return refillSuggestion(store, slot, now).action === 'EMPTY_THEN_LOAD'
+}
+/** Adds the system EMPTY_COLUMN task "Xả ngăn trước khi nạp" to a column that must be emptied and has none OPEN or DONE. */
+function ensureRemovalTask(store: MockStore, workOrderId: string, slotId: string, now: number) {
+  const slot = store.slots.find(candidate => candidate.id === slotId)
+  if (!slot) return
+  const task = removalTaskOf(store, workOrderId, slotId)
+  if (task && task.status !== 'SKIPPED') return
+  if (refillSuggestion(store, slot, now).action !== 'EMPTY_THEN_LOAD') return
+  store.workOrderTasks.push({
+    id: newId(), workOrderId, slotId, type: 'EMPTY_COLUMN', status: 'OPEN', instructions: 'Xả ngăn trước khi nạp', removedCount: 0, skipReason: null,
+    doneAt: null, doneById: null, manualDone: false, createdById: null, version: 0, createdAt: iso(now),
+  })
+}
+/** Planned bowls of a line: up to the capacity of a column emptied in the work order, else up to its free space (400). */
+function plannedLimit(store: MockStore, workOrderId: string, slot: MockStore['slots'][number], now: number): number {
+  const capacity = slot.capacity ?? 0
+  return emptiedInOrder(store, workOrderId, slot, now) ? capacity : Math.max(capacity - presentItems(store, slot.id!).length, 0)
+}
+
 function lineView(store: MockStore, line: MockRestockLine, now: number) {
   const { loads, batchId: _set, ...rest } = line
   const batch = lineBatch(store, line, now)
-  return { ...rest, loads: loads.map(load => ({ ...load })), batchId: batch?.id ?? null, batchCode: batch?.batchCode ?? null, batchExpiresAt: batch?.expiresAt ?? null, batchChosen: !!line.batchId }
+  const slot = store.slots.find(candidate => candidate.id === line.slotId)
+  const physical = presentItems(store, line.slotId).length, capacity = slot?.capacity ?? 0
+  const task = removalTaskOf(store, line.workOrderId, line.slotId)
+  const removalTask = task ? { taskId: task.id, type: task.type, status: task.status, expectedCount: task.status === 'OPEN' ? taskView(store, task, now).expectedCount ?? null : null } : null
+  return {
+    ...rest, loads: loads.map(load => ({ ...load })), batchId: batch?.id ?? null, batchCode: batch?.batchCode ?? null, batchExpiresAt: batch?.expiresAt ?? null, batchChosen: !!line.batchId,
+    slotStock: { physical, capacity, freeSpace: Math.max(capacity - physical, 0) }, removalTask,
+  }
 }
 /** PATCH / POST of a line: the batch must be of the line's product and still in date. */
 function checkLineBatch(store: MockStore, productId: string, batchId: string, now: number) {
@@ -452,6 +493,8 @@ function loadLine(ctx: HandlerContext): Reply {
   if (Date.parse(batch.expiresAt) <= now + HOLD_MS) throw conflict(`BATCH_EXPIRED: batch ${batch.batchCode} expires within the reservation hold`)
   const slot = store.slots.find(candidate => candidate.id === line.slotId)!
   if (slot.status !== 'ACTIVE' && slot.status !== 'ERROR') throw conflict(`SLOT_INACTIVE: slot ${slot.slotCode} is INACTIVE`)
+  const removal = removalTaskOf(store, order.id, slot.id!)
+  if (removal?.status === 'OPEN') throw new MockHttpError(409, `REMOVAL_RESULT_REQUIRED: record the result of the ${removal.type} task of slot ${slot.slotCode} before loading`, { taskId: removal.id })
   const present = presentItems(store, slot.id!)
   if (present.length + quantity > (slot.capacity ?? 0)) throw conflict(`SLOT_CAPACITY_EXCEEDED: slot ${slot.slotCode} has ${(slot.capacity ?? 0) - present.length} free places`)
   if (store.items.filter(item => item.batchId === batch.id).length + quantity > batch.quantity) throw conflict(`BATCH_QUANTITY_EXCEEDED: batch ${batch.batchCode} has fewer bowls left`)
@@ -541,6 +584,7 @@ function checkInOrder(ctx: HandlerContext): Reply {
   const photoId = storePhoto(ctx, order, parts.photo, 'AT_MACHINE', 'photo')
   if (stops && machine.status === 'ACTIVE') Object.assign(machine, { status: 'MAINTENANCE', updatedAt: iso(now) })
   Object.assign(order, { status: 'IN_PROGRESS', startedAt: iso(now), checkedInAt: iso(now), checkInPhotoId: photoId })
+  if (order.type === 'RESTOCK') for (const slotId of new Set(store.restockLines.filter(line => line.workOrderId === order.id).map(line => line.slotId))) ensureRemovalTask(store, order.id, slotId, now)
   touch(order, now)
   recordEvent(store, order, 'CHECKED_IN', ctx.user!.id, now, { before: 'ACCEPTED', details: { stopMachine: stops, attachmentId: photoId } })
   return ok(workOrderView(store, order, now))
@@ -1410,6 +1454,7 @@ export const workOrderRoutes: Route[] = [
     plannable(order)
     const line = checkLine(ctx, order, ctx.body, ctx.store.restockLines.filter(candidate => candidate.workOrderId === order.id))
     ctx.store.restockLines.push(line)
+    ensureRemovalTask(ctx.store, order.id, line.slotId, ctx.now)
     order.updatedAt = iso(ctx.now)
     return created(lineView(ctx.store, line, ctx.now))
   }),
@@ -1426,6 +1471,7 @@ export const workOrderRoutes: Route[] = [
     if (line.loadedQuantity > 0) throw conflict(`LINE_ALREADY_LOADED: bowls were already loaded against the line of slot ${line.slotCode}`)
     const slot = ctx.store.slots.find(candidate => candidate.id === line.slotId)
     if (planned !== undefined && planned > (slot?.capacity ?? 0)) throw new MockHttpError(400, 'Validation Failed', { plannedQuantity: `Must be at most the slot capacity (${slot?.capacity})` })
+    if (planned !== undefined && slot && planned > plannedLimit(ctx.store, order.id, slot, ctx.now)) throw new MockHttpError(400, 'Validation Failed', { plannedQuantity: `Must be at most the free space of the slot (${plannedLimit(ctx.store, order.id, slot, ctx.now)})` })
     if (productId !== undefined && productId !== line.productId) {
       const product = ctx.store.products.find(candidate => candidate.id === productId)
       if (!product) throw notFound('Product not found')
@@ -1434,7 +1480,7 @@ export const workOrderRoutes: Route[] = [
       Object.assign(line, { productId, productName: product.name ?? '', batchId: null })
     }
     if (batchId !== undefined) { checkLineBatch(ctx.store, line.productId, batchId, ctx.now); line.batchId = batchId }
-    if (planned !== undefined) line.plannedQuantity = planned
+    if (planned !== undefined) { line.plannedQuantity = planned; ensureRemovalTask(ctx.store, order.id, line.slotId, ctx.now) }
     return ok(lineView(ctx.store, line, ctx.now))
   }),
   route('DELETE', '/work-orders/:id/restock-lines/:lineId', { permission: 'RESTOCK_PLAN' }, ctx => {

@@ -42,7 +42,11 @@ export const mayWorkTasks = (ticket: Pick<WorkOrder, 'status' | 'assignee'>, vie
 
 type Dialog = { kind: 'add' } | { kind: 'edit'; task: WorkOrderTask } | { kind: 'remove'; task: WorkOrderTask } | { kind: 'skip'; task: WorkOrderTask }
 
-export function TasksPanel({ ticket, viewer, changed }: { ticket: WorkOrder; viewer: TicketViewer; changed: () => void }) {
+/**
+ * `gatesElsewhere`: the page already shows the gate buttons of every column (the restock screen, #130), so the panel
+ * keeps only the tasks, their inspection and their result.
+ */
+export function TasksPanel({ ticket, viewer, changed, gatesElsewhere = false }: { ticket: WorkOrder; viewer: TicketViewer; changed: () => void; gatesElsewhere?: boolean }) {
   const legacy = isLegacy(ticket)
   const [tick, setTick] = useState(0)
   const tasks = useApi(signal => (legacy ? Promise.resolve(undefined) : workOrderTasksApi.list(ticket.id!, signal)), `${ticket.id}|tasks|${legacy}|${ticket.version}|${ticket.updatedAt}|${tick}`)
@@ -59,7 +63,7 @@ export function TasksPanel({ ticket, viewer, changed }: { ticket: WorkOrder; vie
   if (!planning && !list.length && !warning && tasks.data) return null
   // A column whose gate is still open, with no OPEN task showing its buttons: its close stays reachable.
   const taskSlots = new Set(list.filter(task => task.status === 'OPEN').map(task => task.slotId))
-  const strayOpen = working ? gates.openSlots.filter(slot => !taskSlots.has(slot.id)) : []
+  const strayOpen = working && !gatesElsewhere ? gates.openSlots.filter(slot => !taskSlots.has(slot.id)) : []
 
   async function run(task: WorkOrderTask, what: 'done' | 'reopen') {
     if (busy) return
@@ -80,7 +84,9 @@ export function TasksPanel({ ticket, viewer, changed }: { ticket: WorkOrder; vie
       {summary && <span className="text-[13px] font-normal text-muted-foreground">{summary}</span>}
     </h2>
     {warning && <p role="alert" className={WARN_BOX}>{warning}</p>}
-    <p className={HINT}>{working
+    <p className={HINT}>{working && gatesElsewhere
+      ? 'Mở, đóng cổng bằng các nút ở bước “Thao tác ngăn”. Lấy tô ra xong và đóng hết cổng thì bấm “Sang bước tiếp theo” ở việc của ngăn đó, nhập số tô đã lấy ra. Ngăn còn việc xả chưa ghi kết quả thì chưa nạp được.'
+      : working
       ? 'Mỗi ngăn có đủ 6 nút: mở/đóng ngăn trên, mở/đóng ngăn dưới, mở/đóng tất cả, bấm bao nhiêu lần cũng được. Làm xong và đóng hết cổng thì bấm “Sang bước tiếp theo”, nhập số tô đã lấy ra và đối chiếu. Việc rút tô hỏng cần kiểm tra cả ngăn và ghi số tô cần bỏ trước. Check-out cần mọi việc xong hoặc bỏ qua và mọi cổng đã đóng.'
       : 'Mỗi việc nói rõ nhân viên được làm gì trên ngăn nào (rút hộp hết hạn / kẹt / hỏng, xả cả cột, kiểm tra cổng nạp). Ngoài các việc này nhân viên chỉ được đóng cột và đóng cổng nạp.'}</p>
     {planning && <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -88,7 +94,7 @@ export function TasksPanel({ ticket, viewer, changed }: { ticket: WorkOrder; vie
         disabled={list.length >= TASK_LIMIT} onClick={() => setDialog({ kind: 'add' })}>Thêm việc</Button>
       {list.length >= TASK_LIMIT && <span className="text-[13px] text-muted-foreground">Đã đủ {TASK_LIMIT} việc.</span>}
     </div>}
-    {working && <TicketGatesState gates={gates} />}
+    {working && !gatesElsewhere && <TicketGatesState gates={gates} />}
     {strayOpen.length > 0 && <div className="mb-3 grid gap-2 rounded-lg border border-destructive/30 px-3.5 py-3">
       <p className="text-[13px] font-medium text-destructive">Cổng còn mở: ngăn {strayOpen.map(slot => slot.slotCode).join(', ')}. Đóng lại trước khi check-out.</p>
       {strayOpen.map(slot => <div key={slot.id}>{gates.control(slot.id, [])}</div>)}
@@ -109,7 +115,7 @@ export function TasksPanel({ ticket, viewer, changed }: { ticket: WorkOrder; vie
           {task.status === 'OPEN' && working && task.blockedReason && <p className="text-[13px] text-muted-foreground">Chưa thao tác được: {blockedText(task.blockedReason)}</p>}
           {task.status === 'SKIPPED' && <p className="text-[13px]">Lý do bỏ qua: {task.skipReason || '—'}</p>}
           {task.status === 'DONE' && <p className="text-xs text-muted-foreground">{task.doneBy?.fullName ? `Xong bởi ${task.doneBy.fullName}` : 'Hệ thống tự đánh dấu xong khi ngăn đã ổn'} · {formatDateTime(task.doneAt)}</p>}
-          {working && task.status === 'OPEN' && <TaskWork ticket={ticket} task={task} gates={gates} showGates={firstOfColumn(list, task)} changed={refresh} />}
+          {working && task.status === 'OPEN' && <TaskWork ticket={ticket} task={task} gates={gates} showGates={!gatesElsewhere && firstOfColumn(list, task)} changed={refresh} />}
           <div className="flex flex-wrap gap-1.5 empty:hidden">
             {working && task.status === 'OPEN' && <>
               {!needsResult(task) && <Button type="button" size="sm" variant="outline" className={TOUCH} aria-label={`Đánh dấu xong việc ${taskTypeLabel(task.type).toLowerCase()} ngăn ${task.slotCode}`}

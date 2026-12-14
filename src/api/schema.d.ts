@@ -1467,7 +1467,7 @@ export interface paths {
         put?: never;
         /**
          * Add a restock line
-         * @description RESTOCK_PLAN. RESTOCK work order not DONE / CANCELLED.
+         * @description RESTOCK_PLAN. RESTOCK work order not DONE / CANCELLED. Issue #130: a column that must be emptied (expired, failed, expiring-today, off-sale or blocking head bowls) gets its EMPTY_COLUMN task (system) unless the work order has an OPEN or DONE EMPTY_COLUMN / REMOVE_EXPIRED / REMOVE_DAMAGED task on it; it may then be planned up to its capacity. Any other column only up to its free space (capacity minus the bowls in it now): 400 with fieldErrors.plannedQuantity.
          */
         post: operations["addRestockLine"];
         delete?: never;
@@ -1495,7 +1495,7 @@ export interface paths {
         head?: never;
         /**
          * Change a restock line
-         * @description RESTOCK_PLAN. Only while nothing was loaded against it (409 LINE_ALREADY_LOADED).
+         * @description RESTOCK_PLAN. Only while nothing was loaded against it (409 LINE_ALREADY_LOADED). Issue #130: a new plannedQuantity follows the rule of adding a line (the column's removal task is added when needed; else 400 fieldErrors.plannedQuantity above the free space).
          */
         patch: operations["updateRestockLine"];
         trace?: never;
@@ -1511,7 +1511,7 @@ export interface paths {
         put?: never;
         /**
          * Load bowls against a restock line
-         * @description Issue #128: the line's batch is loaded: the chosen one (another batchId: 409 BATCH_NOT_LINE_BATCH; none sent: the chosen one), else the batch sent, else the FEFO default (none: 409 BATCH_REQUIRED). May be called many times (adds up). RESTOCK_EXECUTE, assignee (or Admin) of the IN_PROGRESS RESTOCK work order. Batch of the line's product, valid beyond the reservation hold; slot ACTIVE or ERROR; capacity and the batch's declared quantity; a batch expiring earlier than bowls already in the column is 409 EXPIRY_INVERSION unless acknowledged. Creates AVAILABLE bowls with strictly increasing loaded_at and LOAD history referencing the line.
+         * @description Issue #128: the line's batch is loaded: the chosen one (another batchId: 409 BATCH_NOT_LINE_BATCH; none sent: the chosen one), else the batch sent, else the FEFO default (none: 409 BATCH_REQUIRED). May be called many times (adds up). RESTOCK_EXECUTE, assignee (or Admin) of the IN_PROGRESS RESTOCK work order. Batch of the line's product, valid beyond the reservation hold; slot ACTIVE or ERROR; capacity and the batch's declared quantity; a batch expiring earlier than bowls already in the column is 409 EXPIRY_INVERSION unless acknowledged. Issue #130: while the column's removal task (EMPTY_COLUMN, REMOVE_EXPIRED or REMOVE_DAMAGED) is OPEN: 409 REMOVAL_RESULT_REQUIRED with fieldErrors.taskId (before the capacity check); record its result first. Creates AVAILABLE bowls with strictly increasing loaded_at and LOAD history referencing the line.
          */
         post: operations["loadRestockLine"];
         delete?: never;
@@ -5463,6 +5463,10 @@ export interface components {
             batchExpiresAt?: string | null;
             /** @description Issue #128: true = chosen for this line (Staff loads it); false = the FEFO default. */
             batchChosen?: boolean;
+            /** @description Issue #130: the column's bowls now and its free space. */
+            slotStock?: components["schemas"]["SlotStock"];
+            /** @description Issue #130: the column's removal task in this work order (EMPTY_COLUMN, REMOVE_EXPIRED or REMOVE_DAMAGED; OPEN first). A column that must be emptied always has one; while it is OPEN, loading is 409 REMOVAL_RESULT_REQUIRED. Null when the work order has none. */
+            removalTask?: components["schemas"]["RemovalTask"];
         };
         RestockLoad: {
             /** Format: uuid */
@@ -7685,6 +7689,29 @@ export interface components {
              * @description Bowls left to load of expired batches.
              */
             boxesExpired?: number;
+        };
+        /** @description Issue #130: the task whose result records the bowls taken out of the column before loading. */
+        RemovalTask: {
+            /** Format: uuid */
+            taskId?: string;
+            /** @enum {string} */
+            type?: "EMPTY_COLUMN" | "REMOVE_EXPIRED" | "REMOVE_DAMAGED";
+            /** @enum {string} */
+            status?: "OPEN" | "DONE" | "SKIPPED";
+            /**
+             * Format: int32
+             * @description OPEN only: the bowls its result is compared with (null before the inspection of a damaged-bowl task); null once DONE or SKIPPED.
+             */
+            expectedCount?: number | null;
+        };
+        /** @description Issue #130: bowls in the column now (AVAILABLE, RESERVED, EXPIRED, DISPENSE_FAILED); freeSpace = capacity - physical, at least 0. */
+        SlotStock: {
+            /** Format: int64 */
+            physical?: number;
+            /** Format: int32 */
+            capacity?: number;
+            /** Format: int64 */
+            freeSpace?: number;
         };
     };
     responses: never;

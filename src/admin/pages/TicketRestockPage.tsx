@@ -40,13 +40,15 @@ import type { Gate } from '../slot-control.ts'
 import { SlotControl } from '../slot-control-parts.tsx'
 import type { CommandScope } from '../work-order-tasks.ts'
 import { commandScope, isLegacy } from '../work-order-tasks.ts'
+import { TasksPanel } from '../work-order-tasks-parts.tsx'
 import { ReconcileDialog } from '../maintenance-parts.tsx'
 import { ChecklistPanel } from '../work-order-evidence-parts.tsx'
 import { useAttachments, useEvidenceViewer } from '../work-order-evidence-hooks.ts'
 import { PhotoPicker } from '../check-photos.tsx'
 import { useBatchOptions, useProductOptions } from '../options.ts'
 import {
-  NEW_LINE, RESTOCK_STEPS, STEP_LABELS, bowls, describeCompleteError, describeLineLoadError, describePlanError,
+  NEW_LINE, RESTOCK_STEPS, STEP_LABELS, bowls, describeCompleteError, describeLineLoadError, describePlanError, freeSpaceOf, planLimitOf, planLimitText,
+  removalRequiredText, removalTaskText,
   differenceText, leftToLoad, lineBatchText, lineInputBody, linkedAttention, reconcile, removedText, restockCompleteBody, typedLoad,
   restockStep, shownStep, stepProgress, stepState, updateLineBody, validateLine, varianceField,
 } from '../restock.ts'
@@ -248,6 +250,9 @@ function RestockRun({ ticket, reloadTicket, back }: { ticket: WorkOrder; reloadT
             completed={() => { reloadTicket(); refresh() }} stale={() => { setChosen(null); reloadTicket(); refresh() }} />}
           {step === 'done' && <DoneStep ticket={ticket} lines={lines} view={view.data} machine={machine.data} />}
         </section>}
+      {ticket.status === 'IN_PROGRESS' && withTasks && <div className="empty:hidden [&>section]:mb-0">
+        <TasksPanel ticket={ticket} viewer={viewer} gatesElsewhere changed={() => { refresh(); reloadTicket() }} />
+      </div>}
       {ticket.status === 'IN_PROGRESS' && <div className="empty:hidden [&>section]:mb-0"><ChecklistPanel ticket={ticket} viewer={viewer} attachments={attachments} changed={() => { reloadTicket(); attachments.reload() }} /></div>}
       <p className="text-[13px] text-muted-foreground">
         Mỗi bước được lưu trên máy chủ: tải lại trang hoặc mở lại phiếu trên máy khác sẽ tiếp tục đúng bước. <Link to={back.to} className={LINK}>Xem chi tiết phiếu</Link>
@@ -387,6 +392,7 @@ function CountStep({ ticketId, lines, readOnly, back, saved }: { ticketId: strin
     const counts = lines.map(line => {
       const count = typedLoad(values[line.id ?? ''] ?? '')
       if (count === null) problems[line.id ?? ''] = 'Nhập số nguyên từ 0 đến 1000.'
+      else if (count > 0 && removalTaskText(line)?.open) problems[line.id ?? ''] = removalRequiredText(line.slotCode ?? undefined)
       else if (count > 0 && !line.batchId) problems[line.id ?? ''] = 'Dòng này chưa có lô: nhờ quản trị viên chọn lô trước.'
       return { line, count: count ?? 0 }
     })
@@ -407,13 +413,14 @@ function CountStep({ ticketId, lines, readOnly, back, saved }: { ticketId: strin
       const text = shown.error instanceof ValidationError ? Object.values(shown.error.fieldErrors).join(' ') : errorMessage(shown.error)
       if (at) setErrors({ [at.line.id ?? '']: text }); else setFailure(text)
       if (done) setFailure(`Đã ghi ${done} dòng trước đó; dòng ngăn ${at?.line.slotCode ?? ''} chưa ghi được. Sửa rồi gửi lại (chỉ nhập phần chưa ghi).`)
-      if (done || shown.refresh) saved()
+      // #130: a removal task without its result stays on this step (the line explains what to do), unless lines were saved.
+      if (done || (shown.refresh && !shown.removalTaskId)) saved()
     } finally { setPending(false) }
   }
   return <div className="grid gap-4 text-[14px]">
     {lines.map(line => <FormField key={line.id} label={`Ngăn ${line.slotCode} · ${line.productName}`} required error={errors[line.id ?? ''] || undefined}
-      hint={`${lineBatchText(line)} · kế hoạch ${bowls(line.plannedQuantity ?? 0)}${(line.loadedQuantity ?? 0) > 0 ? `, đã ghi ${bowls(line.loadedQuantity ?? 0)} (nhập phần nạp thêm)` : ''}.`}>
-      <Input value={values[line.id ?? ''] ?? ''} inputMode="numeric" placeholder="0" disabled={readOnly} className="h-11 text-base sm:w-32 sm:text-sm"
+      hint={countHint(line)}>
+      <Input value={values[line.id ?? ''] ?? ''} inputMode="numeric" placeholder="0" disabled={readOnly || !!removalTaskText(line)?.open} className="h-11 text-base sm:w-32 sm:text-sm"
         onChange={event => { const value = event.target.value; setValues(previous => ({ ...previous, [line.id ?? '']: value })); setErrors(previous => ({ ...previous, [line.id ?? '']: '' })) }} />
     </FormField>)}
     {failure && <p role="alert" className={ERROR_BOX}>{failure}</p>}
@@ -424,8 +431,18 @@ function CountStep({ ticketId, lines, readOnly, back, saved }: { ticketId: strin
   </div>
 }
 
+/** Hint of a count: batch, plan, what was recorded, the free space and the removal task still to finish (#130). */
+function countHint(line: RestockLine): string {
+  const removal = removalTaskText(line)
+  if (removal?.open) return removal.text
+  const free = freeSpaceOf(line)
+  return `${lineBatchText(line)} · kế hoạch ${bowls(line.plannedQuantity ?? 0)}${(line.loadedQuantity ?? 0) > 0 ? `, đã ghi ${bowls(line.loadedQuantity ?? 0)} (nhập phần nạp thêm)` : ''}${free !== undefined ? ` · ngăn còn ${bowls(free)} chỗ trống` : ''}.`
+}
+
 function LineFigures({ line, summary }: { line: RestockLine; summary?: InventorySummary }) {
   const full = (line.loadedQuantity ?? 0) >= (line.plannedQuantity ?? 0)
+  const removal = removalTaskText(line)
+  const stock = line.slotStock
   return <div className="grid gap-2">
     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
       <span className="font-medium">{line.productName}</span>
@@ -434,10 +451,11 @@ function LineFigures({ line, summary }: { line: RestockLine; summary?: Inventory
       </span>
     </div>
     <p className="text-[13px] text-muted-foreground">{lineBatchText(line)}</p>
+    {removal && <p className={cn('text-[13px]', removal.open ? 'rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200' : 'text-muted-foreground')}>{removal.text}</p>}
     <dl className="grid grid-cols-3 gap-2 text-center text-[13px]">
       <div className="rounded-md bg-muted/40 px-2 py-1.5"><dt className="text-muted-foreground">Kế hoạch</dt><dd className="font-semibold">{bowls(line.plannedQuantity ?? 0)}</dd></div>
       <div className="rounded-md bg-muted/40 px-2 py-1.5"><dt className="text-muted-foreground">Đã nạp</dt><dd className="font-semibold">{bowls(line.loadedQuantity ?? 0)}</dd></div>
-      <div className="rounded-md bg-muted/40 px-2 py-1.5"><dt className="text-muted-foreground">Chỗ trống</dt><dd className="font-semibold">{summary ? `${summary.remainingCapacity ?? '—'}/${summary.capacity ?? '—'}` : '…'}</dd></div>
+      <div className="rounded-md bg-muted/40 px-2 py-1.5"><dt className="text-muted-foreground">Chỗ trống</dt><dd className="font-semibold">{stock ? `${stock.freeSpace}/${stock.capacity}` : summary ? `${summary.remainingCapacity ?? '—'}/${summary.capacity ?? '—'}` : '…'}</dd></div>
     </dl>
   </div>
 }
@@ -569,7 +587,7 @@ function PlanPanel({ ticket, machineId, lines, slots, changed }: { ticket: WorkO
       <Button type="button" variant="ghost" className="max-sm:h-11" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(value => !value)}>{open ? 'Thu gọn' : 'Sửa kế hoạch'}</Button>
     </div>
     {open && <div id={panelId} className="grid gap-3">
-      {lines.map(line => <PlanLine key={line.id} ticketId={ticket.id!} line={line} capacity={slots?.find(slot => slot.id === line.slotId)?.capacity} changed={changed} remove={() => setRemoving(line)} />)}
+      {lines.map(line => <PlanLine key={line.id} ticketId={ticket.id!} line={line} capacity={line.slotStock?.capacity ?? slots?.find(slot => slot.id === line.slotId)?.capacity} changed={changed} remove={() => setRemoving(line)} />)}
       {adding
         ? <AddLine ticketId={ticket.id!} machineId={machineId} slots={slots} close={() => setAdding(false)} changed={changed} />
         : <Button type="button" variant="outline" className={BIG} onClick={() => setAdding(true)}>Thêm dòng nạp</Button>}
@@ -594,9 +612,11 @@ function PlanLine({ ticketId, line, capacity, changed, remove }: { ticketId: str
   const [pending, setPending] = useState(false)
   const loaded = (line.loadedQuantity ?? 0) > 0
   const inputId = useId()
+  const limit = { ...planLimitOf(line), capacity }
+  const removal = removalTaskText(line)
   async function save() {
     if (pending) return
-    const problems = validateLine({ slotId: line.slotId ?? '', productId: line.productId ?? '', plannedQuantity: value }, capacity)
+    const problems = validateLine({ slotId: line.slotId ?? '', productId: line.productId ?? '', plannedQuantity: value }, capacity, limit.freeSpace)
     if (problems.plannedQuantity) { setError(problems.plannedQuantity); return }
     const body = updateLineBody(line, { plannedQuantity: value, productId: line.productId ?? '' })
     if (!body) { setError('Số hộp chưa đổi.'); return }
@@ -617,10 +637,11 @@ function PlanLine({ ticketId, line, capacity, changed, remove }: { ticketId: str
       {loaded
         ? <span className="text-[13px] text-muted-foreground">Kế hoạch {bowls(line.plannedQuantity ?? 0)}, đã nạp {bowls(line.loadedQuantity ?? 0)}: không đổi được nữa.</span>
         : <>
-          <FormField label="Số hộp dự kiến" required error={error || undefined} hint={capacity ? `Tối đa ${bowls(capacity)} (sức chứa ngăn).` : undefined}>
+          <FormField label="Số hộp dự kiến" required error={error || undefined} hint={planLimitText(limit)}>
             <Input id={inputId} value={value} inputMode="numeric" className="h-11 text-base sm:w-32 sm:text-sm" onChange={event => { setValue(event.target.value); setError('') }} />
           </FormField>
           <LineBatch ticketId={ticketId} line={line} changed={changed} />
+          {removal && <span className="text-[13px] text-muted-foreground">{removal.text}</span>}
         </>}
     </div>
     {!loaded && <div className="flex flex-wrap gap-2">
