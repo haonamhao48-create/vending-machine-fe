@@ -25,7 +25,7 @@ export function useSlotOptions(machineId: string): Option[] {
 }
 export function useBatchOptions(productId = '', q = ''): Option[] {
   const state = useApi(signal => optionsApi.batches({ productId, q }, signal), `batch-options|${productId}|${q}`)
-  return (state.data ?? []).map(row => ({ value: row.id, label: `${row.code ?? ''} · ${row.name}` }))
+  return (state.data ?? []).map(row => ({ value: row.id, label: row.code ? `${row.code} · ${row.name}` : row.name }))
 }
 /**
  * ACTIVE staff accounts who can be given a work ticket (FE 7.1). Needs USER_READ (admins); without it, or when `enabled`
