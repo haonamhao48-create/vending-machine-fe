@@ -21,6 +21,7 @@ import {
 } from './alerts.ts'
 import { ConfirmDialog, FormSheet, Link, useDialog, useForm } from './kit.tsx'
 import { useStaffOptions } from './options.ts'
+import { StaffCombobox } from './staff-combobox.tsx'
 import { LINK } from './payment-parts.tsx'
 import { useSession } from './useSession.ts'
 
@@ -158,11 +159,8 @@ function AlertWorkOrderSheet({ alert, close, created, changed }: { alert: Alert;
       <DateTimeFields label="Thời hạn (không bắt buộc)" value={values.dueAt} min={localMinute(now)} error={errors.dueAt} defaultTime="17:00"
         className="col-span-full mb-4" onChange={form.set('dueAt')} />
       <FormField label="Người phụ trách (không bắt buộc)" error={errors.assigneeId} className="mb-4"
-        hint={!canUsers ? 'Tài khoản này không xem được danh sách nhân viên; phân công sau.' : staff.error ? 'Không tải được danh sách nhân viên; có thể phân công sau.' : staff.loading ? 'Đang tải danh sách nhân viên…' : 'Để trống thì phiếu chờ phân công.'}>
-        <NativeSelect value={values.assigneeId} className="max-sm:h-11 max-sm:text-base" onChange={event => form.set('assigneeId')(event.target.value)}>
-          <option value="">Chưa phân công</option>
-          {staff.options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </NativeSelect>
+        hint={!canUsers ? 'Tài khoản này không xem được danh sách nhân viên; phân công sau.' : staff.error ? 'Không tải được danh sách nhân viên; có thể phân công sau.' : 'Bấm để chọn hoặc gõ tên, email để tìm. Để trống thì phiếu chờ phân công.'}>
+        <StaffCombobox value={values.assigneeId} enabled={canUsers} empty="Chưa phân công" onChange={form.set('assigneeId')} />
       </FormField>
     </div>
   </FormSheet>
