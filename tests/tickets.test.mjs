@@ -82,13 +82,16 @@ test('URL filters keep contract values only; READ_ALL sends every filter, /me on
 
 test('Tiêu chí xong: nút chỉ hiện đúng bước tiếp theo theo quyền và trạng thái', () => {
   const matrix = viewer => Object.fromEntries(TICKET_STATUSES.map(status => [status, nextActions(order(status), viewer)]))
-  // V33: the assignee accepts or declines, checks in, checks out; a manager acts for the assignee from ACCEPTED on.
+  // The assignee accepts or declines, checks in, checks out; a manager never acts for them (reassigns instead).
   assert.deepEqual(matrix(staffViewer), { OPEN: [], ASSIGNED: ['accept', 'decline'], ACCEPTED: ['checkIn'], IN_PROGRESS: ['checkOut'], DONE: [], CANCELLED: [] })
   assert.deepEqual(matrix(adminViewer), {
-    OPEN: ['assign', 'cancel'], ASSIGNED: ['assign', 'unassign', 'cancel'], ACCEPTED: ['checkIn', 'assign', 'unassign', 'cancel'], IN_PROGRESS: ['checkOut', 'assign', 'cancel'], DONE: [], CANCELLED: [],
+    OPEN: ['assign', 'cancel'], ASSIGNED: ['assign', 'unassign', 'cancel'], ACCEPTED: ['assign', 'unassign', 'cancel'], IN_PROGRESS: ['assign', 'cancel'], DONE: [], CANCELLED: [],
   })
   assert.deepEqual(nextActions(order('ASSIGNED', { assignee: { id: ADMIN } }), adminViewer).slice(0, 2), ['accept', 'decline'], 'only the assignee accepts')
   assert.deepEqual(nextActions(order('PENDING_REVIEW'), adminViewer), ['cancel'], 'an old row can only be cancelled')
+  assert.deepEqual(nextActions(order('IN_PROGRESS', { assignee: { id: ADMIN } }), adminViewer), ['checkOut', 'assign', 'cancel'], 'an admin who is the assignee checks out')
+  assert.match(nextStepText(order('IN_PROGRESS'), adminViewer), /đang thực hiện tại máy/)
+  assert.doesNotMatch(nextStepText(order('ACCEPTED'), adminViewer), /Check-in/)
   // Someone else's work order: staff get nothing; never a delete.
   assert.deepEqual(nextActions(order('ASSIGNED', { assignee: { id: OTHER } }), staffViewer), [])
   for (const status of TICKET_STATUSES) assert.ok(!nextActions(order(status), adminViewer).includes('delete'))

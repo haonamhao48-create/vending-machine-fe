@@ -25,7 +25,7 @@ const photo = (phase, patch = {}) => ({ id: `att-${++seq}`, phase, uploadedBy: {
 test('who may add, remove photos and edit the checklist', () => {
   assert.equal(mayAddEvidence(ticket(), staff), true)
   assert.equal(mayAddEvidence(ticket({ assignee: { id: OTHER } }), staff), false)
-  assert.equal(mayAddEvidence(ticket({ assignee: { id: OTHER } }), admin), true, 'a manager acts for the assignee')
+  assert.equal(mayAddEvidence(ticket({ assignee: { id: OTHER } }), admin), false, 'only the assignee adds photos and ticks')
   assert.equal(mayRemovePhoto(photo('AFTER'), ticket(), staff), true)
   assert.equal(mayRemovePhoto(photo('AFTER', { uploadedBy: { id: OTHER } }), ticket(), staff), false)
   assert.equal(mayEditChecklist(ticket({ status: 'ASSIGNED' }), admin), true)
@@ -50,6 +50,7 @@ test('photo input checks and upload / remove errors', () => {
   assert.match(uploadError(new ApiError(413, 'x')).message, /10 MB/)
   assert.match(uploadError(new ApiError(400, 'x')).message, /JPEG hoặc PNG/)
   assert.match(removeError(new ApiError(403, 'x')).message, /Chỉ người tải ảnh lên/)
+  assert.match(removeError(new ApiError(403, 'NOT_ASSIGNEE: x')).message, /không còn giao cho bạn/)
 })
 
 test('photo links: signed https, localhost, page-made images only', () => {

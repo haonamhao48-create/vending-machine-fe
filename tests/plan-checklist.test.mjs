@@ -7,7 +7,7 @@ import { ApiError } from '../src/api/client.ts'
 import { ValidationError } from '../src/admin/form-error.ts'
 import {
   CHECKLIST_LIMITS, checklistBody, checklistChanged, checklistDraft, checklistField, checklistFieldErrors, checklistSummary, describeChecklistError,
-  moveChecklistItem, newChecklistItem, validateChecklist,
+  copyChecklistToWorkOrder, generatedBeforeCheckIn, moveChecklistItem, newChecklistItem, validateChecklist,
 } from '../src/admin/maintenance-schedules.ts'
 
 const saved = [
@@ -90,4 +90,28 @@ test('server field errors go to their rows; other errors get the next step', () 
   assert.match(describeChecklistError(new ApiError(404, 'x')).message, /Tải lại danh sách/)
   const network = new ApiError(0, 'Không thể kết nối')
   assert.equal(describeChecklistError(network), network)
+})
+
+test('generatedBeforeCheckIn: only a work order made by this save that is not checked in yet', () => {
+  assert.equal(generatedBeforeCheckIn({ generatedWorkOrder: { id: 'w1', code: 'WO-1', status: 'ASSIGNED' } }), 'w1')
+  assert.equal(generatedBeforeCheckIn({ generatedWorkOrder: { id: 'w1', status: 'OPEN' } }), 'w1')
+  assert.equal(generatedBeforeCheckIn({ generatedWorkOrder: { id: 'w1', status: 'IN_PROGRESS' } }), undefined)
+  assert.equal(generatedBeforeCheckIn({ generatedWorkOrder: null }), undefined)
+  assert.equal(generatedBeforeCheckIn(null), undefined)
+})
+
+test('copyChecklistToWorkOrder gives the generated work order the template once, with its version', async () => {
+  const items = [{ label: 'Vệ sinh tủ ngoài', required: true, photoRequired: true }, { label: 'Vệ sinh trong tủ', required: true, photoRequired: false }]
+  const sent = []
+  let order = { id: 'w1', status: 'ASSIGNED', version: 3, checklist: [] }
+  const api = {
+    get: async () => order,
+    replaceChecklist: async (id, body) => { sent.push([id, body]); order = { ...order, version: 4, checklist: body.items.map((item, index) => ({ ...item, id: `i${index}`, position: index + 1 })) }; return order },
+  }
+  assert.equal(await copyChecklistToWorkOrder(api, 'w1', items), 'copied')
+  assert.deepEqual(sent, [['w1', { version: 3, items }]])
+  assert.equal(await copyChecklistToWorkOrder(api, 'w1', items), 'same')
+  order = { ...order, status: 'IN_PROGRESS', checklist: [] }
+  assert.equal(await copyChecklistToWorkOrder(api, 'w1', items), 'started')
+  assert.equal(sent.length, 1)
 })

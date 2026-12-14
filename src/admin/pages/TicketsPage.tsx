@@ -1,7 +1,7 @@
 // O3 Phiếu công việc (FE 7.1): restock, maintenance and incident jobs at a machine, server-side filters on the URL, in the
 // server's order (URGENT first, then due time, then oldest); unfinished work orders only unless the status filter says otherwise. WORK_ORDER_READ_ALL reads GET /work-orders with every filter;
 // everyone else reads GET /work-orders/me (status and overdue only). Managers (WORK_ORDER_MANAGE) create, assign and
-// cancel; the assignee accepts or declines, then (or a manager acting for them) checks in and checks out (V33, no review).
+// cancel; the assignee accepts or declines, then checks in and checks out (a manager reassigns, never acts for them) (V33, no review).
 // Each row only offers the valid next step. No delete. API: /work-orders of api-contract/api.yaml (backend #66).
 import { ClipboardPlus } from 'lucide-react'
 import { ApiError } from '../../api/client.ts'

@@ -23,7 +23,7 @@ import { restockPath } from '../restock.ts'
 import { SCHEDULES_PATH } from '../maintenance-schedules.ts'
 import {
   TICKETS_PATH, actionLabel, assigneeText, creatorText, incidentTypeLabel, isClosed, isOverdue, isRestock, mayExecute,
-  nextActions, nextStepText, sourceLabel, ticketTypeLabel,
+  mayNote, nextActions, nextStepText, sourceLabel, ticketTypeLabel,
 } from '../tickets.ts'
 import type { TicketViewer } from '../tickets.ts'
 import { useApi } from '../useApi.ts'
@@ -68,9 +68,9 @@ function TicketDetailPage({ ticketId }: { ticketId: string }) {
   const open = !isClosed(ticket)
   const extra = <>
     {viewer.canWrite && open && <Button type="button" variant="outline" className="max-sm:h-11" data-focus-key={`ticket-edit-${ticket.id}`} onClick={() => action.open({ action: 'edit', ticket })}>{actionLabel('edit', ticket)}</Button>}
-    {mayExecute(ticket, viewer) && open && <Button type="button" variant="outline" className="max-sm:h-11" data-focus-key={`ticket-note-${ticket.id}`} onClick={() => action.open({ action: 'note', ticket })}>{actionLabel('note', ticket)}</Button>}
+    {mayNote(ticket, viewer) && open && <Button type="button" variant="outline" className="max-sm:h-11" data-focus-key={`ticket-note-${ticket.id}`} onClick={() => action.open({ action: 'note', ticket })}>{actionLabel('note', ticket)}</Button>}
   </>
-  const hasActions = nextActions(ticket, viewer).length > 0 || (open && (viewer.canWrite || mayExecute(ticket, viewer)))
+  const hasActions = nextActions(ticket, viewer).length > 0 || (open && mayNote(ticket, viewer))
   return <>
     <PageHead title={ticket.title ?? 'Phiếu công việc'} back={BACK} subtitle={`${ticket.code ?? ''} · ${ticketTypeLabel(ticket.type)} · máy ${ticket.machineCode}`}
       actions={hasActions ? <span className="flex flex-wrap gap-1.5"><TicketActionButtons ticket={ticket} viewer={viewer} open={action.open} where="detail" />{extra}</span> : undefined} />

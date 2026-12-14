@@ -15,7 +15,7 @@ export type EvidenceViewer = TicketViewer
 
 type Who = Pick<WorkOrder, 'assignee'>
 const isMine = (ticket: Who, viewer: Pick<TicketViewer, 'userId'>) => !!viewer.userId && ticket.assignee?.id === viewer.userId
-const executes = (ticket: Who, viewer: TicketViewer) => viewer.canExecute && !!ticket.assignee?.id && (isMine(ticket, viewer) || viewer.canWrite)
+const executes = (ticket: Who, viewer: TicketViewer) => viewer.canExecute && !!ticket.assignee?.id && isMine(ticket, viewer)
 
 // ---- phases and limits
 
@@ -42,7 +42,7 @@ export const CHECKLIST_LABEL_MAX = 200
 export const CHECK_NOTE_MAX = 500
 // ---- who may do what
 
-/** Photos and ticks: the assignee (or a manager acting for them) while IN_PROGRESS. */
+/** Photos and ticks: only the assignee, while IN_PROGRESS. */
 export function mayAddEvidence(ticket: Who & Pick<WorkOrder, 'status'>, viewer: TicketViewer): boolean {
   return ticket.status === 'IN_PROGRESS' && executes(ticket, viewer)
 }
@@ -101,6 +101,7 @@ export function uploadError(error: unknown): ShownError {
 export function removeError(error: unknown): ShownError {
   if (!(error instanceof ApiError)) return { message: error instanceof Error ? error.message : 'Không gỡ được ảnh. Thử lại.', reload: false }
   if (errorCode(error) === 'WORK_ORDER_NOT_IN_PROGRESS') return { message: NOT_IN_PROGRESS, reload: true }
+  if (errorCode(error) === 'NOT_ASSIGNEE') return { message: NOT_ASSIGNEE, reload: true }
   if (error.status === 403) return { message: 'Chỉ người tải ảnh lên mới gỡ được ảnh đó.', reload: true }
   if (error.status === 404) return { message: 'Ảnh hoặc phiếu không còn. Trang đã được tải lại.', reload: true }
   return { message: error.message, reload: false }
