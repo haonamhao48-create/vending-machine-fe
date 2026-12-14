@@ -6,7 +6,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { needsMonorepo, readMonorepoFile } from './monorepo.mjs'
 import { ApiError, configureClient } from '../src/api/client.ts'
-import { alertsApi, authApi, batchesApi, inventoryApi, machinesApi, maintenanceCommandsApi, restockApi, slotsApi, workOrdersApi } from '../src/api/resources.ts'
+import { alertsApi, authApi, batchesApi, inventoryApi, machinesApi, maintenanceCommandsApi, restockApi, slotsApi, workOrderTasksApi, workOrdersApi } from '../src/api/resources.ts'
 import { createMockFetcher, parseSelection } from '../src/api/mock/fetcher.ts'
 import { MOCK_ACCOUNTS, MOCK_PASSWORDS } from '../src/api/mock/seed.ts'
 import { DEFAULT_LOW_STOCK_THRESHOLD as MOCK_LOW_STOCK_THRESHOLD } from '../src/api/mock/stock.ts'
@@ -19,6 +19,7 @@ import {
   NEW_LINE, RESTOCK_NOT_ASSIGNEE, RESTOCK_STALE, VARIANCE_REQUIRED, bowls, columnState, columnText, defaultQuantity, describeCompleteError, describeLineLoadError,
   describePlanError, differenceText, leftToLoad, lineInputBody, manualRestockLines, planConflictText, lineLoadBody, linkedAttention, openGates, reconcile, removedText, restockCompleteBody, restockPath,
   restockStep, shownStep, stepProgress, stepState, suggestionText, updateLineBody, validateLine, varianceField, typedLoad, lineBatchText,
+  freeSpaceOf, planLimitOf, planLimitText, removalRequiredText, removalTaskText,
 } from '../src/admin/restock.ts'
 
 const yaml = readMonorepoFile('api-contract/api.yaml')?.replace(/\r\n/g, '\n')
@@ -41,6 +42,12 @@ function setup(search = '') {
 }
 async function signIn(state, account) {
   state.token = (await authApi.login({ email: MOCK_ACCOUNTS[account], password: MOCK_PASSWORDS[account] })).accessToken
+}
+/** #130: skips the removal tasks the work order got for its columns to empty (tests about loading only). */
+async function skipRemovals(workOrderId) {
+  for (const line of (await restockApi.view(workOrderId)).lines) {
+    if (line.removalTask?.status === 'OPEN') await workOrderTasksApi.skip(workOrderId, line.removalTask.taskId, 'Kiểm thử nạp hàng')
+  }
 }
 async function rejects(promise, status, check) {
   await assert.rejects(promise, error => error instanceof ApiError && error.status === status && (!check || check(error)))
@@ -191,6 +198,7 @@ test('Tiêu chí xong (mock): staff carry out the RESTOCK work order end to end;
 
   // Refill gate of B1 opened, 6 mixed bowls loaded against its line; A2 gets only 3 of its 4 watermelon bowls.
   assert.equal((await run(state, 'OPEN_REFILL', B1)).status, 'COMPLETED')
+  await skipRemovals(WO_RESTOCK)
   await rejects(restockApi.load(WO_RESTOCK, LINE_B1, { batchId: BATCH_WATERMELON, quantity: 6 }), 409, error => error.message.startsWith('BATCH_PRODUCT_MISMATCH'))
   const loaded = await restockApi.load(WO_RESTOCK, LINE_B1, { batchId: BATCH_MIXED, quantity: 6 })
   assert.deepEqual([loaded.loaded, loaded.inventoryItemIds.length, loaded.line.loadedQuantity], [6, 6, 6])
@@ -221,6 +229,7 @@ test('mock: loads need RESTOCK_EXECUTE and the assignee (or an Admin); capacity,
   // The admin is not the assignee but may act for them once it is under way.
   await signIn(state, 'staff')
   await checkInWork(WO_RESTOCK)
+  await skipRemovals(WO_RESTOCK)
   await rejects(restockApi.load(WO_RESTOCK, LINE_A2, { batchId: BATCH_WATERMELON, quantity: 5 }), 409, error => error.message.startsWith('SLOT_CAPACITY_EXCEEDED'))
   // A batch expiring before the watermelon bowls already in A2 needs the confirmation.
   await signIn(state, 'admin')
@@ -250,6 +259,7 @@ test('mock: planning (RESTOCK_PLAN): add, change and take out a line while nothi
   assert.equal((await restockApi.view(WO_RESTOCK)).lines.length, 2)
   await signIn(state, 'staff')
   await checkInWork(WO_RESTOCK)
+  await skipRemovals(WO_RESTOCK)
   await restockApi.load(WO_RESTOCK, LINE_A2, { batchId: BATCH_WATERMELON, quantity: 1 })
   await signIn(state, 'admin')
   await rejects(restockApi.updateLine(WO_RESTOCK, LINE_A2, { plannedQuantity: 1 }), 409, error => error.message.startsWith('LINE_ALREADY_LOADED'))
@@ -267,6 +277,7 @@ test('mock Đợt 4 luồng staff: the line carries its batch (first to expire, 
   assert.deepEqual([chosen.batchId, chosen.batchCode, chosen.batchChosen], [later.id, 'WM-LATE', true])
   await signIn(state, 'staff')
   await checkInWork(WO_RESTOCK)
+  await skipRemovals(WO_RESTOCK)
   // Any of the six buttons on a planned column, closes carry nothing.
   const gate = async operation => {
     const command = await maintenanceCommandsApi.gate(MACHINE_1, A2, { operation, workOrderId: WO_RESTOCK }, `restock-gate-${operation}-${state.clock}`)
@@ -323,4 +334,66 @@ test('restock planned by hand: rows checked (filled, 1..capacity, no duplicate),
   assert.equal(order.type, 'RESTOCK')
   const view = await restockApi.view(order.id)
   assert.deepEqual(view.lines.map(l => [l.slotId, l.productId, l.plannedQuantity]), [[A2, WATERMELON, 4]])
+})
+
+// ---- #130: a column to empty always has its removal task; loads wait for its result; plans limited by the free space
+
+test('#130 helpers: plan limit from the slot stock and the removal task, texts, REMOVAL_RESULT_REQUIRED', () => {
+  const stock = { physical: 7, capacity: 10, freeSpace: 3 }
+  assert.deepEqual(planLimitOf({ slotStock: stock, removalTask: null }), { capacity: 10, freeSpace: 3 })
+  assert.deepEqual(planLimitOf({ slotStock: stock, removalTask: { taskId: 't', type: 'EMPTY_COLUMN', status: 'OPEN', expectedCount: 7 } }), { capacity: 10, freeSpace: undefined })
+  assert.deepEqual(planLimitOf({ slotStock: stock, removalTask: { taskId: 't', type: 'EMPTY_COLUMN', status: 'SKIPPED', expectedCount: null } }), { capacity: 10, freeSpace: 3 })
+  assert.deepEqual(planLimitOf({}), {})
+  assert.match(planLimitText({ capacity: 10, freeSpace: 3 }), /Tối đa 3 hộp \(chỗ trống/)
+  assert.equal(planLimitText({ capacity: 10 }), 'Tối đa 10 hộp (sức chứa ngăn).')
+  assert.equal(planLimitText({}), undefined)
+  const values = { slotId: 's', productId: 'p', plannedQuantity: '4' }
+  assert.match(validateLine(values, 10, 3).plannedQuantity, /chỉ còn 3 hộp chỗ trống/)
+  assert.match(validateLine(values, 10, 0).plannedQuantity, /Ngăn đã đầy/)
+  assert.deepEqual(validateLine(values, 10), {})
+  assert.equal(freeSpaceOf({ slotStock: stock }), 3)
+  assert.equal(freeSpaceOf({}), undefined)
+  assert.equal(removalTaskText({ removalTask: null }), undefined)
+  const open = removalTaskText({ removalTask: { taskId: 't', type: 'EMPTY_COLUMN', status: 'OPEN', expectedCount: 7 } })
+  assert.equal(open.open, true)
+  assert.match(open.text, /Xả ngăn trước khi nạp: chưa xong \(hệ thống ghi nhận 7 tô/)
+  assert.equal(removalTaskText({ removalTask: { taskId: 't', type: 'REMOVE_EXPIRED', status: 'DONE', expectedCount: null } }).open, false)
+  assert.match(removalTaskText({ removalTask: { taskId: 't', type: 'EMPTY_COLUMN', status: 'SKIPPED', expectedCount: null } }).text, /bỏ qua/)
+  const shown = describeLineLoadError(new ApiError(409, 'REMOVAL_RESULT_REQUIRED: record the result first', { taskId: 'task-1' }), 2, { slotCode: 'B1' })
+  assert.deepEqual([shown.removalTaskId, shown.refresh, shown.error.message], ['task-1', true, removalRequiredText('B1')])
+  assert.match(removalRequiredText(), /^Ngăn này còn việc xả ngăn/)
+  assert.match(describePlanError(new ApiError(400, 'Validation Failed', { plannedQuantity: 'free space' })).error.fieldErrors.plannedQuantity, /chỗ trống/)
+})
+
+test('#130 mock: check-in adds the removal task of a column to empty; loads wait for its result; the line shows stock and task', async () => {
+  const { state } = setup()
+  await signIn(state, 'staff')
+  await checkInWork(WO_RESTOCK)
+  const line = (await restockApi.view(WO_RESTOCK)).lines.find(row => row.id === LINE_B1)
+  assert.equal(line.removalTask.type, 'EMPTY_COLUMN')
+  assert.equal(line.removalTask.status, 'OPEN')
+  assert.equal(typeof line.slotStock.freeSpace, 'number')
+  assert.equal(line.slotStock.capacity - line.slotStock.physical, line.slotStock.freeSpace)
+  const tasks = await workOrderTasksApi.list(WO_RESTOCK)
+  assert.equal(tasks.find(task => task.id === line.removalTask.taskId).instructions, 'Xả ngăn trước khi nạp')
+  await rejects(restockApi.load(WO_RESTOCK, LINE_B1, { batchId: BATCH_MIXED, quantity: 1 }), 409,
+    error => error.message.startsWith('REMOVAL_RESULT_REQUIRED') && error.fieldErrors.taskId === line.removalTask.taskId)
+  // Check-in again adds nothing more.
+  assert.equal((await workOrderTasksApi.list(WO_RESTOCK)).filter(task => task.slotId === B1 && task.type === 'EMPTY_COLUMN').length, 1)
+  await workOrderTasksApi.skip(WO_RESTOCK, line.removalTask.taskId, 'Ngăn đã trống')
+  assert.equal((await restockApi.view(WO_RESTOCK)).lines.find(row => row.id === LINE_B1).removalTask.status, 'SKIPPED')
+  assert.equal((await restockApi.load(WO_RESTOCK, LINE_B1, { batchId: BATCH_MIXED, quantity: 1 })).loaded, 1)
+})
+
+test('#130 mock: a column not emptied in the work order plans only its free space', async () => {
+  const { state } = setup()
+  await signIn(state, 'admin')
+  // A1 needs nothing taken out (8 of 10 bowls): a line there plans at most its 2 free places, and gets no removal task.
+  const A1 = id('30000000', 1)
+  await rejects(restockApi.addLine(WO_RESTOCK, { slotId: A1, productId: MIXED, plannedQuantity: 3 }), 400, error => /free space/.test(error.fieldErrors.plannedQuantity ?? ''))
+  const added = await restockApi.addLine(WO_RESTOCK, { slotId: A1, productId: MIXED, plannedQuantity: 2 })
+  assert.deepEqual([added.slotStock, added.removalTask], [{ physical: 8, capacity: 10, freeSpace: 2 }, null])
+  await rejects(restockApi.updateLine(WO_RESTOCK, added.id, { plannedQuantity: 3 }), 400, error => /free space/.test(error.fieldErrors.plannedQuantity ?? ''))
+  // B1 is emptied in the work order: up to its capacity.
+  assert.equal((await restockApi.updateLine(WO_RESTOCK, LINE_B1, { plannedQuantity: 10 })).plannedQuantity, 10)
 })

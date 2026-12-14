@@ -254,7 +254,7 @@ export const RESTOCK_NOT_ASSIGNEE = 'Phiếu này không còn giao cho bạn (ho
  * `refresh` when the figures must be read again), `inversion` when the batch expires before bowls already in the column
  * (the person may confirm and load anyway), `stale` when the work order is no longer IN_PROGRESS or no longer theirs.
  */
-export function describeLineLoadError(error: unknown, quantity: number | undefined, room: LoadRoom): { error: unknown; refresh: boolean; stale?: boolean; inversion?: string; conflict?: FitConflict } {
+export function describeLineLoadError(error: unknown, quantity: number | undefined, room: LoadRoom): { error: unknown; refresh: boolean; stale?: boolean; inversion?: string; conflict?: FitConflict; removalTaskId?: string } {
   if (!(error instanceof ApiError)) return { error, refresh: false }
   const code = errorCode(error)
   const batch = room.batchCode ? `Lô ${room.batchCode}` : 'Lô đã chọn'
@@ -266,6 +266,7 @@ export function describeLineLoadError(error: unknown, quantity: number | undefin
     if (code === 'EXPIRY_INVERSION') return { error: error, refresh: false, inversion: `${batch} hết hạn sớm hơn các hộp đang có trong ngăn: hộp mới sẽ nằm trên và bán sau chúng, có thể hết hạn trong ngăn. Chọn lô khác, hoặc xác nhận vẫn nạp.` }
     if (code === 'BATCH_PRODUCT_MISMATCH') return { error: new ValidationError({ batchId: 'Lô đã chọn không phải sản phẩm của dòng này. Chọn lô đúng sản phẩm.' }), refresh: false }
     if (code === 'BATCH_EXPIRED') return { error: new ValidationError({ batchId: `${batch} đã hoặc sắp hết hạn (trong 5 phút) nên không nạp được. Chọn lô khác còn hạn.` }), refresh: true }
+    if (code === 'REMOVAL_RESULT_REQUIRED') return { error: new ApiError(409, removalRequiredText(room.slotCode)), refresh: true, removalTaskId: error.fieldErrors.taskId || undefined }
     if (code === 'SLOT_INACTIVE') return { error: new ApiError(409, `Ngăn ${room.slotCode ?? ''} đang ngừng hoạt động nên không nạp được. Nhờ quản trị viên bật ngăn rồi thử lại.`), refresh: true }
     if (code === 'WORK_ORDER_NOT_IN_PROGRESS' || code === 'INVALID_WORK_ORDER_TRANSITION') return { error: new ApiError(409, RESTOCK_STALE), refresh: true, stale: true }
     return { error: new ApiError(409, 'Máy chủ từ chối lần nạp này vì dữ liệu vừa thay đổi. Số liệu đã được tải lại; kiểm tra rồi nạp lại.'), refresh: true }
@@ -324,8 +325,26 @@ export const PLAN_LINE_MAX = 1000
 export interface LineValues { slotId: string; productId: string; plannedQuantity: string; [key: string]: string }
 export const NEW_LINE: LineValues = { slotId: '', productId: '', plannedQuantity: '' }
 
-/** Client checks of a planned line: slot, product, 1..capacity (the server checks again). */
-export function validateLine(values: LineValues, capacity?: number): Record<string, string> {
+/**
+ * #130: how many bowls a line may plan. A column emptied in the work order (its removal task OPEN or DONE) may take up
+ * to its capacity; any other column only its free space now. `freeSpace` is undefined when the limit is the capacity.
+ */
+export interface PlanLimit { capacity?: number; freeSpace?: number }
+export function planLimitOf(line: Pick<RestockLine, 'slotStock' | 'removalTask'>): PlanLimit {
+  const stock = line.slotStock
+  if (!stock) return {}
+  const emptied = !!line.removalTask && line.removalTask.status !== 'SKIPPED'
+  return { capacity: stock.capacity, freeSpace: emptied ? undefined : Number(stock.freeSpace) }
+}
+/** Hint under "Số hộp dự kiến". */
+export function planLimitText(limit: PlanLimit): string | undefined {
+  if (limit.capacity === undefined) return undefined
+  if (limit.freeSpace === undefined || limit.freeSpace >= limit.capacity) return `Tối đa ${bowls(limit.capacity)} (sức chứa ngăn).`
+  return `Tối đa ${bowls(limit.freeSpace)} (chỗ trống hiện có; ngăn chứa được ${bowls(limit.capacity)}). Ngăn được xả trong phiếu thì nạp được tới sức chứa.`
+}
+
+/** Client checks of a planned line: slot, product, 1..capacity, and 1..free space when the column is not emptied (the server checks again). */
+export function validateLine(values: LineValues, capacity?: number, freeSpace?: number): Record<string, string> {
   const errors: Record<string, string> = {}
   if (!values.slotId) errors.slotId = 'Chọn ngăn.'
   if (!values.productId) errors.productId = 'Chọn sản phẩm.'
@@ -333,8 +352,34 @@ export function validateLine(values: LineValues, capacity?: number): Record<stri
   const max = Math.min(capacity ?? PLAN_LINE_MAX, PLAN_LINE_MAX)
   if (quantity === undefined || quantity < 1) errors.plannedQuantity = QUANTITY_INVALID
   else if (quantity > max) errors.plannedQuantity = `Tối đa ${bowls(max)} (sức chứa của ngăn).`
+  else if (freeSpace !== undefined && quantity > freeSpace) {
+    errors.plannedQuantity = freeSpace > 0
+      ? `Ngăn chỉ còn ${bowls(freeSpace)} chỗ trống. Giảm số hộp, hoặc xả ngăn trong phiếu này để nạp tới sức chứa.`
+      : 'Ngăn đã đầy. Xả ngăn trong phiếu này để nạp lại, hoặc bỏ dòng.'
+  }
   return errors
 }
+
+// ---- #130: the removal task of a column to empty before loading
+
+/** 409 REMOVAL_RESULT_REQUIRED: the column still has a removal task without its result. */
+export const removalRequiredText = (slotCode?: string) =>
+  `${slotCode ? `Ngăn ${slotCode}` : 'Ngăn này'} còn việc xả ngăn chưa ghi kết quả. Lấy hết tô ra, đóng cổng, ghi số tô đã lấy ra ở mục “Việc theo cột” rồi mới nạp.`
+const REMOVAL_TYPE_TEXT: Readonly<Record<string, string>> = { EMPTY_COLUMN: 'Xả ngăn', REMOVE_EXPIRED: 'Bỏ tô hết hạn', REMOVE_DAMAGED: 'Bỏ tô hỏng' }
+/** One line on the removal task of a restock line, or undefined when the column has none. */
+export function removalTaskText(line: Pick<RestockLine, 'removalTask'>): { text: string; open: boolean } | undefined {
+  const task = line.removalTask
+  if (!task) return undefined
+  const what = REMOVAL_TYPE_TEXT[task.type ?? ''] ?? 'Lấy tô ra'
+  if (task.status === 'OPEN') {
+    const count = typeof task.expectedCount === 'number' ? ` (hệ thống ghi nhận ${task.expectedCount} tô trong ngăn)` : ''
+    return { text: `${what} trước khi nạp: chưa xong${count}. Ghi kết quả việc này rồi mới nạp được.`, open: true }
+  }
+  if (task.status === 'DONE') return { text: `${what} trước khi nạp: đã xong.`, open: false }
+  return { text: `${what} trước khi nạp: đã bỏ qua, chỉ nạp được vào chỗ trống.`, open: false }
+}
+/** Bowls a line can still take right now: the free space of its column (undefined when not known). */
+export const freeSpaceOf = (line: Pick<RestockLine, 'slotStock'>) => (line.slotStock ? Number(line.slotStock.freeSpace) : undefined)
 /** Body of POST .../restock-lines. */
 export function lineInputBody(values: LineValues): RestockLineInput {
   return { slotId: values.slotId, productId: values.productId, plannedQuantity: parseBoxCount(values.plannedQuantity) ?? 0 }
@@ -386,7 +431,7 @@ export function describePlanError(error: unknown): { error: unknown; stale: bool
     const fields: Record<string, string> = {}
     if (error.fieldErrors.slotId) fields.slotId = 'Ngăn đã chọn không hợp lệ. Chọn lại ngăn.'
     if (error.fieldErrors.productId) fields.productId = 'Sản phẩm đã chọn không hợp lệ. Chọn lại sản phẩm.'
-    if (error.fieldErrors.plannedQuantity) fields.plannedQuantity = `Số hộp dự kiến phải là số nguyên từ 1 đến ${PLAN_LINE_MAX} và không vượt sức chứa của ngăn.`
+    if (error.fieldErrors.plannedQuantity) fields.plannedQuantity = `Số hộp dự kiến phải là số nguyên từ 1 đến ${PLAN_LINE_MAX}, không vượt chỗ trống của ngăn (hoặc sức chứa nếu ngăn được xả trong phiếu này).`
     if (Object.keys(fields).length) return { error: new ValidationError(fields), stale: false }
   }
   if (error.status === 409) return { error: new ApiError(409, (code && PLAN_CONFLICTS[code]) || 'Kế hoạch vừa thay đổi ở nơi khác. Trang đã tải lại; kiểm tra rồi thử lại.'), stale: true }
