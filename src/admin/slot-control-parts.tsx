@@ -65,9 +65,12 @@ export function SlotControl({ machineId, slot, summary, workOrderId, scopeOf, lo
   const gates = gatesOf(slot)
   const [busy, setBusy] = useState<GateOperation | null>(null)
   const [closing, setClosing] = useState<GateOperation | null>(null)
+  // A close takes the task that lists it now (the gate is open, so the opening is no longer listed), else the opening's.
+  const opening = (operation: GateOperation) => (isOpening(operation) ? operation : (operation.replace('CLOSE_', 'OPEN_') as GateOperation))
+  const taskOf = (operation: GateOperation) => (isOpening(operation) ? undefined : scopeOf?.(operation)?.task) ?? scopeOf?.(opening(operation))?.task
   const context = (operation: GateOperation): GateContext => {
-    const scope = scopeOf?.(isOpening(operation) ? operation : (operation.replace('CLOSE_', 'OPEN_') as GateOperation))
-    return { workOrderId, taskId: scope?.task?.id, reason: scope?.reason }
+    const scope = scopeOf?.(opening(operation))
+    return { workOrderId, taskId: taskOf(operation)?.id, reason: scope?.reason }
   }
   async function send(operation: GateOperation) {
     if (busy) return
@@ -76,7 +79,7 @@ export function SlotControl({ machineId, slot, summary, workOrderId, scopeOf, lo
   }
   const asksAtClose = (operation: GateOperation) => {
     if (!freeClose) return true
-    return operation === 'CLOSE_LOWER' && scopeOf?.('OPEN_LOWER')?.task?.type === 'REMOVE_JAMMED'
+    return operation === 'CLOSE_LOWER' && taskOf(operation)?.type === 'REMOVE_JAMMED'
   }
   const press = (operation: GateOperation) => {
     if (lock) { onLocked?.(); return }

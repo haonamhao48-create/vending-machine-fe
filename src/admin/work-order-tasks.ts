@@ -124,7 +124,11 @@ export function commandScope(workOrder: Pick<WorkOrder, 'type' | 'legacyColumnSc
   if (!workOrder) return { ...base, allowed: false, blocked: 'Chưa chọn phiếu.' }
   const removal = operation === 'REMOVE_ITEM' || operation === 'EMPTY_COLUMN' || operation === 'OPEN_ALL' || operation === 'OPEN_LOWER'
   if (isLegacy(workOrder)) return { ...base, allowed: true, chooseReason: removal }
-  if (SAFETY_OPERATIONS.includes(operation)) return { ...base, allowed: true }
+  // A close is always allowed; it still belongs to the task that lists it now (the jammed bowl asked at "Đóng ngăn dưới").
+  if (SAFETY_OPERATIONS.includes(operation)) {
+    const task = tasksOfSlot(tasks, slotId).find(candidate => candidate.status === 'OPEN' && candidate.allowedOperations?.includes(operation as never))
+    return task ? { ...base, allowed: true, task } : { ...base, allowed: true }
+  }
   const open = tasksOfSlot(tasks, slotId).filter(task => task.status === 'OPEN')
   const names = [operation, ...(GATE_AS_LEGACY[operation] ?? [])]
   const fit = open.filter(task => names.some(name => task.allowedOperations?.includes(name as never)))

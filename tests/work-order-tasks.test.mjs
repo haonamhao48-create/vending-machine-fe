@@ -263,3 +263,14 @@ test('task rows of the create sheet and of a plan: only complete rows, trimmed i
   assert.match(describePlanTaskError(new ApiError(409, 'TASK_DUPLICATE: x')).message, /^Lịch đã lưu nhưng việc theo cột chưa lưu được: Ngăn này đã có việc cùng loại/)
   assert.match(describePlanTaskError(new ApiError(400, 'bad')).message, /quá 20 việc/)
 })
+
+test('a close belongs to the OPEN task that lists it now: the jammed bowl is asked at "Đóng ngăn dưới" once the gate is open', () => {
+  const wo = { type: 'MAINTENANCE', legacyColumnScope: false }
+  // BE: with the lower gate open, the task lists CLOSE_LOWER and no longer OPEN_LOWER.
+  const jam = { id: 'j1', slotId: 's1', type: 'REMOVE_JAMMED', status: 'OPEN', allowedOperations: ['CLOSE_LOWER', 'OPEN_UPPER', 'FEED_ONE'] }
+  const close = commandScope(wo, [jam], 's1', 'CLOSE_LOWER')
+  assert.deepEqual([close.allowed, close.task?.id], [true, 'j1'])
+  assert.equal(commandScope(wo, [jam], 's1', 'OPEN_LOWER').allowed, false)
+  assert.deepEqual([commandScope(wo, [], 's1', 'CLOSE_LOWER').allowed, commandScope(wo, [], 's1', 'CLOSE_LOWER').task], [true, undefined])
+  assert.equal(commandScope(wo, undefined, 's1', 'CLOSE_ALL').allowed, true, 'closing never waits for the tasks')
+})

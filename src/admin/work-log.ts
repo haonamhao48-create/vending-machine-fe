@@ -3,7 +3,8 @@ import type { WorkLog, WorkOrder, WorkOrderAttachment } from '../api/resources.t
 
 /** The work log exists once the work order was checked in (or finished by the old flow). */
 export function hasWorkLog(ticket: Pick<WorkOrder, 'status' | 'startedAt' | 'checkedInAt'>): boolean {
-  return !!ticket.checkedInAt || !!ticket.startedAt || ticket.status === 'IN_PROGRESS' || ticket.status === 'DONE'
+  // The backend serves it once the work order is DONE or CANCELLED (409 WORK_ORDER_NOT_FINISHED before); a cancelled one only if it was started.
+  return ticket.status === 'DONE' || (ticket.status === 'CANCELLED' && (!!ticket.checkedInAt || !!ticket.startedAt))
 }
 
 /** "1 giờ 25 phút", "40 phút", with "(đang làm)" while not checked out; "—" when unknown. */
