@@ -4,7 +4,7 @@
 // Từ chối sends an ASSIGNED work order back to OPEN; CANCELLED from any unfinished status. No review step. Statuses are
 // the `ticket` domain of src/lib/status.ts. A work order is never deleted. WORK_ORDER_MANAGE creates, edits, assigns,
 // unassigns and cancels; WORK_ORDER_EXECUTE accepts / declines (the assignee only), checks in, adds notes and checks out
-// (the assignee, or a manager acting for them, BR-29). WORK_ORDER_READ_ALL lists everyone's work
+// (the assignee only; a manager reassigns instead of acting for them). WORK_ORDER_READ_ALL lists everyone's work
 // orders (GET /work-orders), everyone else lists their own (GET /work-orders/me). The server decides what is visible
 // (someone else's work order is 404); the web only uses the viewer's id and permissions to decide which buttons to show.
 // Edit, assign, unassign and cancel send the `version` last read: a stale one is 409 STALE_VERSION and the screen reloads.
@@ -167,9 +167,16 @@ export function isMine(ticket: Who, viewer: Pick<TicketViewer, 'userId'>): boole
 export function isClosed(ticket: Pick<WorkOrder, 'status'>): boolean {
   return ticket.status === 'DONE' || ticket.status === 'CANCELLED'
 }
-/** The viewer may check in / note / check out: holds WORK_ORDER_EXECUTE and is the assignee, or a manager acting for them. */
+/**
+ * The viewer may check in / check out / carry out the work: holds WORK_ORDER_EXECUTE and is the assignee. A manager
+ * does not act for the assignee: they reassign (or take the work order themselves) instead.
+ */
 export function mayExecute(ticket: Who, viewer: TicketViewer): boolean {
-  return viewer.canExecute && (isMine(ticket, viewer) || viewer.canWrite)
+  return viewer.canExecute && isMine(ticket, viewer)
+}
+/** Notes: the assignee, or a manager (WORK_ORDER_MANAGE) leaving a remark on an unfinished work order. */
+export function mayNote(ticket: Who, viewer: TicketViewer): boolean {
+  return mayExecute(ticket, viewer) || viewer.canWrite
 }
 /** RESTOCK work order: carried out on the restock screen (lines, loads, refill gates, variances). */
 /** Accept / decline: only the assignee themselves. */
@@ -187,7 +194,7 @@ export function hasRestockLines(ticket: Partial<Pick<WorkOrder, 'type' | 'restoc
 /**
  * The buttons a viewer gets: only the valid next step(s) of the lifecycle for these permissions, progress first, then
  * assignment, cancel last. ASSIGNED → accept / decline (the assignee); ACCEPTED → check-in and IN_PROGRESS → check-out
- * (assignee, or a manager acting for them; a RESTOCK work order goes through the `restock` screen instead);
+ * (the assignee only; a RESTOCK work order goes through the `restock` screen instead);
  * OPEN/ASSIGNED/ACCEPTED/IN_PROGRESS → assign (manager; reassignment keeps IN_PROGRESS); ASSIGNED/ACCEPTED → unassign;
  * anything unfinished → cancel (manager). Never a delete.
  */
@@ -230,16 +237,15 @@ export function nextStepText(ticket: WorkOrder, viewer: TicketViewer): string {
   const mine = isMine(ticket, viewer)
   const executes = mayExecute(ticket, viewer)
   const who = person(ticket.assignee)
-  const instead = mine ? '' : ` Bạn đang làm thay ${who}.`
   if (isRestock(ticket) && executes && !isClosed(ticket) && ticket.assignee) {
-    if (ticket.status === 'ACCEPTED') return `Khi tới máy, mở “Thực hiện nạp hàng” và làm theo từng bước: check-in (chụp ảnh máy), thao tác 6 nút của ngăn, nhập số tô đã nạp, đối chiếu và check-out (chụp ảnh).${instead}`
+    if (ticket.status === 'ACCEPTED') return `Khi tới máy, mở “Thực hiện nạp hàng” và làm theo từng bước: check-in (chụp ảnh máy), thao tác 6 nút của ngăn, nhập số tô đã nạp, đối chiếu và check-out (chụp ảnh).`
     if (ticket.status === 'IN_PROGRESS') return 'Tiếp tục ở “Thực hiện nạp hàng”: chỉ check-out được khi mọi cổng nạp đã đóng và dòng lệch kế hoạch có lý do.'
   }
   switch (ticket.status) {
     case 'OPEN': return viewer.canWrite ? 'Chọn người phụ trách để giao phiếu, hoặc bấm “Tự làm” ở cảnh báo để tự nhận.' : 'Phiếu chưa có người phụ trách; quản trị viên sẽ phân công.'
     case 'ASSIGNED': return mine && viewer.canExecute ? 'Bấm “Nhận việc” nếu bạn làm được, hoặc “Từ chối” kèm lý do để quản trị viên giao người khác.' : `Chờ ${who} nhận việc.`
     case 'ACCEPTED': return executes
-      ? `Khi tới máy, bấm “Check-in” và chụp ảnh máy (bắt buộc)${ticket.type === 'INCIDENT' ? '' : ': máy chuyển sang Bảo trì và ngừng bán'}.${instead}`
+      ? `Khi tới máy, bấm “Check-in” và chụp ảnh máy (bắt buộc)${ticket.type === 'INCIDENT' ? '' : ': máy chuyển sang Bảo trì và ngừng bán'}.`
       : `${who} đã nhận việc, chờ check-in tại máy.`
     case 'IN_PROGRESS': return executes
       ? `Làm xong việc tại máy thì bấm “Check-out”: chụp ảnh kết quả và ghi đã làm gì (bắt buộc). Máy tự bán lại sau check-out.${ticket.type === 'INCIDENT' ? ' Check-out không hoàn tiền cho khách.' : ''}`

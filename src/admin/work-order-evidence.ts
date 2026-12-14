@@ -15,7 +15,7 @@ export type EvidenceViewer = TicketViewer
 
 type Who = Pick<WorkOrder, 'assignee'>
 const isMine = (ticket: Who, viewer: Pick<TicketViewer, 'userId'>) => !!viewer.userId && ticket.assignee?.id === viewer.userId
-const executes = (ticket: Who, viewer: TicketViewer) => viewer.canExecute && !!ticket.assignee?.id && (isMine(ticket, viewer) || viewer.canWrite)
+const executes = (ticket: Who, viewer: TicketViewer) => viewer.canExecute && !!ticket.assignee?.id && isMine(ticket, viewer)
 
 // ---- phases and limits
 
@@ -42,7 +42,7 @@ export const CHECKLIST_LABEL_MAX = 200
 export const CHECK_NOTE_MAX = 500
 // ---- who may do what
 
-/** Photos and ticks: the assignee (or a manager acting for them) while IN_PROGRESS. */
+/** Photos and ticks: only the assignee, while IN_PROGRESS. */
 export function mayAddEvidence(ticket: Who & Pick<WorkOrder, 'status'>, viewer: TicketViewer): boolean {
   return ticket.status === 'IN_PROGRESS' && executes(ticket, viewer)
 }

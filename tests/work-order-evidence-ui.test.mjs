@@ -25,7 +25,7 @@ const photo = (phase, patch = {}) => ({ id: `att-${++seq}`, phase, uploadedBy: {
 test('who may add, remove photos and edit the checklist', () => {
   assert.equal(mayAddEvidence(ticket(), staff), true)
   assert.equal(mayAddEvidence(ticket({ assignee: { id: OTHER } }), staff), false)
-  assert.equal(mayAddEvidence(ticket({ assignee: { id: OTHER } }), admin), true, 'a manager acts for the assignee')
+  assert.equal(mayAddEvidence(ticket({ assignee: { id: OTHER } }), admin), false, 'only the assignee adds photos and ticks')
   assert.equal(mayRemovePhoto(photo('AFTER'), ticket(), staff), true)
   assert.equal(mayRemovePhoto(photo('AFTER', { uploadedBy: { id: OTHER } }), ticket(), staff), false)
   assert.equal(mayEditChecklist(ticket({ status: 'ASSIGNED' }), admin), true)
