@@ -101,6 +101,7 @@ export function uploadError(error: unknown): ShownError {
 export function removeError(error: unknown): ShownError {
   if (!(error instanceof ApiError)) return { message: error instanceof Error ? error.message : 'Không gỡ được ảnh. Thử lại.', reload: false }
   if (errorCode(error) === 'WORK_ORDER_NOT_IN_PROGRESS') return { message: NOT_IN_PROGRESS, reload: true }
+  if (errorCode(error) === 'NOT_ASSIGNEE') return { message: NOT_ASSIGNEE, reload: true }
   if (error.status === 403) return { message: 'Chỉ người tải ảnh lên mới gỡ được ảnh đó.', reload: true }
   if (error.status === 404) return { message: 'Ảnh hoặc phiếu không còn. Trang đã được tải lại.', reload: true }
   return { message: error.message, reload: false }

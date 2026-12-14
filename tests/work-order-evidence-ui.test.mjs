@@ -50,6 +50,7 @@ test('photo input checks and upload / remove errors', () => {
   assert.match(uploadError(new ApiError(413, 'x')).message, /10 MB/)
   assert.match(uploadError(new ApiError(400, 'x')).message, /JPEG hoặc PNG/)
   assert.match(removeError(new ApiError(403, 'x')).message, /Chỉ người tải ảnh lên/)
+  assert.match(removeError(new ApiError(403, 'NOT_ASSIGNEE: x')).message, /không còn giao cho bạn/)
 })
 
 test('photo links: signed https, localhost, page-made images only', () => {
