@@ -1,14 +1,29 @@
 // Typed endpoint functions. Types come from schema.d.ts, generated from api-contract/api.yaml (npm run gen:api).
 import { api, request, requestBlob, requestFile } from './client.ts'
+import type { CreateProductBatchRequestV, CreateProductRequestV } from './drafts/product-sku'
+import type { CreateMaintenancePlanRequestV, MaintenancePlanV, UpdateMaintenancePlanRequestV } from './drafts/maintenance-repeat'
+import type { BatchStockQueryV, BatchStockSummaryV, BatchStockV } from './drafts/batch-stock'
+import type { RestockLineInputV, RestockLineV, RestockViewV, TaskInspectionBody, TaskResultBody, UpdateRestockLineBodyV, WorkOrderTaskV } from './drafts/staff-steps'
 import type { components, operations } from './schema'
-import type { components as RolesDraft } from './drafts/roles-permissions'
+import type { CheckInInput, CheckOutInput, CheckOutResponse, WorkLog, WorkOrderFlow, WorkOrderFlowEvent, WorkOrderStatusRead } from './drafts/work-order-flow'
+import type {
+  AnyReportType, BatchV33, CheckBatchResult, ConfirmRefundBody, CustomerReportDetailV33, KioskReportLinkV33, MachineReportForm, OrderReportForm, OrderReportSubmitted,
+  RefundCandidateReportV33, RefundReasonV33, RejectReportBody,
+} from './drafts/incident-refund'
+import type {
+  AlertWithDetails, InventorySettings, NotificationPage, NotificationQuery, NotificationWithTarget, SlotWithStock, StockMap, UpdateSlotWithStock,
+} from './drafts/notifications-stock'
+import type {
+  GateCommandBody, MaintenanceCommandV33, MaintenanceOperationV33, OptionRow, OptionsQuery, OrderDeliveredManually, SlotGates,
+} from './drafts/slot-control'
 
 type S = components['schemas']
 export type Product = S['ProductResponse']
 export type Machine = S['MachineResponse']
-export type Slot = S['MachineSlotResponse']
+/** Đợt 2 (drafts/notifications-stock.d.ts): lowStockThreshold and refillTarget of the slot. */
+export type Slot = SlotWithStock & SlotGates
 export type User = S['UserResponse']
-export type Batch = S['ProductBatchResponse']
+export type Batch = BatchV33
 // Near-expiry discount (FE 7.5, backend #61): a bowl only carries `discountEligibleToday`; prices and the discount live
 // on order lines (originalUnitPrice, unitPrice, discountPercent, discountReason) and orders (discountAmount).
 export type InventoryItem = S['InventoryItemResponse']
@@ -18,7 +33,8 @@ export type KioskCredential = S['KioskCredentialResponse']
 export type IssuedKioskCredential = S['IssuedKioskCredentialResponse']
 export type OrderSummary = S['OrderSummaryResponse']
 export type OrderLine = S['OrderItemDetailResponse']
-export type OrderDetail = S['OrderDetailResponse']
+/** Đợt 4 (ĐX-5): `deliveredManually` when staff handed the stuck bowl to the customer. */
+export type OrderDetail = S['OrderDetailResponse'] & OrderDeliveredManually
 export type Payment = S['PaymentResponse']
 export type PaymentDetail = S['PaymentDetailResponse']
 export type WebhookLogSummary = S['PaymentWebhookLogSummaryResponse']
@@ -48,7 +64,7 @@ export const usersApi = {
 
 export const productsApi = {
   list: (query: Query<'listProducts'>, signal?: AbortSignal) => list<Product>('/products', query, signal),
-  create: (body: S['CreateProductRequest']) => api.post<Product>('/products', body),
+  create: (body: CreateProductRequestV) => api.post<Product>('/products', body),
   update: (productId: string, body: S['UpdateProductRequest']) => api.put<Product>(`/products/${id(productId)}`, body),
   setStatus: (productId: string, status: S['UpdateProductStatusRequest']['status']) => api.patch<Product>(`/products/${id(productId)}/status`, { status }),
   /** ADMIN (backend #80): multipart part `file`, JPEG/PNG ≤ 10 MB; answers the product with imageUrl/thumbnailUrl. */
@@ -77,7 +93,9 @@ export const machinesApi = {
 export const slotsApi = {
   list: (machineId: string, query: Query<'listMachineSlots'>, signal?: AbortSignal) => list<Slot>(`/machines/${id(machineId)}/slots`, query, signal),
   create: (machineId: string, body: S['CreateMachineSlotRequest']) => api.post<Slot>(`/machines/${id(machineId)}/slots`, body),
-  update: (machineId: string, slotId: string, body: S['UpdateMachineSlotRequest']) => api.put<Slot>(`/machines/${id(machineId)}/slots/${id(slotId)}`, body),
+  update: (machineId: string, slotId: string, body: UpdateSlotWithStock) => api.put<Slot>(`/machines/${id(machineId)}/slots/${id(slotId)}`, body),
+  /** Đợt 2: every slot of the machine with its counts, head, gates, effective threshold and refill suggestion, in one call. */
+  stockMap: (machineId: string, signal?: AbortSignal) => api.get<StockMap>(`/machines/${id(machineId)}/stock-map`, undefined, signal),
   setStatus: (machineId: string, slotId: string, status: S['UpdateMachineSlotStatusRequest']['status']) => api.patch<Slot>(`/machines/${id(machineId)}/slots/${id(slotId)}/status`, { status }),
   summary: (machineId: string, slotId: string, signal?: AbortSignal) => api.get<InventorySummary>(`/machines/${id(machineId)}/slots/${id(slotId)}/inventory/summary`, undefined, signal),
 }
@@ -103,7 +121,9 @@ export const kioskPairingApi = {
 
 export const batchesApi = {
   list: (query: Query<'listProductBatches'>, signal?: AbortSignal) => list<Batch>('/product-batches', query, signal),
-  create: (body: S['CreateProductBatchRequest']) => api.post<Batch>('/product-batches', body),
+  create: (body: CreateProductBatchRequestV) => api.post<Batch>('/product-batches', body),
+  /** Đợt 3 (ĐX-7): sell the batch again after "Kiểm tra lô" or the automatic stop (≥ 2 spoiled-fruit reports in 24 h). */
+  resumeSale: (batchId: string) => api.post<Batch>(`/product-batches/${id(batchId)}/resume-sale`),
 }
 
 export const inventoryApi = {
@@ -116,7 +136,13 @@ export const inventoryApi = {
    * under a work order started before tasks existed (legacyColumnScope).
    */
   remove: (itemId: string, body: RemoveInventoryBody) => api.post<InventoryItem>(`/inventory/${id(itemId)}/remove`, body),
+  /** Draft (BE spec 9c): what is left in the warehouse of each batch, and where its loaded boxes are now. */
+  batchStock: (query: BatchStockQueryV, signal?: AbortSignal) => list<BatchStockV>('/inventory/batch-stock', query, signal),
+  batchStockSummary: (query: { productId?: string }, signal?: AbortSignal) => api.get<BatchStockSummaryV>('/inventory/batch-stock/summary', query, signal),
 }
+export type BatchStock = BatchStockV
+export type BatchStockSummary = BatchStockSummaryV
+export type BatchStockFilter = BatchStockQueryV['stock']
 export type RemoveInventoryBody = S['RemoveInventoryRequest']
 
 export const ordersApi = {
@@ -140,30 +166,18 @@ export const webhookLogsApi = {
   get: (logId: string, signal?: AbortSignal) => api.get<WebhookLogDetail>(`/payment-webhook-logs/${id(logId)}`, undefined, signal),
 }
 
-// Roles & permissions (screen A3): draft contract copied from backend #48 (api-contract/drafts/roles-permissions.yaml)
-// until that branch is merged and the paths move into api.yaml. Every call needs PERMISSION_MANAGE.
-type R = RolesDraft['schemas']
-export type RoleWithPermissions = R['RoleResponse']
-export type PermissionInfo = R['PermissionResponse']
-export type ReplaceRolePermissionsBody = R['ReplaceRolePermissionsRequest']
-
-export const rolesApi = {
-  permissions: (signal?: AbortSignal) => api.get<PermissionInfo[]>('/permissions', undefined, signal),
-  list: (signal?: AbortSignal) => api.get<RoleWithPermissions[]>('/roles', undefined, signal),
-  get: (roleId: string, signal?: AbortSignal) => api.get<RoleWithPermissions>(`/roles/${id(roleId)}`, undefined, signal),
-  /** Replaces the whole permission set of one role (not a patch): send every code the role keeps. */
-  replacePermissions: (roleId: string, body: ReplaceRolePermissionsBody) => api.put<RoleWithPermissions>(`/roles/${id(roleId)}/permissions`, body),
-}
-
 // Alerts (screen O2 and the alert bell, FE 6.3): GET/POST /alerts of api-contract/api.yaml (backend #58). ALERT_READ to
 // read, ALERT_MANAGE to acknowledge/resolve. The list has no `sort` (CRITICAL, WARNING, INFO, then newest first) and,
 // without `status`, only returns alerts that are not RESOLVED. POST /alerts/{alertId}/work-orders (WORK_ORDER_MANAGE)
 // opens a work order for the alert (workOrdersApi below for the rest).
-export type Alert = S['AlertResponse']
+/** Đợt 2: `details` of a LOW_STOCK alert (sellable, threshold, suggestedQty, productId, batchId). */
+export type Alert = AlertWithDetails
 export type AlertListQuery = Query<'listAlerts'>
 export type ResolveAlertBody = S['ResolveAlertRequest']
-export type CreateWorkOrderFromAlertBody = S['CreateWorkOrderFromAlertRequest']
-export type WorkOrder = S['WorkOrderResponse']
+/** selfAssign (ĐX-1 "Tự làm"): the work order is created ACCEPTED for the caller (needs WORK_ORDER_EXECUTE too). */
+export type CreateWorkOrderFromAlertBody = S['CreateWorkOrderFromAlertRequest'] & { selfAssign?: boolean }
+/** V33 flow (drafts/work-order-flow.d.ts): status ACCEPTED, no PENDING_REVIEW, accept / check-in / check-out times. */
+export type WorkOrder = WorkOrderFlow
 
 export const alertsApi = {
   list: (query: AlertListQuery, signal?: AbortSignal) => list<Alert>('/alerts', query, signal),
@@ -198,13 +212,13 @@ export const telemetryApi = {
 // waiting for a refund (candidates, with the payer's account from the verified webhook), the recorded refunds and their
 // totals; PAYMENT_REFUND (ADMIN) records one: the full amount of the payment, never sent by the client. from/to are
 // Vietnam calendar days (inclusive).
-export type RefundReason = NonNullable<S['RefundPaymentRequest']['reason']>
+export type RefundReason = RefundReasonV33
 export type Refund = S['RefundResponse']
-export type RefundCandidate = S['RefundCandidateResponse']
+export type RefundCandidate = Omit<S['RefundCandidateResponse'], 'customerReport'> & { customerReport?: RefundCandidateReportV33 }
 export type RefundCandidateType = NonNullable<RefundCandidate['type']>
 export type RefundSummary = S['RefundSummaryResponse']
 export type OrderRefund = S['OrderRefundResponse']
-export type RefundBody = S['RefundPaymentRequest']
+export type RefundBody = Omit<S['RefundPaymentRequest'], 'reason'> & { reason: RefundReason }
 export type RefundListQuery = Query<'listRefunds'>
 export type RefundCandidateQuery = Query<'listRefundCandidates'>
 export type RefundSummaryQuery = Query<'getRefundSummary'>
@@ -226,20 +240,21 @@ export const refundsApi = {
 // Work orders (screens O3/O4, FE 7.1/7.2): /work-orders of api-contract/api.yaml (backend #66, #68, #70, #74).
 // WORK_ORDER_READ_ALL lists everyone's (GET /work-orders), WORK_ORDER_READ_ASSIGNED the caller's own (GET /me), the detail
 // and its history; someone else's work order is 404 without READ_ALL. WORK_ORDER_MANAGE creates, edits, assigns,
-// unassigns, cancels and links alerts; WORK_ORDER_EXECUTE starts, adds notes and completes (STAFF only their own,
+// unassigns, cancels and links alerts; WORK_ORDER_EXECUTE accepts, checks in, adds notes and checks out (STAFF only their own,
 // ADMIN any). Edit, assign, unassign and cancel send the `version` last read (stale → 409 STALE_VERSION).
-export type WorkOrderStatus = NonNullable<WorkOrder['status']>
+export type WorkOrderStatus = WorkOrderStatusRead
 export type WorkOrderType = NonNullable<WorkOrder['type']>
 export type WorkOrderPriority = NonNullable<WorkOrder['priority']>
 export type WorkOrderSource = NonNullable<WorkOrder['source']>
-export type WorkOrderListQuery = Query<'listWorkOrders'>
-export type MyWorkOrderQuery = Query<'listMyWorkOrders'>
-export type WorkOrderEvent = S['WorkOrderEventResponse']
-export type CreateWorkOrderBody = S['CreateWorkOrderRequest']
+// V33 (drafts/work-order-flow.d.ts): status filters take ACCEPTED too.
+export type WorkOrderListQuery = Omit<Query<'listWorkOrders'>, 'status'> & { status?: WorkOrderStatus[] }
+export type MyWorkOrderQuery = Omit<Query<'listMyWorkOrders'>, 'status'> & { status?: WorkOrderStatus[] }
+export type WorkOrderEvent = WorkOrderFlowEvent
 export type UpdateWorkOrderBody = S['UpdateWorkOrderRequest']
 export type AssignWorkOrderBody = S['AssignWorkOrderRequest']
-export type StartWorkOrderBody = S['StartWorkOrderRequest']
-export type CompleteWorkOrderBody = S['CompleteWorkOrderRequest']
+export type { CheckInInput, CheckOutInput, CheckOutResponse, WorkLog }
+/** selfAssign (ĐX-1 "Tự làm"): created ACCEPTED and assigned to the caller. */
+export type CreateWorkOrderBody = S['CreateWorkOrderRequest'] & { selfAssign?: boolean }
 export type CancelWorkOrderBody = S['CancelWorkOrderRequest']
 export type LineVariance = S['LineVariance']
 
@@ -251,19 +266,45 @@ export const workOrdersApi = {
   get: (workOrderId: string, signal?: AbortSignal) => api.get<WorkOrder>(`/work-orders/${id(workOrderId)}`, undefined, signal),
   /** Append-only history, oldest first. */
   events: (workOrderId: string, signal?: AbortSignal) => api.get<WorkOrderEvent[]>(`/work-orders/${id(workOrderId)}/events`, undefined, signal),
-  /** Source MANUAL; OPEN, or ASSIGNED with an assignee. RESTOCK lines need RESTOCK_PLAN too. */
+  /** Đợt 4 (ĐX-9): the same history one page at a time, newest first. */
+  eventsPage: (workOrderId: string, query: { page: number; size: number }, signal?: AbortSignal) =>
+    api.get<Page<WorkOrderEvent>>(`/work-orders/${id(workOrderId)}/events`, query, signal),
+  /** Source MANUAL; OPEN, ASSIGNED with an assignee, or ACCEPTED for the caller with selfAssign. RESTOCK lines need RESTOCK_PLAN too. */
   create: (body: CreateWorkOrderBody) => api.post<WorkOrder>('/work-orders', body),
   /** Partial edit of an unfinished work order (title, description, priority, dueAt) with its version. */
   update: (workOrderId: string, body: UpdateWorkOrderBody) => api.patch<WorkOrder>(`/work-orders/${id(workOrderId)}`, body),
-  /** OPEN/ASSIGNED → ASSIGNED, IN_PROGRESS stays (reassignment). */
+  /** OPEN/ASSIGNED/ACCEPTED → ASSIGNED (the new assignee accepts again), IN_PROGRESS stays (reassignment). */
   assign: (workOrderId: string, body: AssignWorkOrderBody) => api.post<WorkOrder>(`/work-orders/${id(workOrderId)}/assign`, body),
-  /** ASSIGNED → OPEN. */
+  /** ASSIGNED/ACCEPTED → OPEN. */
   unassign: (workOrderId: string, version: number) => api.post<WorkOrder>(`/work-orders/${id(workOrderId)}/unassign`, { version }),
-  /** ASSIGNED → IN_PROGRESS (the machine goes MAINTENANCE for RESTOCK/MAINTENANCE, INCIDENT only with stopMachine). */
-  start: (workOrderId: string, body?: StartWorkOrderBody) => api.post<WorkOrder>(`/work-orders/${id(workOrderId)}/start`, body),
+  /** V33: ASSIGNED → ACCEPTED, the assignee only. */
+  accept: (workOrderId: string, version: number) => api.post<WorkOrder>(`/work-orders/${id(workOrderId)}/accept`, { version }),
+  /** V33: ASSIGNED → OPEN (unassigned) with a reason, the assignee only. */
+  decline: (workOrderId: string, version: number, reason: string) => api.post<WorkOrder>(`/work-orders/${id(workOrderId)}/decline`, { version, reason }),
+  /** V33: ACCEPTED → IN_PROGRESS with a photo taken at the machine (400 CHECK_IN_PHOTO_REQUIRED without one). */
+  checkIn: (workOrderId: string, input: CheckInInput) => {
+    const form = new FormData()
+    form.append('photo', input.photo)
+    form.append('version', String(input.version))
+    if (input.stopMachine) form.append('stopMachine', 'true')
+    return request<WorkOrder>('POST', `/work-orders/${id(workOrderId)}/check-in`, { body: form, timeoutMs: UPLOAD_TIMEOUT_MS })
+  },
   note: (workOrderId: string, note: string) => api.post<WorkOrder>(`/work-orders/${id(workOrderId)}/notes`, { note }),
-  /** IN_PROGRESS → DONE with a mandatory resultNote (RESTOCK: lineVariances for lines loaded ≠ planned). */
-  complete: (workOrderId: string, body: CompleteWorkOrderBody) => api.post<WorkOrder>(`/work-orders/${id(workOrderId)}/complete`, body),
+  /**
+   * V33: IN_PROGRESS → DONE with at least one photo and a result note; the machine goes back ACTIVE (machineStatus).
+   * RESTOCK: lineVariances for lines loaded ≠ planned.
+   */
+  checkOut: (workOrderId: string, input: CheckOutInput) => {
+    const form = new FormData()
+    for (const photo of input.photos) form.append('photos', photo)
+    form.append('version', String(input.version))
+    form.append('note', input.note)
+    if (input.resolveLinkedAlerts === false) form.append('resolveLinkedAlerts', 'false')
+    if (input.lineVariances?.length) form.append('lineVariances', JSON.stringify(input.lineVariances))
+    return request<CheckOutResponse>('POST', `/work-orders/${id(workOrderId)}/check-out`, { body: form, timeoutMs: UPLOAD_TIMEOUT_MS })
+  },
+  /** V33: what the assignee did (times, photos, commands, columns, notes, alerts closed), for the admin to check later. */
+  workLog: (workOrderId: string, signal?: AbortSignal) => api.get<WorkLog>(`/work-orders/${id(workOrderId)}/work-log`, undefined, signal),
   /** Any unfinished state → CANCELLED, with a reason and the version. */
   cancel: (workOrderId: string, body: CancelWorkOrderBody) => api.post<WorkOrder>(`/work-orders/${id(workOrderId)}/cancel`, body),
   linkAlert: (workOrderId: string, alertId: string) => api.post<WorkOrder>(`/work-orders/${id(workOrderId)}/alerts`, { alertId }),
@@ -272,7 +313,7 @@ export const workOrdersApi = {
 // Work order tasks (backend #93, docs/work-orders.md "Việc theo cột"): what may be done on which column. Anyone who may
 // read the work order lists them (with allowedOperations / blockedReason computed now); WORK_ORDER_MANAGE adds, edits
 // (with version) and deletes (only while unused); the assignee marks done, skips with a reason or reopens.
-export type WorkOrderTask = S['WorkOrderTaskResponse']
+export type WorkOrderTask = WorkOrderTaskV
 export type WorkOrderTaskType = NonNullable<WorkOrderTask['type']>
 export type WorkOrderTaskStatus = NonNullable<WorkOrderTask['status']>
 export type WorkOrderTaskInput = S['WorkOrderTaskInput']
@@ -293,24 +334,23 @@ export const workOrderTasksApi = {
   skip: (workOrderId: string, taskId: string, reason: string) => api.post<WorkOrderTask>(`/work-orders/${id(workOrderId)}/tasks/${id(taskId)}/skip`, { reason }),
   /** SKIPPED or DONE by hand → OPEN (met automatically: 409 TASK_NOT_REOPENABLE). */
   reopen: (workOrderId: string, taskId: string) => api.post<WorkOrderTask>(`/work-orders/${id(workOrderId)}/tasks/${id(taskId)}/reopen`),
+  /** Đợt 4 (drafts/staff-steps.d.ts): REMOVE_DAMAGED, how many bowls of the column must go and what is wrong, before the gates. */
+  inspect: (workOrderId: string, taskId: string, body: TaskInspectionBody) => api.post<WorkOrderTask>(`/work-orders/${id(workOrderId)}/tasks/${id(taskId)}/inspection`, body),
+  /** Đợt 4: bowls taken out, typed once after the gates (every gate of the column closed); a difference needs a note. */
+  result: (workOrderId: string, taskId: string, body: TaskResultBody) => api.post<WorkOrderTask>(`/work-orders/${id(workOrderId)}/tasks/${id(taskId)}/result`, body),
 }
 
 // Work order evidence (backend #82, docs/work-order-evidence.md). WORK_ORDER_EXECUTE (assignee or Admin) uploads photos
 // and ticks the checklist while IN_PROGRESS; WORK_ORDER_MANAGE replaces the checklist while OPEN/ASSIGNED (with version);
-// WORK_ORDER_REVIEW (ADMIN) reads the review and approves (→ DONE) or rejects (→ IN_PROGRESS) a PENDING_REVIEW work order.
+// The review step is gone (V33): check-out ends the work order (workOrdersApi.checkOut).
 export type WorkOrderAttachment = S['WorkOrderAttachmentResponse']
 export type WorkOrderAttachmentPhase = NonNullable<WorkOrderAttachment['phase']>
 export type WorkOrderAttachmentFlag = NonNullable<WorkOrderAttachment['flags']>[number]
 export type WorkOrderChecklistItem = S['WorkOrderChecklistItemResponse']
-export type WorkOrderReview = S['WorkOrderReviewResponse']
-export type ReviewChecklistItem = S['ReviewChecklistItem']
-export type WorkOrderRejection = S['Rejection']
 export type ChecklistItemInput = S['ChecklistItemInput']
 export type PlanChecklistItem = S['PlanChecklistItemResponse']
 export type ReplaceChecklistBody = S['ReplaceChecklistRequest']
 export type CheckChecklistItemBody = S['CheckChecklistItemRequest']
-export type ApproveWorkOrderBody = S['ApproveWorkOrderRequest']
-export type RejectWorkOrderBody = S['RejectWorkOrderRequest']
 export interface UploadAttachmentInput {
   file: File | Blob
   phase: WorkOrderAttachmentPhase
@@ -334,25 +374,19 @@ export const workOrderEvidenceApi = {
   replaceChecklist: (workOrderId: string, body: ReplaceChecklistBody) => api.put<WorkOrder>(`/work-orders/${id(workOrderId)}/checklist`, body),
   /** Tick/untick an item while IN_PROGRESS. */
   checkItem: (workOrderId: string, itemId: string, body: CheckChecklistItemBody) => api.post<WorkOrder>(`/work-orders/${id(workOrderId)}/checklist/${id(itemId)}/check`, body),
-  /** WORK_ORDER_REVIEW: everything a reviewer needs (any status). */
-  review: (workOrderId: string, signal?: AbortSignal) => api.get<WorkOrderReview>(`/work-orders/${id(workOrderId)}/review`, undefined, signal),
-  /** PENDING_REVIEW → DONE with the version looked at. */
-  approve: (workOrderId: string, body: ApproveWorkOrderBody) => api.post<WorkOrder>(`/work-orders/${id(workOrderId)}/approve`, body),
-  /** PENDING_REVIEW → IN_PROGRESS with a reason; a new AT_MACHINE photo is needed before the next submission. */
-  reject: (workOrderId: string, body: RejectWorkOrderBody) => api.post<WorkOrder>(`/work-orders/${id(workOrderId)}/reject`, body),
 }
 
 // Restock of a RESTOCK work order (FE 7.2, backend #68). RESTOCK_PLAN (ADMIN): suggestions, work order from suggestions,
 // planned lines (only while nothing was loaded against them). RESTOCK_EXECUTE: bowls loaded per line from one batch,
 // while the work order is IN_PROGRESS. Old bowls are taken out with maintenance commands carrying workOrderId.
-export type RestockView = S['RestockViewResponse']
-export type RestockLine = S['RestockLineResponse']
+export type RestockView = RestockViewV
+export type RestockLine = RestockLineV
 export type RestockLoad = S['RestockLoad']
 export type LinkedMaintenanceCommand = S['LinkedMaintenanceCommand']
 export type RestockSuggestions = S['RestockSuggestionResponse']
 export type SlotSuggestion = S['SlotSuggestion']
-export type RestockLineInput = S['RestockLineInput']
-export type UpdateRestockLineBody = S['UpdateRestockLineRequest']
+export type RestockLineInput = RestockLineInputV
+export type UpdateRestockLineBody = UpdateRestockLineBodyV
 export type RestockLoadBody = S['RestockLoadRequest']
 export type RestockLoadResult = S['RestockLoadResponse']
 export type CreateRestockWorkOrderBody = S['CreateRestockWorkOrderRequest']
@@ -374,11 +408,12 @@ export const restockApi = {
 
 // Maintenance plans (screen O5, FE 7.3): /maintenance-plans of api.yaml (backend #70). MAINTENANCE_PLAN_READ reads,
 // MAINTENANCE_PLAN_MANAGE (ADMIN) changes. Dates are Vietnam calendar days; never deleted, only deactivated.
-export type MaintenancePlan = S['MaintenancePlanResponse']
+export type MaintenancePlan = MaintenancePlanV
 export type MaintenancePlanListQuery = Query<'listMaintenancePlans'>
 export type UpcomingPlanQuery = Query<'listUpcomingMaintenance'>
-export type CreateMaintenancePlanBody = S['CreateMaintenancePlanRequest']
-export type UpdateMaintenancePlanBody = S['UpdateMaintenancePlanRequest']
+export type CreateMaintenancePlanBody = CreateMaintenancePlanRequestV
+export type UpdateMaintenancePlanBody = UpdateMaintenancePlanRequestV
+export type { RepeatUnit } from './drafts/maintenance-repeat'
 export type PlanWorkOrder = S['PlanWorkOrderResponse']
 
 export const maintenancePlansApi = {
@@ -405,8 +440,9 @@ export const maintenancePlansApi = {
 // Maintenance commands (tab "Bảo trì" of C3, FE 7.4; also the restock of FE 7.2): api.yaml (backend #64, #68).
 // MAINTENANCE_COMMAND_EXECUTE sends a column command and reconciles; MACHINE_RESET (ADMIN) resets the controller;
 // MAINTENANCE_COMMAND_READ lists. POSTs need an Idempotency-Key: one per click, the same one when retrying that click.
-export type MaintenanceCommand = S['MaintenanceCommandResponse']
-export type MaintenanceOperation = NonNullable<MaintenanceCommand['operation']>
+/** Đợt 4 (drafts/slot-control.d.ts): six gate operations and what a close recorded. */
+export type MaintenanceCommand = MaintenanceCommandV33
+export type MaintenanceOperation = MaintenanceOperationV33
 export type MaintenanceCommandStatus = NonNullable<MaintenanceCommand['status']>
 export type MaintenanceReason = NonNullable<S['CreateMaintenanceCommandRequest']['reason']>
 export type CreateMaintenanceCommandBody = S['CreateMaintenanceCommandRequest']
@@ -422,6 +458,9 @@ export const maintenanceCommandsApi = {
   /** PENDING command for one column; the same key and body answer the existing command (200). */
   create: (machineId: string, slotId: string, body: CreateMaintenanceCommandBody, idempotencyKey: string) =>
     api.post<MaintenanceCommand>(`/machines/${id(machineId)}/slots/${id(slotId)}/maintenance-commands`, body, idempotent(idempotencyKey)),
+  /** Đợt 4 (ĐX-5): one of the six gate buttons; a close carries what the person did (removed, loads or handedToCustomer). */
+  gate: (machineId: string, slotId: string, body: GateCommandBody, idempotencyKey: string) =>
+    api.post<MaintenanceCommand>(`/machines/${id(machineId)}/slots/${id(slotId)}/maintenance-commands`, body, idempotent(idempotencyKey)),
   /** RESET of the controller (MACHINE_RESET). */
   reset: (machineId: string, body: ResetMachineBody, idempotencyKey: string) =>
     api.post<MaintenanceCommand>(`/machines/${id(machineId)}/reset`, body, idempotent(idempotencyKey)),
@@ -433,6 +472,24 @@ export const maintenanceCommandsApi = {
 // version last read (stale → 409).
 export type NearExpiryDiscount = S['NearExpiryDiscountResponse']
 export type UpdateNearExpiryDiscountBody = S['UpdateNearExpiryDiscountRequest']
+// Đợt 2 (ĐX-8): portal notifications of the signed-in user, each with the page that handles it (actionPath).
+export type Notification = NotificationWithTarget
+export type { NotificationPage, NotificationQuery, InventorySettings, StockMap }
+export type { OrderReportType, MachineReportType, ReportFormKind, OrderReportBody, OrderReportForm, OrderReportSubmitted, ReportBankAccount, ReportBatchV33, CheckBatchResult } from './drafts/incident-refund'
+export type { NotificationType, NotificationTargetType, StockMapSlot, LowStockDetails, UpdateSlotWithStock } from './drafts/notifications-stock'
+export const notificationsApi = {
+  mine: (query: NotificationQuery, signal?: AbortSignal) => api.get<NotificationPage>('/notifications/me', { ...query }, signal),
+  unreadCount: (signal?: AbortSignal) => api.get<{ unread: number }>('/notifications/me/unread-count', undefined, signal),
+  /** Idempotent: `marked` is 0 when it was already read. */
+  read: (notificationId: string) => api.post<{ marked: number }>(`/notifications/${id(notificationId)}/read`),
+  readAll: () => api.post<{ marked: number }>('/notifications/me/read-all'),
+}
+// Đợt 2 (ĐX-4): the system-wide low-stock threshold (ADMIN).
+export const inventorySettingsApi = {
+  get: (signal?: AbortSignal) => api.get<InventorySettings>('/inventory-settings', undefined, signal),
+  update: (body: { defaultLowStockThreshold: number }) => api.put<InventorySettings>('/inventory-settings', body),
+}
+
 export const pricingApi = {
   get: (signal?: AbortSignal) => api.get<NearExpiryDiscount>('/pricing/near-expiry-discount', undefined, signal),
   update: (body: UpdateNearExpiryDiscountBody) => api.put<NearExpiryDiscount>('/pricing/near-expiry-discount', body),
@@ -443,11 +500,11 @@ export type { Q as QueryParams }
 // Customer incident reports (backend #74, docs/customer-reports.md).
 // Public form (no account, no Authorization): the token of the machine's QR names the machine; the report goes as
 // multipart/form-data (part `report` = PublicReportRequest JSON, 0..3 `photos`), built by features/incident/incident.ts.
-export type ReportType = NonNullable<S['PublicReportRequest']['type']>
-export type ReportForm = S['ReportFormResponse']
+export type ReportType = AnyReportType
+export type ReportForm = MachineReportForm
 export type ReportSubmitted = S['ReportSubmittedResponse']
-export type PublicReportBody = S['PublicReportRequest']
-export type ReportLink = S['ReportLinkResponse']
+export type PublicReportBody = Omit<S['PublicReportRequest'], 'type'> & { type: ReportType }
+export type ReportLink = KioskReportLinkV33
 
 export const publicReportsApi = {
   /** Machine name and code, report types and photo limits; 404 for an unknown or rotated token (or INACTIVE machine). */
@@ -455,12 +512,17 @@ export const publicReportsApi = {
   /** 201 with the same body for every accepted report; 400, 404, 413 (over 7 MB), 429 with Retry-After. */
   submit: (reportToken: string, form: FormData, signal?: AbortSignal) =>
     request<ReportSubmitted>('POST', `/public/report-forms/${id(reportToken)}/reports`, { body: form, auth: false, signal, timeoutMs: 60_000 }),
+  /** Đợt 3 (ĐX-6) Form 1: the order of the link, read-only; 404 unknown token, 410 after the 7 days. */
+  orderForm: (orderToken: string, signal?: AbortSignal) => request<OrderReportForm>('GET', `/public/order-reports/${id(orderToken)}`, { auth: false, signal }),
+  /** multipart like `submit` (part `report` = OrderReportBody); 201, `appended` when added to the order's open report. */
+  orderSubmit: (orderToken: string, form: FormData, signal?: AbortSignal) =>
+    request<OrderReportSubmitted>('POST', `/public/order-reports/${id(orderToken)}/reports`, { body: form, auth: false, signal, timeoutMs: 60_000 }),
 }
 
 // Management side: CUSTOMER_REPORT_READ lists and reads (STAFF: only reports of work orders assigned to them, others
 // 404; contact always masked); CUSTOMER_REPORT_MANAGE (ADMIN) sees the full contact and reviews, resolves, rejects.
-export type CustomerReport = S['CustomerReportSummaryResponse']
-export type CustomerReportDetail = S['CustomerReportDetailResponse']
+export type CustomerReport = Omit<S['CustomerReportSummaryResponse'], 'type' | 'resolution'> & { type?: ReportType; resolution?: NonNullable<S['CustomerReportSummaryResponse']['resolution']> | 'NOT_VALID' }
+export type CustomerReportDetail = CustomerReportDetailV33
 export type CustomerReportListQuery = Query<'listCustomerReports'>
 export type ReportDecisionBody = S['ReportDecisionRequest']
 export type ReportStatus = NonNullable<CustomerReport['status']>
@@ -478,7 +540,14 @@ export const customerReportsApi = {
   /** → RESOLVED with FIXED, NO_ACTION_NEEDED or REFUNDED (final). */
   resolve: (reportId: string, body: ReportDecisionBody) => api.post<CustomerReportDetail>(`/customer-reports/${id(reportId)}/resolve`, body),
   /** → REJECTED with SPAM or DUPLICATE (final). */
-  reject: (reportId: string, body: ReportDecisionBody) => api.post<CustomerReportDetail>(`/customer-reports/${id(reportId)}/reject`, body),
+  reject: (reportId: string, body: RejectReportBody) => api.post<CustomerReportDetail>(`/customer-reports/${id(reportId)}/reject`, body),
+  /**
+   * Đợt 3 (ĐX-7, PAYMENT_REFUND): the admin transferred the money to the account the customer gave; the paying payment
+   * is refunded (reason from the report type) and the report RESOLVED / REFUNDED. 409 like POST /payments/{id}/refund.
+   */
+  confirmRefund: (reportId: string, body: ConfirmRefundBody) => api.post<CustomerReportDetail>(`/customer-reports/${id(reportId)}/confirm-refund`, body),
+  /** Đợt 3: the batch of the report stops selling, and a work order takes its bowls out of each machine holding them. */
+  checkBatch: (reportId: string) => api.post<CheckBatchResult>(`/customer-reports/${id(reportId)}/check-batch`),
 }
 
 // Dashboard and sales reports (backend #76, docs/reports.md). Every figure is computed by the server; the web only
@@ -515,3 +584,15 @@ export const salesReportsApi = {
   export: (query: Query<'exportSalesReport'>, signal?: AbortSignal) =>
     requestFile('/reports/sales/export', { query, accept: query.format === 'PDF' ? 'application/pdf, application/json' : 'text/csv, application/json', signal, timeoutMs: 60_000 }),
 }
+
+// Đợt 4 (ĐX-9): pickers search on the server (at most 20 short rows) instead of loading 100 records.
+const optionsOf = (path: string) => (query: OptionsQuery = {}, signal?: AbortSignal) =>
+  api.get<OptionRow[]>(path, { q: query.q?.trim() || undefined, productId: query.productId || undefined, role: query.role || undefined, activeOnly: query.activeOnly || undefined }, signal)
+export const optionsApi = {
+  machines: optionsOf('/machines/options'),
+  products: optionsOf('/products/options'),
+  batches: optionsOf('/batches/options'),
+  users: optionsOf('/users/options'),
+}
+export type { GateCommandBody, GateOperation, LoadedBowls, OptionRow, OptionsQuery, RemovedBowls, StuckOrder } from './drafts/slot-control'
+export type { TaskInspectionBody, TaskResultBody } from './drafts/staff-steps'

@@ -1,20 +1,21 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { ComponentProps, FormEvent, ReactNode, RefObject } from 'react'
 import { ApiError } from '../api/client.ts'
-import { ShieldAlert } from 'lucide-react'
+import { ShieldAlert, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from '../components/ui/alert-dialog.tsx'
 import { Button } from '../components/ui/button.tsx'
 import { DataTable as Table } from '../components/ui/data-table.tsx'
 import type { DataTableColumn } from '../components/ui/data-table.tsx'
 import { FilterBar } from '../components/ui/filter-bar.tsx'
+import { DateInput } from '../components/ui/date-time-input.tsx'
 import { FormField } from '../components/ui/form-field.tsx'
 import { Input, NativeSelect } from '../components/ui/input.tsx'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../components/ui/sheet.tsx'
 import { Skeleton } from '../components/ui/skeleton.tsx'
 import { StatusBadge } from '../components/ui/status-badge.tsx'
 import { cn } from '../lib/cn.ts'
-import { linkHandler } from '../lib/router.ts'
+import { linkHandler, publicPath } from '../lib/router.ts'
 import { STATUS_CATALOG, statusMeta } from '../lib/status.ts'
 import type { StatusDomain } from '../lib/status.ts'
 import type { SortState } from '../lib/table-query.ts'
@@ -57,7 +58,7 @@ export function Badge({ value, domain, explain }: { value: string | undefined; d
  */
 export function Link({ to, children, className, label, onClick, ...rest }: { to: string; children: ReactNode; className?: string; label?: string } & Omit<ComponentProps<'a'>, 'href' | 'children' | 'className'>) {
   const navigate = linkHandler(to)
-  return <a {...rest} href={to} className={className} aria-label={label ?? rest['aria-label']} onClick={event => { onClick?.(event); if (!event.defaultPrevented) navigate(event) }}>{children}</a>
+  return <a {...rest} href={publicPath(to)} className={className} aria-label={label ?? rest['aria-label']} onClick={event => { onClick?.(event); if (!event.defaultPrevented) navigate(event) }}>{children}</a>
 }
 
 export function PageHead({ title, subtitle, actions, back }: { title: string; subtitle?: string; actions?: ReactNode; back?: { to: string; label: string } }) {
@@ -134,7 +135,7 @@ export function Forbidden({ permission, page = false }: { permission?: Permissio
       Bạn đang đăng nhập với vai trò <strong className="font-medium text-foreground">{current}</strong>{session?.user.email ? <> ({session.user.email})</> : null}.
     </p>
     <p className="text-[13px] text-muted-foreground">Nếu công việc cần mục này, hãy liên hệ quản trị viên để được cấp quyền, rồi đăng nhập lại để quyền mới có hiệu lực.</p>
-    {home !== '/login' && <Button asChild variant="outline" size="sm" className="mt-1"><a href={home} onClick={linkHandler(home)}>Về trang đầu của bạn</a></Button>}
+    {home !== '/login' && <Button asChild variant="outline" size="sm" className="mt-1"><a href={publicPath(home)} onClick={linkHandler(home)}>Về trang đầu của bạn</a></Button>}
   </section>
 }
 
@@ -199,7 +200,7 @@ export function SearchFilter({ label, value, onCommit, placeholder }: { label: s
 /** Free-text filter committed to the URL after a short pause (alias of SearchFilter for non-search fields such as ids). */
 export const TextInput = SearchFilter
 export function DateFilter({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
-  return <Field label={label}><Input type="date" value={value} onChange={event => onChange(event.target.value)} /></Field>
+  return <Field label={label}><DateInput value={value} onChange={onChange} /></Field>
 }
 
 /** Filter row of the screens that have no "clear filters" yet; see `FilterBar`. */
@@ -262,7 +263,7 @@ export function FormDialog({ title, submitLabel = 'Lưu', close, onSubmit, child
  * It closes with Hủy, × or Esc only (a click outside would lose what was typed), none of them while a request runs.
  * Focus goes back to the control that opened it.
  */
-export function FormSheet({ title, description, submitLabel = 'Lưu', successMessage, successDescription, close, onSubmit, children, onFieldErrors, danger = false }: {
+export function FormSheet({ title, description, submitLabel = 'Lưu', successMessage, successDescription, close, onSubmit, children, onFieldErrors, danger = false, submitDisabled = false }: {
   title: string; description?: ReactNode; submitLabel?: string
   /** Toast after success; defaults to "Đã <submitLabel>". */
   successMessage?: string
@@ -274,6 +275,8 @@ export function FormSheet({ title, description, submitLabel = 'Lưu', successMes
   onFieldErrors?: (fieldErrors: Record<string, string>) => void
   /** Submit styled as a destructive action (e.g. taking a box out). */
   danger?: boolean
+  /** Submit stays off until what is mandatory is there (e.g. the photo of a check-in). */
+  submitDisabled?: boolean
 }) {
   const [pending, setPending] = useState(false)
   const [message, setMessage] = useState('')
@@ -323,7 +326,7 @@ export function FormSheet({ title, description, submitLabel = 'Lưu', successMes
         {/* Phones: 44px touch targets. */}
         <footer className="flex justify-end gap-2 border-t bg-muted/50 px-5 py-3.5">
           <Button type="button" variant="outline" className="max-sm:h-11" disabled={pending} onClick={close}>Hủy</Button>
-          <Button type="submit" variant={danger ? 'destructive' : 'default'} className="max-sm:h-11" disabled={pending}>{pending ? 'Đang xử lý…' : submitLabel}</Button>
+          <Button type="submit" variant={danger ? 'destructive' : 'default'} className="max-sm:h-11" disabled={pending || submitDisabled}>{pending ? 'Đang xử lý…' : submitLabel}</Button>
         </footer>
       </form>
     </SheetContent>
@@ -428,4 +431,12 @@ export function StatusDialog({ title, domain, current, options, close, onSubmit,
     </NativeSelect></Field>
     {note && <p className={HINT}>{note}</p>}
   </FormDialog>
+}
+
+/** A filter set by a link (a box, an order…) instead of a typed id: its short name and ✕ to drop it. */
+export function IdChip({ label, title, onClear }: { label: string; title: string; onClear: () => void }) {
+  return <span className="inline-flex min-h-9 items-center gap-1 self-end rounded-full border bg-muted/60 py-1 pr-1 pl-3 text-[13px]" title={title}>
+    <span className="font-medium">{label}</span>
+    <Button type="button" variant="ghost" size="icon-sm" className="size-7 rounded-full max-sm:size-11" aria-label={`Bỏ lọc: ${label}`} onClick={onClear}><X aria-hidden="true" /></Button>
+  </span>
 }

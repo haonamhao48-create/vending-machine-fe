@@ -545,12 +545,12 @@ test('installMock plugs into the client once, logs it, and stays off when empty'
   const warn = t.mock.method(console, 'warn', () => {})
   let realCalls = 0
   configureClient({ fetcher: async () => { realCalls += 1; return jsonResponse(200, { data: 'real' }) } })
-  assert.equal(installMock(''), null)
-  assert.equal(installMock(undefined), null)
+  assert.equal(await installMock(''), null)
+  assert.equal(await installMock(undefined), null)
   assert.equal(info.mock.callCount(), 0)
   assert.equal(await request('GET', '/products'), 'real')
 
-  assert.equal(installMock('all,nope', { latencyMs: 0 }).all, true)
+  assert.equal((await installMock('all,nope', { latencyMs: 0 })).all, true)
   assert.equal(info.mock.callCount(), 1)
   assert.equal(warn.mock.callCount(), 1)
   configureClient({ getToken: () => null, onUnauthorized: () => {} })
@@ -565,26 +565,54 @@ function realBackendToken({ sub = '99999999-0000-0000-0000-000000000001', roles 
 }
 
 test('one mocked group with the real sign-in: a real token is served by role instead of signing the user out', async () => {
-  const { fetcher, state } = setup({ mode: 'roles' })
+  const { fetcher, state } = setup({ mode: 'users' })
   const call = (path, token) => fetcher(`/api/v1${path}`, { headers: { Authorization: `Bearer ${token}` } })
-  const admin = await call('/roles', realBackendToken())
+  const admin = await call('/users', realBackendToken())
   assert.equal(admin.status, 200)
-  assert.ok((await admin.json()).data.some(role => role.name === 'ADMIN'))
+  assert.ok(Array.isArray((await admin.json()).data.content))
   // The mock's role table still decides: a real STAFF token is refused like on the backend, not signed out.
-  assert.equal((await call('/roles', realBackendToken({ roles: ['ROLE_STAFF'] }))).status, 403)
+  assert.equal((await call('/users', realBackendToken({ roles: ['ROLE_STAFF'] }))).status, 403)
   // Expired, or no roles claim: still 401.
-  assert.equal((await call('/roles', realBackendToken({ exp: Math.floor(Date.now() / 1000) - 10 }))).status, 401)
+  assert.equal((await call('/users', realBackendToken({ exp: Math.floor(Date.now() / 1000) - 10 }))).status, 401)
   const noRoles = `${realBackendToken().split('.')[0]}.${Buffer.from(JSON.stringify({ sub: 'x', exp: Math.floor(Date.now() / 1000) + 900 })).toString('base64url')}.s`
-  assert.equal((await call('/roles', noRoles)).status, 401)
+  assert.equal((await call('/users', noRoles)).status, 401)
   // Groups that are not mocked still go to the real network.
   await call('/products', realBackendToken())
   assert.deepEqual(state.realCalls, ['/api/v1/products'])
 })
 
 test('with auth mocked, an account missing from the mock store is still refused', async () => {
-  for (const mode of ['all', 'auth,roles']) {
+  for (const mode of ['all', 'auth,users']) {
     const { fetcher } = setup({ mode })
-    const response = await fetcher('/api/v1/roles', { headers: { Authorization: `Bearer ${realBackendToken()}` } })
+    const response = await fetcher('/api/v1/users', { headers: { Authorization: `Bearer ${realBackendToken()}` } })
     assert.equal(response.status, 401, mode)
   }
+})
+
+test('mock data kept in the browser: the store round-trips through text, photos included; another version is ignored', async () => {
+  const { encodeStore, decodeStore, PERSIST_VERSION } = await import('../src/api/mock/persist.ts')
+  const { createStore } = await import('../src/api/mock/seed.ts')
+  const store = createStore(Date.parse('2026-12-08T03:00:00Z'))
+  store.orders[0].note = 'nhập khi thử'
+  store.extraBytes = new Uint8Array([1, 2, 250])
+  const back = decodeStore(encodeStore(store))
+  assert.equal(back.orders[0].note, 'nhập khi thử')
+  assert.ok(back.extraBytes instanceof Uint8Array)
+  assert.deepEqual([...back.extraBytes], [1, 2, 250])
+  assert.deepEqual(back.machines, store.machines)
+  assert.equal(decodeStore(encodeStore(store).replace(PERSIST_VERSION, 'old')), null)
+  assert.equal(decodeStore('not json'), null)
+  // Data saved before Đợt 4 is brought in line: STAFF loses DASHBOARD_READ, the rest is kept.
+  const { migrateStore } = await import('../src/api/mock/persist.ts')
+  const old = decodeStore(encodeStore(store))
+  old.roles.find(role => role.name === 'STAFF').permissions.push('DASHBOARD_READ')
+  assert.ok(!migrateStore(old).roles.find(role => role.name === 'STAFF').permissions.includes('DASHBOARD_READ'))
+  assert.equal(old.orders[0].note, 'nhập khi thử')
+  // A fetcher started from saved data serves it.
+  const { createMockFetcher, parseSelection } = await import('../src/api/mock/fetcher.ts')
+  let saves = 0
+  const fetcher = createMockFetcher(parseSelection('all'), { initialStore: back, afterRequest: () => { saves += 1 } })
+  assert.equal(fetcher.store, back)
+  await fetcher('/api/v1/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'x@y.z', password: 'nope' }) })
+  assert.equal(saves, 1, 'every answered request schedules a save (time-driven state may have moved)')
 })

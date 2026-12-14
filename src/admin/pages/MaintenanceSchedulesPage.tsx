@@ -12,9 +12,10 @@ import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { ApiError } from '../../api/client.ts'
 import { maintenancePlansApi } from '../../api/resources.ts'
-import type { MaintenancePlan, WorkOrder } from '../../api/resources.ts'
+import type { MaintenancePlan, RepeatUnit, WorkOrder } from '../../api/resources.ts'
 import { Button } from '../../components/ui/button.tsx'
 import { FilterBar } from '../../components/ui/filter-bar.tsx'
+import { DateInput, TimeInput } from '../../components/ui/date-time-input.tsx'
 import { FormField } from '../../components/ui/form-field.tsx'
 import { Input, NativeSelect, Textarea } from '../../components/ui/input.tsx'
 import { cn } from '../../lib/cn.ts'
@@ -27,7 +28,7 @@ import type { Column } from '../kit.tsx'
 import {
   CHECKLIST_LIMITS, checklistBody, checklistChanged, checklistDraft, checklistField, checklistSummary, describeChecklistError, moveChecklistItem,
   newChecklistItem, validateChecklist,
-  PLAN_LIMITS, SCHEDULES_MISSING, SCHEDULE_ACTIVE_OPTIONS, SCHEDULE_FILTER_KEYS, createScheduleBody, dueInfo, dueLabel, formatDay, intervalText,
+  PLAN_LIMITS, REPEAT_OPTIONS, SCHEDULES_MISSING, SCHEDULE_ACTIVE_OPTIONS, SCHEDULE_FILTER_KEYS, createScheduleBody, dueInfo, dueLabel, formatDay, intervalText,
   isStaleSchedule, leadText, newScheduleValues, previewFirstDue, readScheduleFilters, scheduleActionError, scheduleListQuery, scheduleValues,
   schedulesAvailability, updateScheduleBody, validateSchedule, vietnamDate,
 } from '../maintenance-schedules.ts'
@@ -90,7 +91,7 @@ function MaintenanceSchedulesPage() {
     { head: 'Máy', nowrap: true, cell: plan => canMachines && machinePath(plan.machineId)
       ? <Link to={machinePath(plan.machineId)} className={`${LINK} font-mono text-[13px]`} label={`Máy ${plan.machineCode}, mở chi tiết máy`}>{plan.machineCode}</Link>
       : <span className="font-mono text-[13px]">{plan.machineCode}</span> },
-    { head: 'Chu kỳ', cell: plan => <span className="grid gap-0.5"><span className="whitespace-nowrap">{intervalText(plan.intervalDays)}</span>
+    { head: 'Chu kỳ', cell: plan => <span className="grid gap-0.5"><span className="whitespace-nowrap">{intervalText(plan)}</span>
       <span className="text-xs text-muted-foreground">{leadText(plan.leadDays)} · {priorityLabel(plan.priority).toLowerCase()}</span></span> },
     { head: 'Đến hạn kế tiếp', cell: plan => <DueCell plan={plan} now={now} /> },
     { head: 'Hoàn tất gần nhất', secondary: true, cell: plan => plan.lastCompletedAt
@@ -242,26 +243,30 @@ function ScheduleSheet({ plan, close, saved, reload }: { plan?: MaintenancePlan;
       <Input value={values.title} maxLength={PLAN_LIMITS.title} className="max-sm:h-11 max-sm:text-base" onChange={event => form.set('title')(event.target.value)} />
     </FormField>
     <div className="grid grid-cols-2 gap-x-3 max-[480px]:grid-cols-1">
-      <FormField label="Chu kỳ (số ngày)" required error={errors.intervalDays} className="mb-4" hint={`Số nguyên từ ${PLAN_LIMITS.minInterval} đến ${PLAN_LIMITS.maxInterval}.`}>
-        <Input type="number" inputMode="numeric" min={PLAN_LIMITS.minInterval} max={PLAN_LIMITS.maxInterval} step={1} value={values.intervalDays}
-          className="max-sm:h-11 max-sm:text-base" onChange={event => form.set('intervalDays')(event.target.value)} />
+      <FormField label="Chu kỳ" required error={errors.repeatUnit ?? errors.intervalDays} className="mb-4"
+        hint={values.repeatUnit === 'MONTHLY' ? 'Mỗi tháng một lần, cùng ngày trong tháng (tháng ngắn hơn thì lấy ngày cuối tháng).' : values.repeatUnit === 'YEARLY' ? 'Mỗi năm một lần, cùng ngày trong năm.' : values.repeatUnit === 'DAILY' ? 'Mỗi ngày một lần.' : values.repeatUnit === 'WEEKLY' ? 'Mỗi tuần một lần, cùng thứ trong tuần.' : 'Lịch cũ tính theo số ngày; chọn một chu kỳ để đổi.'}>
+        <NativeSelect value={values.repeatUnit} className="max-sm:h-11 max-sm:text-base"
+          onChange={event => { form.set('repeatUnit')(event.target.value); if (event.target.value === 'DAILY') form.set('leadDays')('0') }}>
+          {!values.repeatUnit && <option value="">{values.intervalDays ? intervalText({ intervalDays: Number(values.intervalDays) }) : 'Chọn chu kỳ…'}</option>}
+          {REPEAT_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+        </NativeSelect>
       </FormField>
-      <FormField label="Tạo phiếu trước (ngày)" required error={errors.leadDays} className="mb-4" hint={`0 đến ${PLAN_LIMITS.maxLead}, nhỏ hơn chu kỳ. 0 là tạo đúng ngày.`}>
+      <FormField label="Tạo phiếu trước (ngày)" required error={errors.leadDays} className="mb-4" hint={values.repeatUnit === 'DAILY' ? 'Lịch hàng ngày tạo phiếu đúng ngày (0).' : `0 đến ${PLAN_LIMITS.maxLead}, nhỏ hơn chu kỳ. 0 là tạo đúng ngày.`}>
         <Input type="number" inputMode="numeric" min={0} max={PLAN_LIMITS.maxLead} step={1} value={values.leadDays}
           className="max-sm:h-11 max-sm:text-base" onChange={event => form.set('leadDays')(event.target.value)} />
       </FormField>
-      <FormField label={editing ? 'Đến hạn kế tiếp' : 'Đến hạn lần đầu (không bắt buộc)'} required={editing} error={errors.dueDate} className="mb-4"
-        hint={editing ? 'Dời ngày đến hạn kế tiếp nếu cần. Đổi chu kỳ không dời ngày này.' : 'Để trống: hôm nay cộng chu kỳ.'}>
-        <Input type="date" min={today} value={values.dueDate} className="max-sm:h-11 max-sm:text-base" onChange={event => form.set('dueDate')(event.target.value)} />
+      <FormField label={editing ? 'Lần bảo trì kế tiếp' : 'Lần bảo trì đầu tiên (không bắt buộc)'} required={editing} error={errors.dueDate} className="mb-4"
+        hint={editing ? 'Dời ngày bảo trì kế tiếp nếu cần. Đổi chu kỳ không dời ngày này.' : 'Ngày phải bảo trì lần đầu. Để trống thì tính từ hôm nay cộng một chu kỳ.'}>
+        <DateInput min={today} value={values.dueDate} onChange={form.set('dueDate')} />
       </FormField>
       <FormField label="Giờ hạn" required error={errors.dueTime} className="mb-4" hint="Hạn của phiếu trong ngày đến hạn.">
-        <Input type="time" value={values.dueTime} className="max-sm:h-11 max-sm:text-base" onChange={event => form.set('dueTime')(event.target.value)} />
+        <TimeInput value={values.dueTime} onChange={form.set('dueTime')} />
       </FormField>
     </div>
     {!editing && <div aria-live="polite" className="mb-4 rounded-lg border bg-muted/40 px-3.5 py-2.5 text-[14px]">
       {preview
-        ? <p>Đến hạn lần đầu: <strong className="font-semibold">{formatDay(preview.due)}</strong>{preview.days ? ` (còn ${preview.days} ngày)` : ' (hôm nay)'}. Phiếu bảo trì được tạo ngày {formatDay(preview.createdOn)}.</p>
-        : <p className="text-muted-foreground">Nhập chu kỳ để xem ngày đến hạn lần đầu.</p>}
+        ? <p>Lần bảo trì đầu tiên: <strong className="font-semibold">{formatDay(preview.due)}</strong>{preview.days ? ` (còn ${preview.days} ngày)` : ' (hôm nay)'}. Phiếu bảo trì được tạo ngày {formatDay(preview.createdOn)}, sau đó lặp lại {intervalText({ repeatUnit: (values.repeatUnit || undefined) as RepeatUnit | undefined, intervalDays: Number(values.intervalDays) }).toLowerCase()}.</p>
+        : <p className="text-muted-foreground">Chọn chu kỳ để xem ngày bảo trì đầu tiên.</p>}
     </div>}
     <FormField label="Ưu tiên của phiếu" error={errors.priority} className="mb-4">
       <NativeSelect value={values.priority} className="max-sm:h-11 max-sm:text-base" onChange={event => form.set('priority')(event.target.value)}>
@@ -381,7 +386,7 @@ function ToggleDialog({ plan, close, changed }: { plan: MaintenancePlan; close: 
   return <ConfirmDialog title={plan.active ? 'Tắt lịch bảo trì?' : 'Bật lại lịch bảo trì?'} confirmLabel={plan.active ? 'Tắt lịch' : 'Bật lại'} close={close}
     successMessage={plan.active ? 'Đã tắt lịch' : 'Đã bật lại lịch'} successDescription={summary}
     message={<>
-      <p><strong className="font-medium text-foreground">{summary}</strong> · {intervalText(plan.intervalDays).toLowerCase()}</p>
+      <p><strong className="font-medium text-foreground">{summary}</strong> · {intervalText(plan).toLowerCase()}</p>
       <p className="mt-2!">{plan.active
         ? <>Khi tắt, hệ thống không tạo phiếu bảo trì mới cho lịch này.{plan.currentWorkOrder?.id ? ` Phiếu ${plan.currentWorkOrder.code ?? ''} đang mở vẫn giữ nguyên.` : ''} Lịch không bị xóa; bật lại bất cứ lúc nào.</>
         : <>Khi bật lại, hệ thống tạo phiếu theo ngày đến hạn kế tiếp ({formatDay(plan.nextDueDate)}).</>}</p>

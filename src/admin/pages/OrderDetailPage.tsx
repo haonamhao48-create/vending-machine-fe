@@ -17,11 +17,12 @@ import { lineView, orderDiscount } from '../../lib/price.ts'
 import { DISCOUNT_TAG, PriceTag } from '../../components/ui/price-tag.tsx'
 import { Badge, DataTable, ErrorState, Link, Loading, PageHead } from '../kit.tsx'
 import {
-  LIVE_POLL_MS, STEP_STATE_TEXT, allocationRows, dispenseTally, inventoryMapPath, isLiveOrder, machineEventsPath, noCommandText, orderAttention, orderTimeline,
-  paymentPath, shortId, slotIdsByCode, wasPaid,
+  DELIVERED_MANUALLY_LABEL, LIVE_POLL_MS, STEP_STATE_TEXT, allocationRows, dispenseTally, inventoryMapPath, isLiveOrder, machineEventsPath, noCommandText, orderAttention, orderTimeline,
+  manualHandoverText, paymentPath, shortId, slotIdsByCode, wasPaid,
 } from '../order-detail.ts'
 import type { DispenseTally } from '../order-detail.ts'
 import type { AllocationRow, StepState, TimelineStep } from '../order-detail.ts'
+import { orderPaymentsPath } from '../payments.ts'
 import { refundEntry, refundPathFor, refundReasonLabel } from '../refunds.ts'
 import { useApi } from '../useApi.ts'
 import { useSession } from '../useSession.ts'
@@ -94,7 +95,9 @@ function OrderDetailPage({ orderId }: { orderId: string }) {
       <section className={PANEL} aria-labelledby="info-title">
         <h2 id="info-title" className={HEADING}>Thông tin đơn</h2>
         <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-[14px] [&_dt]:text-muted-foreground">
-          <dt>Trạng thái</dt><dd><Badge domain="order" explain value={current.status} /></dd>
+          <dt>Trạng thái</dt><dd className="flex flex-wrap items-center gap-1.5"><Badge domain="order" explain value={current.status} />
+            {current.deliveredManually && <span className="w-fit rounded-full bg-status-info px-2 py-0.5 text-xs font-medium text-status-info-foreground">{DELIVERED_MANUALLY_LABEL}</span>}</dd>
+          {current.deliveredManually && <><dt>Giao tay</dt><dd>{manualHandoverText(current)}</dd></>}
           <dt>Máy</dt><dd className="break-words">{current.machineCode ?? '—'}{canInventory && current.machineId ? <> · <Link to={inventoryMapPath(current.machineId)} className={LINK}>Sơ đồ ngăn của máy</Link></> : null}</dd>
           {discount > 0 && <><dt>Giá gốc</dt><dd><s>{formatMoney((current.totalAmount ?? 0) + discount)}</s></dd>
             <dt>Giảm giá cận hạn</dt><dd className="flex flex-wrap items-center gap-1.5"><span>{formatMoney(discount)}</span>{discountTag && <span className={DISCOUNT_TAG}>{discountTag}</span>}</dd></>}
@@ -181,6 +184,7 @@ function Timeline({ steps }: { steps: TimelineStep[] }) {
 function Payments({ order, canPayments }: { order: OrderDetail; canPayments: boolean }) {
   return <section className={PANEL} aria-labelledby="pay-title">
     <h2 id="pay-title" className={HEADING}>Thanh toán</h2>
+    {canPayments && order.id && <p className="mb-2! text-[14px]"><Link to={orderPaymentsPath(order.id)} className={LINK}>Xem thanh toán của đơn trong danh sách Thanh toán</Link></p>}
     {!canPayments && (order.payments?.length ?? 0) > 0 && <p className={HINT}>Chi tiết từng lần thanh toán (mã giao dịch, nhật ký) chỉ Quản trị viên xem được.</p>}
     <DataTable state={NONE} rows={order.payments ?? []} rowKey={payment => payment.id ?? ''} caption="Các lần thanh toán của đơn"
       empty="Chưa có lần thanh toán nào: khách chưa tạo mã QR cho đơn này." columns={[

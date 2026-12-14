@@ -2,6 +2,8 @@
 // from it against the declared quantity; create a batch in a Sheet where the expiry is checked against the
 // manufacture time as it is typed. Batches are immutable: no edit and no delete anywhere.
 // ADMIN and STAFF: view (BATCH_READ, route guard) and create (BATCH_CREATE). The loaded figure needs INVENTORY_READ.
+// Đợt 3 (ĐX-7): a batch stopped by "Kiểm tra lô" or by 2 spoiled-fruit reports in 24 h shows "Tạm ngừng bán" (the kiosk
+// skips its bowls); ADMIN sells it again with "Mở bán lại".
 import { useState } from 'react'
 import { PackagePlus } from 'lucide-react'
 import { ApiError } from '../../api/client.ts'
@@ -9,6 +11,7 @@ import { batchesApi } from '../../api/resources.ts'
 import type { Batch } from '../../api/resources.ts'
 import { Button } from '../../components/ui/button.tsx'
 import { FilterBar } from '../../components/ui/filter-bar.tsx'
+import { DateTimeFields } from '../../components/ui/date-time-input.tsx'
 import { FormField } from '../../components/ui/form-field.tsx'
 import { Input, NativeSelect } from '../../components/ui/input.tsx'
 import { cn } from '../../lib/cn.ts'
@@ -16,20 +19,22 @@ import { expiryState, formatDateTime } from '../../lib/format.ts'
 import { useQueryParams } from '../../lib/router.ts'
 import { activeFilterCount, clearFiltersPatch, sortParam } from '../../lib/table-query.ts'
 import {
-  BATCH_FILTER_KEYS, BATCH_SORT, LIMITS, NEW_BATCH, QUANTITY_TEXT, batchListQuery, countLoaded, createBatchBody, describeSaveError,
+  BATCH_FILTER_KEYS, BATCH_SORT, NEW_BATCH, QUANTITY_TEXT, batchListQuery, countLoaded, createBatchBody, describeSaveError,
   expiryHint, expiryMin, expiryProblem, loadedView, parseQuantity, readBatchFilters, validateBatch,
 } from '../batches.ts'
 import type { BatchValues, LoadedCount } from '../batches.ts'
-import { Badge, DataTable, FormSheet, PAGE_SIZE, PageHead, Pagination, SelectFilter, useDialog, useForm } from '../kit.tsx'
+import { Badge, ConfirmDialog, DataTable, FormSheet, PAGE_SIZE, PageHead, Pagination, SelectFilter, useDialog, useForm } from '../kit.tsx'
 import type { Column } from '../kit.tsx'
 import { useProductOptions } from '../options.ts'
 import { useApi } from '../useApi.ts'
 import { useSession } from '../useSession.ts'
 
 function BatchesPage() {
-  const { can } = useSession()
+  const { can, roles } = useSession()
   const canCreate = can('BATCH_CREATE')
   const canSeeStock = can('INVENTORY_READ')
+  const canResume = roles.includes('ADMIN')
+  const resume = useDialog<Batch>()
   const { params, update } = useQueryParams()
   const filters = readBatchFilters(params)
   const query = batchListQuery(filters, PAGE_SIZE)
@@ -48,7 +53,14 @@ function BatchesPage() {
   const clearFilters = () => update(clearFiltersPatch(BATCH_FILTER_KEYS))
 
   const columns: Column<Batch>[] = [
-    { head: 'Mã lô', sortKey: 'batchCode', nowrap: true, cell: batch => <span className="font-mono text-[13px] font-medium">{batch.batchCode}</span> },
+    { head: 'Mã lô', sortKey: 'batchCode', nowrap: true, cell: batch => <span className="grid justify-items-start gap-1">
+      <span className="font-mono text-[13px] font-medium">{batch.batchCode}</span>
+      {batch.saleBlocked && <span className="grid justify-items-start gap-1" data-figure="batch-blocked">
+        <span className="rounded-md bg-status-danger px-1.5 py-0.5 text-xs font-medium text-status-danger-foreground">Tạm ngừng bán</span>
+        {batch.saleBlockedReason && <span className="max-w-[28ch] text-xs whitespace-normal text-muted-foreground">{batch.saleBlockedReason}</span>}
+        {canResume && batch.id && <Button type="button" size="sm" variant="outline" className="h-7 max-sm:h-11" aria-label={`Mở bán lại lô ${batch.batchCode ?? ''}`} onClick={() => resume.open(batch)}>Mở bán lại</Button>}
+      </span>}
+    </span> },
     { head: 'Sản phẩm', cell: batch => <span className="grid gap-0.5">
       <span className="font-medium">{batch.productName}</span>
       <span className="font-mono text-xs text-muted-foreground">{batch.productSku}</span>
@@ -82,6 +94,9 @@ function BatchesPage() {
     {canSeeStock && !forbidden && <p className="sr-only" role="status">{loaded.loading && ids.length ? 'Đang đếm số hộp đã nạp của các lô…' : ''}</p>}
     {data && <Pagination page={data.page} totalPages={data.totalPages} totalElements={data.totalElements} onPage={next => update({ page: next ? String(next) : undefined })} />}
     {dialog.value && <BatchSheet close={dialog.close} done={state.reload} />}
+    {resume.value && <ConfirmDialog title={`Mở bán lại lô ${resume.value.batchCode ?? ''}?`} confirmLabel="Mở bán lại" close={resume.close} successDescription={null}
+      message="Kiosk bán lại các tô còn trong máy của lô này. Chỉ mở khi đã kiểm tra lô và lấy hết tô hư ra khỏi máy."
+      onConfirm={async () => { await batchesApi.resumeSale(resume.value!.id!); state.reload() }} />}
   </>
 }
 
@@ -162,15 +177,12 @@ function BatchSheet({ close, done }: { close: () => void; done: () => void }) {
         <option value="">Chọn sản phẩm…</option>
         {products.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
       </NativeSelect></FormField>
-    <FormField label="Mã lô" required error={errors.batchCode} hint={`Mã duy nhất, tự chuyển thành chữ in hoa, ví dụ MANGO-20261110-01. Tối đa ${LIMITS.batchCode} ký tự.`} className="mb-4">
-      <Input value={values.batchCode} maxLength={LIMITS.batchCode} autoComplete="off" spellCheck={false} autoCapitalize="characters" className="font-mono"
-        onChange={event => form.set('batchCode')(event.target.value)} /></FormField>
+    <p className="mb-4! rounded-lg border bg-muted/40 px-3.5 py-2.5 text-[13px] text-muted-foreground">Mã lô do hệ thống tự tạo khi bấm “Tạo lô”; mã hiện ở danh sách lô hàng.</p>
     <div className="grid grid-cols-2 gap-x-3 max-[480px]:grid-cols-1">
-      <FormField label="Sản xuất lúc" required error={errors.manufacturedAt} hint="Giờ Việt Nam." className="mb-4">
-        <Input type="datetime-local" value={values.manufacturedAt} onChange={event => changeDate('manufacturedAt', event.target.value)} /></FormField>
-      <FormField label="Hạn dùng" required error={errors.expiresAt} hint={expiryHint(values.manufacturedAt, now)} className="mb-4">
-        <Input type="datetime-local" value={values.expiresAt} min={expiryMin(values.manufacturedAt, now)}
-          onChange={event => changeDate('expiresAt', event.target.value)} /></FormField>
+      <DateTimeFields label="Sản xuất ngày" required error={errors.manufacturedAt} hint="Giờ Việt Nam." className="col-span-full mb-4"
+        value={values.manufacturedAt} onChange={value => changeDate('manufacturedAt', value)} />
+      <DateTimeFields label="Hạn dùng ngày" required error={errors.expiresAt} hint={expiryHint(values.manufacturedAt, now)} className="col-span-full mb-4"
+        value={values.expiresAt} min={expiryMin(values.manufacturedAt, now)} defaultTime="23:59" onChange={value => changeDate('expiresAt', value)} />
     </div>
     <FormField label="Số lượng khai báo (hộp)" required error={errors.quantity} hint="Số hộp ghi nhận ban đầu của lô, ví dụ 20. Không phải tồn kho; số đã nạp không được vượt số này." className="mb-4">
       <Input value={values.quantity} inputMode="numeric" autoComplete="off" onChange={event => form.set('quantity')(event.target.value)} onBlur={leaveQuantity} /></FormField>

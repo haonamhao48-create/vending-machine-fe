@@ -5,15 +5,17 @@
 // else's work order without WORK_ORDER_READ_ALL is a 404, shown as "not found". An INCIDENT work order lists the
 // customer reports attached to it (linkedReports: code, type, verdict, status; never the reporter's contact), each one
 // click away from its detail (CUSTOMER_REPORT_READ), where the refund of its order is recorded.
-// Backend #82 (docs/work-order-evidence.md): while IN_PROGRESS the one doing the work adds photos ("Bằng chứng") and ticks
-// the checklist, then "Gửi duyệt"; a work order sent back shows the reason; managers edit the checklist while OPEN /
-// ASSIGNED; a reviewer (WORK_ORDER_REVIEW) gets the review panel of a PENDING_REVIEW work order with "Duyệt" / "Trả lại".
+// V33 (ĐX-3): the assignee accepts or declines, checks in with a photo, ticks the checklist, checks out with photos; no
+// review. "Hồ sơ làm việc" keeps what was done (times, photos, commands, bowls per column) for the admin to check later.
+// Managers edit the checklist until the check-in.
+// V33 (ĐX-9): the history is paged (GET /work-orders/{id}/events?page&size, newest first, 20 a page).
+import { useState } from 'react'
 import { workOrdersApi } from '../../api/resources.ts'
 import type { WorkOrder } from '../../api/resources.ts'
 import { Button } from '../../components/ui/button.tsx'
 import { formatDate, formatDateTime } from '../../lib/format.ts'
 import { alertPath, alertTypeLabel, machinePath } from '../alerts.ts'
-import { Badge, ErrorState, Link, Loading, PageHead, useDialog } from '../kit.tsx'
+import { Badge, ErrorState, Link, Loading, PageHead, Pagination, useDialog } from '../kit.tsx'
 import { HEADING, HINT, LINK, PANEL } from '../payment-parts.tsx'
 import { DueText, PriorityText, TicketActionButtons, TicketActionDialog, TicketHistory } from '../ticket-parts.tsx'
 import type { TicketActionState } from '../ticket-parts.tsx'
@@ -27,11 +29,13 @@ import type { TicketViewer } from '../tickets.ts'
 import { useApi } from '../useApi.ts'
 import { TicketUnavailable, loadTicket } from '../work-order-load.ts'
 import { useSession } from '../useSession.ts'
-import { ChecklistPanel, EvidencePanel, RejectionBanner, ReviewPanel } from '../work-order-evidence-parts.tsx'
+import { ChecklistPanel } from '../work-order-evidence-parts.tsx'
 import { useAttachments, useEvidenceViewer } from '../work-order-evidence-hooks.ts'
-import { evidenceNextStep, mayReview } from '../work-order-evidence.ts'
+import { WorkLogPanel } from '../work-log-parts.tsx'
 import { customerReportPath, verdictLabel } from '../customer-reports.ts'
 import { TasksPanel } from '../work-order-tasks-parts.tsx'
+
+const HISTORY_PAGE_SIZE = 20
 
 const BACK = { to: TICKETS_PATH, label: 'Danh sách phiếu công việc' }
 
@@ -41,7 +45,9 @@ function TicketDetailPage({ ticketId }: { ticketId: string }) {
   const canMachines = can('MACHINE_READ'), canAlerts = can('ALERT_READ'), canPlans = can('MAINTENANCE_PLAN_READ'), canReports = can('CUSTOMER_REPORT_READ')
   const state = useApi(signal => loadTicket(ticketId, signal), ticketId)
   const ticket = state.data
-  const events = useApi(signal => ticket ? workOrdersApi.events(ticketId, signal) : Promise.resolve(undefined), `${ticketId}|events|${ticket?.version ?? ''}|${ticket?.updatedAt ?? ''}`)
+  const [historyPage, setHistoryPage] = useState(0)
+  const events = useApi(signal => ticket ? workOrdersApi.eventsPage(ticketId, { page: historyPage, size: HISTORY_PAGE_SIZE }, signal) : Promise.resolve(undefined),
+    `${ticketId}|events|${historyPage}|${ticket?.version ?? ''}|${ticket?.updatedAt ?? ''}`)
   const action = useDialog<TicketActionState>()
   const attachments = useAttachments(ticket)
 
@@ -59,7 +65,6 @@ function TicketDetailPage({ ticketId }: { ticketId: string }) {
 
   const machine = machinePath(ticket.machineId)
   const changed = () => { state.reload(); events.reload(); attachments.reload() }
-  const reviewing = mayReview(ticket, viewer)
   const open = !isClosed(ticket)
   const extra = <>
     {viewer.canWrite && open && <Button type="button" variant="outline" className="max-sm:h-11" data-focus-key={`ticket-edit-${ticket.id}`} onClick={() => action.open({ action: 'edit', ticket })}>{actionLabel('edit', ticket)}</Button>}
@@ -69,7 +74,6 @@ function TicketDetailPage({ ticketId }: { ticketId: string }) {
   return <>
     <PageHead title={ticket.title ?? 'Phiếu công việc'} back={BACK} subtitle={`${ticket.code ?? ''} · ${ticketTypeLabel(ticket.type)} · máy ${ticket.machineCode}`}
       actions={hasActions ? <span className="flex flex-wrap gap-1.5"><TicketActionButtons ticket={ticket} viewer={viewer} open={action.open} where="detail" />{extra}</span> : undefined} />
-    <RejectionBanner ticket={ticket} events={events.data} />
     <div className="grid gap-x-5 lg:grid-cols-2">
       <section className={PANEL} aria-labelledby="ticket-info">
         <h2 id="ticket-info" className={HEADING}>Thông tin phiếu</h2>
@@ -89,29 +93,26 @@ function TicketDetailPage({ ticketId }: { ticketId: string }) {
             : ticket.maintenancePlan.title}{ticket.scheduledFor ? ` · lần ${formatDate(ticket.scheduledFor)}` : ''}</dd></>}
           <dt>Tạo bởi</dt><dd>{creatorText(ticket)} · {formatDateTime(ticket.createdAt)}</dd>
           <dt>Mô tả</dt><dd className="whitespace-pre-wrap break-words">{ticket.description || '—'}</dd>
-          {(ticket.status === 'DONE' || ticket.status === 'PENDING_REVIEW') && <><dt>Kết quả</dt><dd className="whitespace-pre-wrap break-words">{ticket.resultNote || '—'}<span className="block text-xs text-muted-foreground">{ticket.status === 'PENDING_REVIEW' ? `Gửi duyệt bởi ${ticket.submittedBy?.fullName ?? ticket.completedBy?.fullName ?? 'không rõ'} · ${formatDateTime(ticket.submittedAt)}` : `${ticket.completedBy?.fullName ?? ''} · ${formatDateTime(ticket.completedAt)}`}</span></dd></>}
-          {ticket.status === 'DONE' && ticket.reviewedAt && <><dt>Duyệt</dt><dd className="whitespace-pre-wrap break-words">{ticket.reviewNote || 'Không có ghi chú'}<span className="block text-xs text-muted-foreground">{ticket.reviewedBy?.fullName ?? 'Quản trị viên'} · {formatDateTime(ticket.reviewedAt)}</span></dd></>}
-          {(ticket.rejectionCount ?? 0) > 0 && <><dt>Số lần trả lại</dt><dd>{ticket.rejectionCount}</dd></>}
+          {ticket.status === 'DONE' && <><dt>Kết quả</dt><dd className="whitespace-pre-wrap break-words">{ticket.resultNote || '—'}<span className="block text-xs text-muted-foreground">{ticket.completedBy?.fullName ?? ''} · {formatDateTime(ticket.checkedOutAt ?? ticket.completedAt)}</span></dd></>}
           {ticket.status === 'CANCELLED' && <><dt>Lý do hủy</dt><dd className="whitespace-pre-wrap break-words">{ticket.cancelReason || '—'}<span className="block text-xs text-muted-foreground">{ticket.cancelledBy?.fullName ?? ''} · {formatDateTime(ticket.cancelledAt)}</span></dd></>}
           <dt>Cập nhật lúc</dt><dd>{formatDateTime(ticket.updatedAt)}</dd>
         </dl>
       </section>
       <section className={PANEL} aria-labelledby="ticket-progress">
         <h2 id="ticket-progress" className={HEADING}>Tiến trình</h2>
-        <p className={HINT}><strong className="font-medium text-foreground">Bước tiếp theo: </strong>{evidenceNextStep(ticket, viewer) ?? nextStepText(ticket, viewer)}</p>
+        <p className={HINT}><strong className="font-medium text-foreground">Bước tiếp theo: </strong>{nextStepText(ticket, viewer)}</p>
         {isRestock(ticket) && <RestockEntry ticket={ticket} viewer={viewer} />}
         {events.error && !events.data ? <ErrorState error={events.error} retry={events.reload} />
           : !events.data ? <Loading label="Đang tải lịch sử phiếu…" rows={3} />
-          : <TicketHistory events={events.data} />}
+          : <>
+            <TicketHistory events={events.data.content} />
+            <Pagination page={events.data.page} totalPages={events.data.totalPages} totalElements={events.data.totalElements} onPage={setHistoryPage} />
+          </>}
       </section>
       {/* Backend #93: the per-column tasks (Admin plans them, the assignee works them). */}
       <div className="min-w-0 empty:hidden lg:col-span-2"><TasksPanel ticket={ticket} viewer={viewer} changed={changed} /></div>
-      {reviewing
-        ? <div className="min-w-0 lg:col-span-2"><ReviewPanel ticket={ticket} changed={changed} /></div>
-        : <>
-          <div className="min-w-0 empty:hidden lg:col-span-2"><EvidencePanel ticket={ticket} viewer={viewer} attachments={attachments} changed={changed} /></div>
-          <div className="min-w-0 empty:hidden lg:col-span-2"><ChecklistPanel ticket={ticket} viewer={viewer} attachments={attachments} changed={changed} /></div>
-        </>}
+      <div className="min-w-0 empty:hidden lg:col-span-2"><ChecklistPanel ticket={ticket} viewer={viewer} attachments={attachments} changed={changed} /></div>
+      <div className="min-w-0 empty:hidden lg:col-span-2"><WorkLogPanel ticket={ticket} /></div>
       {(ticket.linkedAlerts?.length ?? 0) > 0 && <section className={PANEL} aria-labelledby="ticket-alerts">
         <h2 id="ticket-alerts" className={HEADING}>Cảnh báo gắn với phiếu</h2>
         <ul className="grid gap-2 text-[14px]">
@@ -120,7 +121,7 @@ function TicketDetailPage({ ticketId }: { ticketId: string }) {
             {canAlerts && alert.id ? <Link to={alertPath(alert.id)} className={LINK}>{alert.title || alertTypeLabel(alert.type)}</Link> : <span>{alert.title || alertTypeLabel(alert.type)}</span>}
           </li>)}
         </ul>
-        {open && <p className={`${HINT} mt-3!`}>Khi phiếu hoàn tất (được duyệt), các cảnh báo còn mở ở đây được đóng (có thể bỏ chọn khi gửi duyệt).</p>}
+        {open && <p className={`${HINT} mt-3!`}>Khi check-out, các cảnh báo còn mở ở đây được đóng (có thể bỏ chọn lúc check-out).</p>}
       </section>}
       {(ticket.linkedReports?.length ?? 0) > 0 && <section className={PANEL} aria-labelledby="ticket-reports">
         <h2 id="ticket-reports" className={HEADING}>Phản ánh của khách</h2>
@@ -131,7 +132,7 @@ function TicketDetailPage({ ticketId }: { ticketId: string }) {
             <span>· {incidentTypeLabel(report.type)}{report.verdict ? ` · ${verdictLabel(report.verdict)}` : ''}</span>
           </li>)}
         </ul>
-        <p className={`${HINT} mt-3!`}>Hoàn tất phiếu không tự hoàn tiền và không đổi trạng thái đơn. Mở phản ánh để xem chi tiết; quản trị viên ghi nhận hoàn tiền từ đó (lần hoàn tiền được ghi chú vào phiếu này).</p>
+        <p className={`${HINT} mt-3!`}>Check-out phiếu không tự hoàn tiền và không đổi trạng thái đơn. Mở phản ánh để xem chi tiết; quản trị viên ghi nhận hoàn tiền từ đó (lần hoàn tiền được ghi chú vào phiếu này).</p>
       </section>}
     </div>
     <TicketActionDialog state={action.value} close={action.close} changed={changed} screen="detail" />
@@ -147,8 +148,8 @@ function RestockEntry({ ticket, viewer }: { ticket: WorkOrder; viewer: TicketVie
   return <div className="mb-4 grid gap-2 rounded-lg border bg-muted/40 px-3.5 py-3 text-[13px]">
     <p>{summary?.lines
       ? `Phiếu nạp ${summary.lines} dòng, kế hoạch ${summary.plannedTotal ?? 0} hộp, đã nạp ${summary.loadedTotal ?? 0} hộp${summary.varianceLines ? `, ${summary.varianceLines} dòng lệch kế hoạch` : ''}.`
-      : 'Phiếu chưa có dòng nạp (ngăn, sản phẩm, số hộp): chưa bắt đầu được cho tới khi quản trị viên lập kế hoạch.'}
-      {executes && !closed ? ' Màn nạp hàng dẫn bạn qua từng bước: bắt đầu, rút hộp cũ, nạp theo dòng, đóng cổng nạp, đối chiếu.' : ''}</p>
+      : 'Phiếu chưa có dòng nạp (ngăn, sản phẩm, số hộp): chưa check-in được cho tới khi quản trị viên lập kế hoạch.'}
+      {executes && !closed ? ' Màn nạp hàng dẫn bạn qua từng bước: check-in, thao tác 6 nút của ngăn, nhập số tô đã nạp, đối chiếu và check-out.' : ''}</p>
     <p><Button asChild variant={executes && !closed ? 'default' : 'outline'} className="h-11 max-sm:w-full"><Link to={restockPath(ticket.id!)}>{label}</Link></Button></p>
   </div>
 }

@@ -2,7 +2,7 @@
 // in-memory store, so a change shows up on the next read and is gone after a page reload.
 import { conflict, created, fixedPage, Form, MockHttpError, notFound, ok, paginate } from './http.ts'
 import type { Reply } from './http.ts'
-import type { MockAlert, MockCredential, MockHeartbeat, MockItem, MockOrder, MockPayment, MockRole, MockStore, MockUser } from './seed.ts'
+import type { MockAlert, MockCredential, MockHeartbeat, MockItem, MockOrder, MockPayment, MockStore, MockUser } from './seed.ts'
 import type { components as AuthMe } from '../drafts/auth-me'
 import { PERMISSIONS } from '../../admin/permissions.ts'
 import { auditLogRoutes } from './audit-logs.ts'
@@ -18,6 +18,9 @@ import { removalTaskScope, settleTasks, workOrderTaskRoutes } from './work-order
 import { findWorkOrder } from './work-orders.ts'
 import { mediaRoutes, syncProductImage } from './media.ts'
 import { currentOrderOf, identityExtras, openPendingOrder, orderInProgressError, revokeOwnKey } from './kiosk-session.ts'
+import { lowStockDetails, readSlotStockFields, stockRoutes } from './stock.ts'
+import { batchStockRoutes } from './batch-stock.ts'
+import { notificationRoutes, notifyAlert } from './notifications.ts'
 
 export interface HandlerContext {
   store: MockStore
@@ -62,6 +65,7 @@ const PRODUCT_STATUSES = ['ACTIVE', 'INACTIVE'] as const
 const iso = (ms: number) => new Date(ms).toISOString()
 const newId = () => crypto.randomUUID()
 const decode = (value: string) => decodeURIComponent(value)
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const randomCode = (length: number) => Array.from({ length }, () => '0123456789ABCDEFGHJKMNPQRSTVWXYZ'[Math.floor(Math.random() * 32)]).join('')
 
 function byId<T extends { id: string }>(rows: T[], id: string, message: string): T {
@@ -97,33 +101,6 @@ export function permissionsOfUser(store: MockStore, user: Pick<MockUser, 'roles'
   return [...new Set(store.roles.filter(role => names.has(role.name)).flatMap(role => role.permissions))].sort()
 }
 
-// Roles & permissions, exactly as RolePermissionService of backend #48 (messages are the backend's, in English).
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-/** Permissions.ADMIN_REQUIRED of #48, same order (it shapes the 409 message). */
-const ADMIN_REQUIRED = ['PERMISSION_MANAGE', 'USER_WRITE'] as const
-const roleView = (role: MockRole) => ({ id: role.id, name: role.name, description: role.description, permissions: [...role.permissions].sort() })
-function findRole(ctx: HandlerContext): MockRole {
-  const id = decode(ctx.params.id)
-  if (!UUID_PATTERN.test(id)) throw new MockHttpError(400, 'Invalid request parameter', { id: 'Must be a valid UUID' })
-  const role = ctx.store.roles.find(candidate => candidate.id.toLowerCase() === id.toLowerCase())
-  if (!role) throw notFound('Role not found')
-  return role
-}
-/** Body checks of ReplaceRolePermissionsRequest: @NotNull, @Size(max = 200), @NotBlank items, no other field. */
-function replaceCodes(ctx: HandlerContext): string[] {
-  const form = new Form(ctx.body, ['permissions'])
-  const value = (ctx.body as Record<string, unknown>).permissions
-  if (!Array.isArray(value)) form.reject('permissions', 'must not be null')
-  else if (value.length > 200) form.reject('permissions', 'size must be between 0 and 200')
-  else if (value.some(code => typeof code !== 'string' || !code.trim())) form.reject('permissions', 'must not be blank')
-  form.done()
-  const codes = value as string[]
-  const duplicates = [...new Set(codes.filter((code, index) => codes.indexOf(code) !== index))].sort()
-  if (duplicates.length) throw new MockHttpError(400, 'Duplicate permission codes', { permissions: `Duplicate codes: ${duplicates.join(', ')}` })
-  const unknown = [...new Set(codes.filter(code => !ctx.store.permissions.some(permission => permission.code === code)))].sort()
-  if (unknown.length) throw new MockHttpError(400, 'Unknown permission codes', { permissions: `Unknown codes: ${unknown.join(', ')}` })
-  return codes
-}
 
 const userView = ({ password: _password, ...user }: MockUser) => user
 const credentialView = ({ apiKey: _apiKey, machineId: _machineId, ...credential }: MockCredential) => credential
@@ -254,6 +231,8 @@ function sellableHeads(ctx: HandlerContext, machineId: string) {
   return store.slots.filter(slot => slot.machineId === machineId && slot.status === 'ACTIVE').flatMap(slot => {
     const head = headOf(store, slot.id)
     if (!head || head.status !== 'AVAILABLE' || Date.parse(head.expiresAt) <= holdUntil) return []
+    // Đợt 3 (ĐX-7): a batch off sale ("Kiểm tra lô" or 2 spoiled-fruit reports in 24 h) blocks its column until its bowls are out.
+    if (store.batches.find(batch => batch.id === head.batchId)?.saleBlocked) return []
     return store.products.some(product => product.id === head.productId && product.status === 'ACTIVE') ? [{ slot, head }] : []
   })
 }
@@ -275,6 +254,20 @@ function checkThresholdOrder(values: { minTemperature: number; maxTemperature: n
   }
 }
 const MACHINE_FIELDS = ['name', 'location', 'minTemperature', 'maxTemperature'] as const
+
+/** Letters and digits of a generated SKU: no 0/O or 1/I. */
+const SKU_CHARS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'
+/**
+ * Code the mock backend generates when none is sent: `<prefix>-YYMMDD-XXXX` (Vietnam date, 4 random characters), not
+ * in `taken`. Products use `SP`, batches `LO`.
+ */
+function generatedCode(prefix: string, taken: readonly (string | undefined)[], now: number): string {
+  const day = new Date(now + 7 * 3_600_000).toISOString().slice(2, 10).replace(/-/g, '')
+  for (;;) {
+    const code = `${prefix}-${day}-${Array.from({ length: 4 }, () => SKU_CHARS[Math.floor(Math.random() * SKU_CHARS.length)]).join('')}`
+    if (!taken.includes(code)) return code
+  }
+}
 
 function productForm(body: unknown, allowed: readonly string[]) {
   const form = new Form(body, allowed)
@@ -301,7 +294,29 @@ function base64Url(text: string): string {
   return btoa(String.fromCharCode(...new TextEncoder().encode(text))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
 
+/** Đợt 4 (ĐX-9): picker rows, at most 20, matching `q` (accents and case ignored) on code and name. */
+const fold = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase()
+function optionRows<T>(rows: readonly T[], query: URLSearchParams, view: (row: T) => { id: string; code?: string | null; name: string; detail?: string | null }) {
+  const q = fold((query.get('q') ?? '').trim())
+  return ok(rows.map(view).filter(row => !q || fold(`${row.code ?? ''} ${row.name}`).includes(q)).sort((a, b) => a.name.localeCompare(b.name, 'vi')).slice(0, 20))
+}
+const OPTION_ROUTES: Route[] = [
+  route('GET', '/machines/options', 'any', ctx => optionRows(ctx.store.machines, ctx.query, machine => ({ id: machine.id!, code: machine.code, name: machine.name ?? machine.code ?? '' }))),
+  route('GET', '/products/options', 'any', ctx => optionRows(ctx.store.products.filter(product => ctx.query.get('activeOnly') !== 'true' || product.status === 'ACTIVE'), ctx.query,
+    product => ({ id: product.id!, code: product.sku, name: product.name ?? '' }))),
+  route('GET', '/batches/options', 'any', ctx => {
+    const productId = ctx.query.get('productId')
+    const rows = ctx.store.batches.filter(batch => !productId || batch.productId === productId).sort((a, b) => a.expiresAt.localeCompare(b.expiresAt))
+    const q = fold((ctx.query.get('q') ?? '').trim())
+    return ok(rows.map(batch => ({ id: batch.id, code: batch.batchCode, name: batch.productName, detail: batch.expiresAt }))
+      .filter(row => !q || fold(`${row.code} ${row.name}`).includes(q)).slice(0, 20))
+  }),
+  route('GET', '/users/options', 'admin', ctx => optionRows(ctx.store.users.filter(user => user.status === 'ACTIVE' && (!ctx.query.get('role') || user.roles.some(role => role.replace(/^ROLE_/, '') === ctx.query.get('role')))),
+    ctx.query, user => ({ id: user.id!, code: user.email, name: user.fullName ?? user.email ?? '' }))),
+]
+
 export const routes: Route[] = [
+  ...OPTION_ROUTES,
   // ---- auth
   route('POST', '/auth/login', 'public', ctx => {
     const form = new Form(ctx.body, ['email', 'password'])
@@ -316,27 +331,12 @@ export const routes: Route[] = [
   }),
   route('GET', '/auth/me', 'any', ctx => {
     const { id, email, fullName, phone, status, roles } = ctx.user!
-    // Read from the store's role table like #48 does per request, so a change on screen A3 shows up here at once.
+    // Read from the store's role table per request, like the backend.
     // Listed in catalog order (PERMISSIONS of the web), unknown codes last.
     const rank = (code: string) => { const index = (PERMISSIONS as readonly string[]).indexOf(code); return index < 0 ? PERMISSIONS.length : index }
     const permissions = permissionsOfUser(ctx.store, ctx.user!).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b, 'en'))
     const data: AuthMe['schemas']['AuthMeResponse'] = { id, email, fullName, phone, status, roles, permissions }
     return ok(data)
-  }),
-
-  // ---- roles & permissions (backend #48, draft api-contract/drafts/roles-permissions.yaml)
-  route('GET', '/permissions', { permission: 'PERMISSION_MANAGE' }, ctx => ok([...ctx.store.permissions].sort((a, b) => a.code.localeCompare(b.code, 'en')).map(permission => ({ ...permission })))),
-  route('GET', '/roles', { permission: 'PERMISSION_MANAGE' }, ctx => ok([...ctx.store.roles].sort((a, b) => a.name.localeCompare(b.name, 'en')).map(roleView))),
-  route('GET', '/roles/:id', { permission: 'PERMISSION_MANAGE' }, ctx => ok(roleView(findRole(ctx)))),
-  route('PUT', '/roles/:id/permissions', { permission: 'PERMISSION_MANAGE' }, ctx => {
-    // Same order as the backend: body (400), role (404), lockout guard (409).
-    const codes = replaceCodes(ctx)
-    const role = findRole(ctx)
-    if (role.name === 'ADMIN' && ADMIN_REQUIRED.some(code => !codes.includes(code))) {
-      throw conflict(`The ADMIN role must keep ${ADMIN_REQUIRED.join(' and ')}; otherwise nobody could manage users or permissions`)
-    }
-    role.permissions = [...codes].sort()
-    return ok(roleView(role))
   }),
 
   // ---- users
@@ -387,9 +387,12 @@ export const routes: Route[] = [
   }),
   route('POST', '/products', 'admin', ctx => {
     const { form, values } = productForm(ctx.body, ['sku', ...PRODUCT_FIELDS])
-    const sku = form.text('sku', 64).toUpperCase()
+    // Draft (BE spec 9b): `sku` is optional and the web sends none; the backend generates a unique one. A given SKU is
+    // still accepted (older clients) and checked as before.
+    const given = form.optionalText('sku', 64)?.toUpperCase()
     form.done()
-    if (ctx.store.products.some(product => product.sku === sku)) throw conflict('SKU is already in use') // the backend's message (contract example)
+    if (given && ctx.store.products.some(product => product.sku === given)) throw conflict('SKU is already in use') // the backend's message (contract example)
+    const sku = given ?? generatedCode('SP', ctx.store.products.map(product => product.sku), ctx.now)
     const at = iso(ctx.now)
     const product = { id: newId(), sku, ...values, status: 'ACTIVE' as const, createdAt: at, updatedAt: at }
     ctx.store.products.push(product)
@@ -442,7 +445,8 @@ export const routes: Route[] = [
     const machine = findMachine(ctx)
     const status = statusForm(ctx, MACHINE_STATUSES)
     // #91: no activation while a column of the machine is open.
-    const open = ctx.store.slots.filter(slot => slot.machineId === machine.id && slot.columnOpen)
+    // Đợt 4 (ĐX-5): nor while any gate (lower or upper) is open.
+    const open = ctx.store.slots.filter(slot => slot.machineId === machine.id && (slot.columnOpen || slot.lowerOpen || slot.upperOpen))
     if (status === 'ACTIVE' && open.length) throw conflict(`COLUMN_OPEN: column ${open.map(slot => slot.slotCode).join(', ')} of machine ${machine.code} is open`)
     Object.assign(machine, { status, updatedAt: iso(ctx.now) })
     return ok(machineView(ctx.store, machine, ctx.now))
@@ -467,10 +471,12 @@ export const routes: Route[] = [
   }),
   route('PUT', '/machines/:machineId/slots/:slotId', 'admin', ctx => {
     const slot = findSlot(ctx)
-    const form = new Form(ctx.body, ['capacity'])
+    // Đợt 2 (ĐX-4): lowStockThreshold (0..capacity) and refillTarget (1..capacity), both optional, null = default.
+    const form = new Form(ctx.body, ['capacity', 'lowStockThreshold', 'refillTarget'])
     const capacity = form.integer('capacity', 1, 2_147_483_647)
+    const stock = readSlotStockFields(form, ctx.body, capacity)
     form.done()
-    Object.assign(slot, { capacity, updatedAt: iso(ctx.now) })
+    Object.assign(slot, { capacity, ...stock, updatedAt: iso(ctx.now) })
     return ok(slot)
   }),
   route('PATCH', '/machines/:machineId/slots/:slotId/status', 'admin', ctx => {
@@ -556,19 +562,29 @@ export const routes: Route[] = [
     const rows = ctx.store.batches.filter(batch => eq(ctx.query, 'productId', batch.productId))
     return ok(paginate(rows, ctx.query, { sorts: { id: row => row.id, batchCode: row => row.batchCode, manufacturedAt: row => row.manufacturedAt, expiresAt: row => row.expiresAt, quantity: row => row.quantity, createdAt: row => row.createdAt }, defaultSort: 'createdAt,desc' }))
   }),
-  route('POST', '/product-batches', 'any', ctx => {
+  // Đợt 3 (ĐX-7): sell a batch again after "Kiểm tra lô" or the automatic stop.
+  route('POST', '/product-batches/:id/resume-sale', 'admin', ctx => {
+    const batch = ctx.store.batches.find(candidate => candidate.id === decodeURIComponent(ctx.params.id))
+    if (!batch) throw notFound('Batch not found')
+    if (!batch.saleBlocked) throw conflict('BATCH_NOT_BLOCKED: the batch is on sale')
+    Object.assign(batch, { saleBlocked: false, saleBlockedReason: null, saleBlockedAt: null })
+    return ok(batch)
+  }),
+  route('POST', '/product-batches', { permission: 'BATCH_CREATE' }, ctx => {
     const form = new Form(ctx.body, ['batchCode', 'productId', 'manufacturedAt', 'expiresAt', 'quantity'])
-    const batchCode = form.text('batchCode', 64).toUpperCase(), productId = form.text('productId')
+    // Draft (BE spec 9b): `batchCode` is optional and the web sends none; the backend generates a unique one.
+    const given = form.optionalText('batchCode', 64)?.toUpperCase(), productId = form.text('productId')
     const manufacturedAt = form.instant('manufacturedAt'), expiresAt = form.instant('expiresAt'), quantity = form.integer('quantity', 1, 2_147_483_647)
     form.done()
     // Same order as ProductBatchService.createBatch: duplicate code (409), product (404), product ACTIVE (409), then the
     // two date rules as a 400 without field errors.
-    if (ctx.store.batches.some(batch => batch.batchCode === batchCode)) throw conflict('Mã lô này đã tồn tại.')
+    if (given && ctx.store.batches.some(batch => batch.batchCode === given)) throw conflict('Mã lô này đã tồn tại.')
     const product = ctx.store.products.find(candidate => candidate.id === productId)
     if (!product) throw notFound('Không tìm thấy sản phẩm.')
     if (product.status !== 'ACTIVE') throw conflict('Sản phẩm đang ngừng bán, không thể tạo lô.')
     if (expiresAt <= manufacturedAt) throw new MockHttpError(400, 'Hạn dùng phải sau thời điểm sản xuất.')
     if (expiresAt <= ctx.now) throw new MockHttpError(400, 'Hạn dùng phải ở tương lai.')
+    const batchCode = given ?? generatedCode('LO', ctx.store.batches.map(batch => batch.batchCode), ctx.now)
     const batch = { id: newId(), batchCode, productId, productSku: product.sku, productName: product.name, manufacturedAt: iso(manufacturedAt), expiresAt: iso(expiresAt), quantity, createdBy: ctx.user!.id, createdAt: iso(ctx.now) }
     ctx.store.batches.push(batch)
     return created(batch)
@@ -582,7 +598,8 @@ export const routes: Route[] = [
   }),
   route('GET', '/inventory/transactions', 'any', ctx => {
     const { query } = ctx
-    const rows = ctx.store.transactions.filter(row => eq(query, 'inventoryItemId', row.inventoryItemId) && eq(query, 'machineId', row.machineId) && eq(query, 'slotId', row.slotId) && eq(query, 'referenceId', row.referenceId) && eq(query, 'type', row.type))
+    // Draft (BE spec 9d): RESERVE / RETURN (a hold while the kiosk waits for payment, and its release) are not listed.
+    const rows = ctx.store.transactions.filter(row => row.type !== 'RESERVE' && row.type !== 'RETURN' && eq(query, 'inventoryItemId', row.inventoryItemId) && eq(query, 'machineId', row.machineId) && eq(query, 'slotId', row.slotId) && eq(query, 'referenceId', row.referenceId) && eq(query, 'type', row.type))
     return ok(paginate(rows, query, { sorts: { createdAt: row => row.createdAt }, defaultSort: 'createdAt,desc', fixedSort: true }))
   }),
   // Direct load without a work order: ADMIN only since backend #68 (INVENTORY_LOAD_DIRECT); STAFF load through a restock.
@@ -680,16 +697,16 @@ export const routes: Route[] = [
       && eq(query, 'errorCode', alert.errorCode)
       && (from === undefined || Date.parse(alert.triggeredAt) >= from) && (to === undefined || Date.parse(alert.triggeredAt) < to))
       .sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || b.triggeredAt.localeCompare(a.triggeredAt) || b.id.localeCompare(a.id))
-      .map(alert => alertView(ctx.store, alert))
+      .map(alert => alertView(ctx.store, alert, ctx.now))
     return ok(fixedPage(rows, query, { defaultSize: 50, maxSize: 200 }))
   }),
-  route('GET', '/alerts/:id', { permission: 'ALERT_READ' }, ctx => ok(alertView(ctx.store, findAlert(ctx)))),
+  route('GET', '/alerts/:id', { permission: 'ALERT_READ' }, ctx => ok(alertView(ctx.store, findAlert(ctx), ctx.now))),
   route('POST', '/alerts/:id/acknowledge', { permission: 'ALERT_MANAGE' }, ctx => {
     const alert = findAlert(ctx)
     if (alert.status === 'RESOLVED') throw conflict('Alert is already resolved')
     // Acknowledging an ACKNOWLEDGED alert again returns it unchanged.
     if (alert.status === 'OPEN') Object.assign(alert, { status: 'ACKNOWLEDGED', acknowledgedAt: iso(ctx.now), acknowledgedBy: ctx.user!.email })
-    return ok(alertView(ctx.store, alert))
+    return ok(alertView(ctx.store, alert, ctx.now))
   }),
   route('POST', '/alerts/:id/resolve', { permission: 'ALERT_MANAGE' }, ctx => {
     let note: string | null = null
@@ -703,7 +720,7 @@ export const routes: Route[] = [
     // ck_alerts_resolution: resolved_at >= triggered_at.
     const at = iso(Math.max(ctx.now, Date.parse(alert.triggeredAt)))
     Object.assign(alert, { status: 'RESOLVED', resolvedAt: at, resolvedBy: ctx.user!.email, resolutionNote: note })
-    return ok(alertView(ctx.store, alert))
+    return ok(alertView(ctx.store, alert, ctx.now))
   }),
   // POST /alerts/{alertId}/work-orders (WORK_ORDER_MANAGE): work order of the alert (work-orders.ts).
   route('POST', '/alerts/:id/work-orders', { permission: 'WORK_ORDER_MANAGE' }, ctx => workOrderFromAlert(ctx, findAlert(ctx))),
@@ -759,7 +776,8 @@ export const routes: Route[] = [
     const products = [...new Set(heads.map(({ head }) => head.productId))].map(productId => {
       const product = store.products.find(candidate => candidate.id === productId)!
       const slotIds = new Set(heads.filter(({ head }) => head.productId === productId).map(({ slot }) => slot.id))
-      const availableQuantity = store.items.filter(item => item.productId === productId && slotIds.has(item.slotId) && item.status === 'AVAILABLE' && Date.parse(item.expiresAt) > holdUntil).length
+      const blocked = new Set(store.batches.filter(batch => batch.saleBlocked).map(batch => batch.id))
+      const availableQuantity = store.items.filter(item => item.productId === productId && slotIds.has(item.slotId) && item.status === 'AVAILABLE' && Date.parse(item.expiresAt) > holdUntil && !blocked.has(item.batchId)).length
       // Backend #61: price of the head POST /kiosk/orders would pick now (FEFO between heads), with the current setting.
       const next = heads.filter(({ head }) => head.productId === productId).map(({ head }) => head).sort((a, b) => a.expiresAt.localeCompare(b.expiresAt) || a.loadedAt.localeCompare(b.loadedAt))[0]
       const pricing = boxPrice(product.price!, next?.expiresAt, now, store.pricing)
@@ -839,6 +857,9 @@ export const routes: Route[] = [
   ...kioskPairingRoutes,
   // ---- work order evidence and review (backend #82), product / machine images (backend #80)
   ...workOrderEvidenceRoutes,
+  ...stockRoutes,
+  ...batchStockRoutes,
+  ...notificationRoutes,
   ...workOrderTaskRoutes,
   ...auditLogRoutes,
   ...mediaRoutes,
@@ -860,6 +881,7 @@ export function raiseAlert(store: MockStore, now: number, input: RaiseAlertInput
     slotId: null, slotCode: null, acknowledgedAt: null, acknowledgedBy: null, resolvedAt: null, resolvedBy: null, resolutionNote: null,
   }
   store.alerts.push(alert)
+  notifyAlert(store, alert, now)
   return alert
 }
 
@@ -936,9 +958,11 @@ const ALERT_TYPES = ['HIGH_TEMPERATURE', 'LOW_TEMPERATURE', 'MACHINE_OFFLINE', '
 const SEVERITY_RANK: Record<MockAlert['severity'], number> = { CRITICAL: 0, WARNING: 1, INFO: 2 }
 
 /** AlertResponse: the stored alert plus the unfinished work order handling it (issue #66). */
-function alertView(store: MockStore, alert: MockAlert) {
+function alertView(store: MockStore, alert: MockAlert, now: number) {
   const order = activeWorkOrderOf(store, alert.id!)
-  return { ...alert, workOrderId: order?.id ?? null, workOrderCode: order?.code ?? null }
+  // Đợt 2 (ĐX-4): a LOW_STOCK alert carries the numbers of its suggestion.
+  const details = alert.type === 'LOW_STOCK' && alert.status !== 'RESOLVED' ? lowStockDetails(store, alert, now) : null
+  return { ...alert, workOrderId: order?.id ?? null, workOrderCode: order?.code ?? null, ...(details ? { details } : {}) }
 }
 
 const newestReading = (a: { recordedAt: string; id: number }, b: { recordedAt: string; id: number }) => b.recordedAt.localeCompare(a.recordedAt) || b.id - a.id

@@ -11,9 +11,9 @@ import { buildColumns } from '../src/admin/inventory-map.ts'
 import { machineLock } from '../src/admin/maintenance-commands.ts'
 import { visibleTabs, readDetailTab } from '../src/admin/machine-detail.ts'
 import {
-  EXPIRED_REASON, MY_WORK_PATH, MY_WORK_STATUSES, clearExpiredFailure, loadMyWork, myWorkQuery, removeBoxes, slotChores, splitTasks, taskFlags, taskMachines,
+  EXPIRED_REASON, MY_WORK_PATH, MY_WORK_STATUSES, clearExpiredFailure, loadMyWork, myWorkQuery, removeBoxes, slotChores, sortTasks, taskFlags, taskMachines,
 } from '../src/admin/my-work.ts'
-import { FIELD_WORK_PERMISSIONS, assignsOnly, can, doesFieldWork, screenPermissions } from '../src/admin/permissions.ts'
+import { PERMISSIONS, can, worksOnSite } from '../src/admin/permissions.ts'
 import { loadOverviewCharts, machineActivity, machineSalesPath, overviewChartRange } from '../src/admin/revenue.ts'
 import { canOpen, homeFor, landingFor, matchRoute, navFor } from '../src/admin/routes.ts'
 
@@ -22,44 +22,34 @@ const M2 = '20000000-0000-0000-0000-000000000002'
 
 // ---- who does field work
 
-test('ADMIN only assigns field work: the screens drop restock, box removal and maintenance commands; #89 the backend no longer grants column work', () => {
-  for (const code of FIELD_WORK_PERMISSIONS) {
-    const columnWork = code === 'MAINTENANCE_COMMAND_EXECUTE' || code === 'INVENTORY_REMOVE_EXECUTE'
-    assert.equal(can(['ADMIN'], code), !columnWork, columnWork ? `#89: ADMIN never holds ${code}` : `backend still grants ${code}`)
-    assert.equal(screenPermissions(['ADMIN']).has(code), false, `no ${code} on the ADMIN screens`)
-  }
-  assert.ok(FIELD_WORK_PERMISSIONS.includes('RESTOCK_EXECUTE') && FIELD_WORK_PERMISSIONS.includes('INVENTORY_LOAD_DIRECT'), 'restock is field work too')
-  assert.equal(screenPermissions(['ADMIN']).has('WORK_ORDER_MANAGE'), true, 'assigning stays')
-  assert.equal(screenPermissions(['ADMIN']).has('WORK_ORDER_REVIEW'), true, 'reviewing stays')
-  assert.equal(screenPermissions(['ADMIN']).has('MACHINE_RESET'), true)
-  for (const code of ['WORK_ORDER_EXECUTE', 'RESTOCK_EXECUTE', 'INVENTORY_WRITE', 'MAINTENANCE_COMMAND_EXECUTE', 'INVENTORY_REMOVE_EXECUTE']) assert.equal(screenPermissions(['STAFF']).has(code), true, code)
-  assert.equal(assignsOnly(['ADMIN']), true)
-  assert.equal(assignsOnly({ roles: ['STAFF'], permissions: ['WORK_ORDER_EXECUTE'] }), false)
-  assert.equal(doesFieldWork(['STAFF']), true)
-  assert.equal(doesFieldWork(['ADMIN']), false)
-  assert.equal(doesFieldWork(['ADMIN', 'STAFF']), false, 'an admin account assigns, whatever else it holds')
-  assert.equal(doesFieldWork({ roles: ['STAFF'], permissions: ['MACHINE_READ'] }), false)
+test('ĐX-1: ADMIN holds every permission (field work included); STAFF works on site', () => {
+  for (const code of PERMISSIONS) assert.equal(can(['ADMIN'], code), true, code)
+  for (const code of ['WORK_ORDER_EXECUTE', 'RESTOCK_EXECUTE', 'INVENTORY_WRITE', 'MAINTENANCE_COMMAND_EXECUTE']) assert.equal(can(['STAFF'], code), true, code)
+  // Đợt 4: coordination is the Admin's; bowls only come out through the gate buttons of a work order.
+  for (const code of ['ALERT_READ', 'ALERT_MANAGE', 'CUSTOMER_REPORT_READ', 'DASHBOARD_READ', 'INVENTORY_REMOVE_EXECUTE']) assert.equal(can(['STAFF'], code), false, code)
+  assert.equal(worksOnSite(['STAFF']), true)
+  assert.equal(worksOnSite(['ADMIN']), false, 'an ADMIN sees every work order, so they start on the overview')
+  assert.equal(worksOnSite({ roles: ['STAFF'], permissions: ['MACHINE_READ'] }), false)
 })
 
-test('maintenance lock: an ADMIN is told to assign the work, not to ask an admin for the permission', () => {
+test('maintenance lock: without the permission, ask for it', () => {
   const base = { canChangeStatus: true, machineStatus: 'MAINTENANCE', connection: 'ONLINE', neverConnected: false, missing: false }
-  assert.match(machineLock({ ...base, canMaintain: false, assignsOnly: true }).next, /Phiếu công việc/)
   assert.match(machineLock({ ...base, canMaintain: false }).next, /cấp quyền/)
   assert.equal(machineLock({ ...base, canMaintain: true }), null)
 })
 
 // ---- routes
 
-test('Việc của tôi: STAFF home and menu item; an ADMIN has no such screen and lands on the dashboard', () => {
-  assert.deepEqual(matchRoute(MY_WORK_PATH), { page: 'my-work', id: undefined, permission: 'WORK_ORDER_READ_ASSIGNED', roles: ['ADMIN', 'STAFF'], fieldOnly: true })
+test('Việc của tôi: STAFF home; an ADMIN has it in the menu too (Tự làm) but lands on the dashboard', () => {
+  assert.deepEqual(matchRoute(MY_WORK_PATH), { page: 'my-work', id: undefined, permission: 'WORK_ORDER_READ_ASSIGNED', roles: ['ADMIN', 'STAFF'] })
   assert.equal(homeFor(['STAFF']), MY_WORK_PATH)
   assert.equal(landingFor(['STAFF'], null), MY_WORK_PATH)
   assert.equal(homeFor(['ADMIN']), '/admin/overview')
   assert.equal(canOpen(['STAFF'], matchRoute(MY_WORK_PATH)), true)
-  assert.equal(canOpen(['ADMIN'], matchRoute(MY_WORK_PATH)), false)
-  assert.equal(landingFor(['ADMIN'], MY_WORK_PATH), '/admin/overview', 'a STAFF link left in next does not open a 403 for an admin')
+  assert.equal(canOpen(['ADMIN'], matchRoute(MY_WORK_PATH)), true)
+  assert.equal(landingFor(['ADMIN'], MY_WORK_PATH), MY_WORK_PATH)
   assert.ok(navFor(['STAFF']).some(item => item.to === MY_WORK_PATH))
-  assert.ok(!navFor(['ADMIN']).some(item => item.to === MY_WORK_PATH))
+  assert.ok(navFor(['ADMIN']).some(item => item.to === MY_WORK_PATH))
   assert.equal(homeFor({ roles: ['STAFF'], permissions: ['MACHINE_READ'] }), '/admin/machines', 'without work orders: the first screen of the menu')
 })
 
@@ -68,11 +58,11 @@ test('Việc của tôi: STAFF home and menu item; an ADMIN has no such screen a
 const task = (code, patch = {}) => ({ id: `wo-${code}`, code, title: code, type: 'MAINTENANCE', status: 'ASSIGNED', priority: 'NORMAL', machineId: M1, machineCode: 'M1', machineName: 'Sảnh A', overdue: false, dueAt: null, ...patch })
 
 test('GET /work-orders/me asks for the unfinished statuses of the caller only', () => {
-  assert.deepEqual(MY_WORK_STATUSES, ['ASSIGNED', 'IN_PROGRESS', 'PENDING_REVIEW'])
-  assert.deepEqual(myWorkQuery(), { status: ['ASSIGNED', 'IN_PROGRESS', 'PENDING_REVIEW'], page: 0, size: 50 })
+  assert.deepEqual(MY_WORK_STATUSES, ['ASSIGNED', 'ACCEPTED', 'IN_PROGRESS'])
+  assert.deepEqual(myWorkQuery(), { status: ['ASSIGNED', 'ACCEPTED', 'IN_PROGRESS'], page: 0, size: 50 })
 })
 
-test('tasks: under way first, then overdue, priority, nearest due (none last), code; review waits apart', () => {
+test('tasks: under way, then accepted, then to accept; then overdue, priority, nearest due (none last), code', () => {
   const tasks = [
     task('E', { dueAt: null }),
     task('D', { dueAt: '2026-12-08T03:00:00Z' }),
@@ -80,11 +70,10 @@ test('tasks: under way first, then overdue, priority, nearest due (none last), c
     task('B', { priority: 'URGENT' }),
     task('A', { overdue: true, priority: 'LOW' }),
     task('S', { status: 'IN_PROGRESS', priority: 'LOW' }),
+    task('K', { status: 'ACCEPTED', priority: 'LOW' }),
     task('R', { status: 'PENDING_REVIEW' }),
   ]
-  const { todo, waiting } = splitTasks(tasks)
-  assert.deepEqual(todo.map(t => t.code), ['S', 'A', 'B', 'C', 'D', 'E'])
-  assert.deepEqual(waiting.map(t => t.code), ['R'])
+  assert.deepEqual(sortTasks(tasks).map(t => t.code), ['S', 'K', 'A', 'B', 'C', 'D', 'E'], 'an old PENDING_REVIEW row is left out')
 })
 
 test('machines of the tasks: once each, in task order, with their tasks', () => {
@@ -92,10 +81,10 @@ test('machines of the tasks: once each, in task order, with their tasks', () => 
   assert.deepEqual(machines.map(m => [m.code, m.tasks.map(t => t.code)]), [['M1', ['A', 'C']], ['M2', ['B']]])
 })
 
-test('task flags: overdue, sent back for rework', () => {
-  assert.deepEqual(taskFlags({ status: 'ASSIGNED', overdue: true }), ['Quá hạn'])
-  assert.deepEqual(taskFlags({ status: 'IN_PROGRESS', rejectionCount: 2 }), ['Bị trả lại 2 lần, cần làm lại'])
-  assert.deepEqual(taskFlags({ status: 'PENDING_REVIEW', overdue: true }), [], 'waiting on the admin')
+test('task flags: to accept, overdue', () => {
+  assert.deepEqual(taskFlags({ status: 'ASSIGNED', overdue: true }), ['Chờ bạn nhận việc', 'Quá hạn'])
+  assert.deepEqual(taskFlags({ status: 'ACCEPTED', overdue: false }), [])
+  assert.deepEqual(taskFlags({ status: 'IN_PROGRESS', overdue: true }), ['Quá hạn'])
 })
 
 test('loadMyWork reads GET /work-orders/me of the signed-in STAFF (mock backend)', async () => {
@@ -106,7 +95,7 @@ test('loadMyWork reads GET /work-orders/me of the signed-in STAFF (mock backend)
   state.calls.length = 0
   const page = await loadMyWork()
   assert.match(state.calls[0], /\/work-orders\/me\?/)
-  assert.match(state.calls[0], /status=ASSIGNED&status=IN_PROGRESS&status=PENDING_REVIEW/)
+  assert.match(state.calls[0], /status=ASSIGNED&status=ACCEPTED&status=IN_PROGRESS/)
   for (const row of page.content) assert.ok(MY_WORK_STATUSES.includes(row.status), row.status)
 })
 

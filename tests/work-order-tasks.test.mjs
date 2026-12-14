@@ -7,7 +7,8 @@ import assert from 'node:assert/strict'
 import { ApiError, configureClient } from '../src/api/client.ts'
 import { authApi, inventoryApi, maintenanceCommandsApi, maintenancePlansApi, workOrderTasksApi, workOrdersApi } from '../src/api/resources.ts'
 import { createMockFetcher, parseSelection } from '../src/api/mock/fetcher.ts'
-import { MOCK_ACCOUNTS, MOCK_PASSWORDS } from '../src/api/mock/seed.ts'
+import { MOCK_ACCOUNTS, MOCK_PASSWORDS, SEED_STAFF_PERMISSIONS } from '../src/api/mock/seed.ts'
+import { checkInWork, pngBlob } from './helpers.mjs'
 import {
   TASK_TYPES, cancelColumnWarning, commandScope, describePlanTaskError, describeTaskError, duplicateTask, inTaskScope, manualRemoveBody, operateWarning,
   planTaskBody, planTaskDraft, planTasksChanged, removalTasks, taskInputBody, taskProgressText, taskReason, taskSummaryText,
@@ -26,6 +27,7 @@ function setup() {
   const state = { token: null, clock: NOW }
   const fetcher = createMockFetcher(parseSelection('all'), { now: () => state.clock, getSearch: () => '', realFetch: async () => { throw new Error('no network') } })
   configureClient({ baseUrl: '', fetcher, getToken: () => state.token, onUnauthorized: () => {} })
+  state.control = fetcher.control
   return state
 }
 async function signIn(state, account) {
@@ -114,41 +116,54 @@ test('wording: progress, summary, input body, duplicates, errors, warnings, TASK
 
 // ---- mock of the real backend
 
-test('mock: a work order with tasks; commands only inside them with the task reason; automatic DONE; submission needs every task closed', async () => {
+test('mock: a work order with tasks; six free buttons on its columns; the count typed after the gates finishes it; check-out needs every task closed', async () => {
   const state = setup()
   await signIn(state, 'admin')
-  await rejects(workOrdersApi.create({ type: 'MAINTENANCE', machineId: MACHINE_1, title: 'Admin tự làm', assigneeId: ADMIN, tasks: [{ slotId: M1_B1, type: 'REMOVE_EXPIRED' }] }), 400, error => error.message.startsWith('ASSIGNEE_CANNOT_OPERATE'))
+  // ĐX-1: an ADMIN holds MAINTENANCE_COMMAND_EXECUTE, so a work order with column tasks may go to them ("Tự làm").
+  const own = await workOrdersApi.create({ type: 'MAINTENANCE', machineId: MACHINE_1, title: 'Admin tự làm', assigneeId: ADMIN, tasks: [{ slotId: M1_B1, type: 'REMOVE_EXPIRED' }] })
+  assert.equal(own.assignee?.id, ADMIN)
+  await workOrdersApi.cancel(own.id, { version: own.version, reason: 'Thử' })
   await rejects(workOrdersApi.create({ type: 'MAINTENANCE', machineId: MACHINE_1, title: 'Trùng', assigneeId: STAFF, tasks: [{ slotId: M1_B1, type: 'REMOVE_EXPIRED' }, { slotId: M1_B1, type: 'REMOVE_EXPIRED' }] }), 409, error => error.message.startsWith('TASK_DUPLICATE'))
   const wo = await workOrdersApi.create({ type: 'MAINTENANCE', machineId: MACHINE_1, title: 'Rút hộp hết hạn B1', assigneeId: STAFF, tasks: [{ slotId: M1_B1, type: 'REMOVE_EXPIRED', instructions: 'Rút hết hộp quá hạn' }] })
   assert.deepEqual([wo.legacyColumnScope, wo.canOperateMachine, wo.taskSummary], [false, true, { open: 1, done: 0, skipped: 0 }])
-  await rejects(workOrdersApi.assign(wo.id, { assigneeId: ADMIN, version: wo.version }), 400, error => error.message.startsWith('ASSIGNEE_CANNOT_OPERATE'))
   await signIn(state, 'staff')
-  await workOrdersApi.start(wo.id)
+  await checkInWork(wo.id)
   const [expired] = await workOrderTasksApi.list(wo.id)
-  assert.deepEqual([expired.slotCode, expired.status, expired.remaining, expired.headStatus, expired.allowedOperations, expired.blockedReason], ['B1', 'OPEN', 2, 'EXPIRED', ['REMOVE_ITEM'], null])
+  assert.deepEqual([expired.slotCode, expired.status, expired.remaining, expired.expectedCount, expired.needsResult, expired.blockedReason], ['B1', 'OPEN', 2, 2, true, null])
   const W = { workOrderId: wo.id }
-  await rejects(maintenanceCommandsApi.create(MACHINE_1, M1_A1, { operation: 'OPEN_REFILL', ...W }, key()), 409, error => error.message.startsWith('OPERATION_NOT_IN_TASKS'))
-  await rejects(maintenanceCommandsApi.create(MACHINE_1, M1_B1, { operation: 'EMPTY_COLUMN', reason: 'EXPIRED', ...W }, key()), 409, error => error.message.startsWith('OPERATION_NOT_IN_TASKS'))
-  await rejects(maintenanceCommandsApi.create(MACHINE_1, M1_B1, { operation: 'REMOVE_ITEM', reason: 'DAMAGED', ...W }, key()), 400, error => error.message.startsWith('REASON_MISMATCH'))
-  await rejects(workOrdersApi.complete(wo.id, { resultNote: 'Xong' }), 409, error => error.message.startsWith('TASKS_INCOMPLETE'))
-  await rejects(workOrderTasksApi.done(wo.id, expired.id), 409, error => error.message.startsWith('TASK_CONDITION_NOT_MET'))
-  for (let n = 0; n < 2; n++) {
-    const command = await maintenanceCommandsApi.create(MACHINE_1, M1_B1, { operation: 'REMOVE_ITEM', taskId: expired.id, ...W }, key())
-    assert.equal(command.reason, 'EXPIRED', 'the task reason')
+  const run = async body => {
+    const command = await maintenanceCommandsApi.gate(MACHINE_1, body.slotId ?? M1_B1, { ...W, ...body, slotId: undefined }, key())
     state.clock += 4_000
-    assert.equal((await maintenanceCommandsApi.get(command.id)).status, 'COMPLETED')
+    assert.equal((await maintenanceCommandsApi.get(command.id)).status, 'COMPLETED', body.operation)
+    return command
   }
-  const [done] = await workOrderTasksApi.list(wo.id)
-  assert.deepEqual([done.status, done.removedCount, done.remaining, done.doneBy, done.commands.length], ['DONE', 2, 0, null, 2])
+  // Đợt 4 (luồng staff): no task or restock line on A1, so no button there; on B1 the six buttons are free.
+  await rejects(maintenanceCommandsApi.gate(MACHINE_1, M1_A1, { operation: 'OPEN_UPPER', ...W }, key()), 409, error => error.message.startsWith('OPERATION_NOT_IN_TASKS'))
+  await rejects(workOrdersApi.checkOut(wo.id, { photos: [pngBlob()], version: (await workOrdersApi.get(wo.id)).version, note: 'Xong' }), 409, error => error.message.startsWith('TASKS_INCOMPLETE'))
+  await rejects(workOrderTasksApi.done(wo.id, expired.id), 409, error => error.message.startsWith('RESULT_REQUIRED'))
+  const opened = await run({ operation: 'OPEN_ALL' })
+  assert.equal(opened.reason, 'EXPIRED', 'the task reason')
+  await run({ operation: 'CLOSE_ALL' })
+  await run({ operation: 'OPEN_UPPER' })
+  await rejects(workOrderTasksApi.result(wo.id, expired.id, { count: 2 }), 409, error => error.message.startsWith('COLUMN_OPEN'))
+  await run({ operation: 'CLOSE_UPPER' })
+  assert.equal((await workOrderTasksApi.list(wo.id))[0].status, 'OPEN', 'a close takes nothing out and finishes nothing')
+  // The count typed after the gates is compared with the system: a difference needs a note.
+  await rejects(workOrderTasksApi.result(wo.id, expired.id, { count: 1 }), 400, error => 'note' in error.fieldErrors)
+  const done = await workOrderTasksApi.result(wo.id, expired.id, { count: 2 })
+  assert.deepEqual([done.status, done.removedCount, done.reportedCount, done.expectedCount, done.doneBy?.id], ['DONE', 2, 2, 2, STAFF])
+  assert.equal((await inventoryApi.list({ slotId: M1_B1, status: 'REMOVED', page: 0, size: 10 })).totalElements >= 2, true)
   await rejects(workOrderTasksApi.reopen(wo.id, done.id), 409, error => error.message.startsWith('TASK_NOT_REOPENABLE'))
   assert.deepEqual((await workOrdersApi.get(wo.id)).taskSummary, { open: 0, done: 1, skipped: 0 })
-  await rejects(workOrdersApi.complete(wo.id, { resultNote: 'Xong' }), 409, error => !error.message.startsWith('TASKS_INCOMPLETE'))
+  assert.equal((await workOrdersApi.checkOut(wo.id, { photos: [pngBlob()], version: (await workOrdersApi.get(wo.id)).version, note: 'Xong' })).status, 'DONE', 'every task closed: check-out passes')
   const events = (await workOrdersApi.events(wo.id)).map(event => event.type)
   assert.ok(events.includes('TASK_DONE'), events.join(','))
 })
 
-test('mock: Admin adds, edits and (unused) deletes tasks; staff skips with a reason, reopens, marks a damaged task done; removal by hand under a task', async () => {
+test('mock: Admin adds, edits and (unused) deletes tasks; staff inspects, skips with a reason, reopens, finishes a damaged task with its count; removal by hand under a task', async () => {
   const state = setup()
+  // Đợt 4: STAFF no longer removes boxes by hand; the legacy path under a task is checked with the permission granted back.
+  state.control.setRolePermissions('STAFF', [...SEED_STAFF_PERMISSIONS, 'INVENTORY_REMOVE_EXECUTE'])
   await signIn(state, 'admin')
   const wo = await workOrdersApi.create({ type: 'MAINTENANCE', machineId: MACHINE_1, title: 'Kiểm tra A1', assigneeId: STAFF })
   const added = await workOrderTasksApi.add(wo.id, { slotId: M1_A1, type: 'REMOVE_DAMAGED' })
@@ -162,7 +177,14 @@ test('mock: Admin adds, edits and (unused) deletes tasks; staff skips with a rea
   assert.deepEqual((await workOrderTasksApi.list(wo.id)).map(row => row.type), ['REMOVE_DAMAGED'])
   await signIn(state, 'staff')
   await rejects(workOrderTasksApi.skip(wo.id, added.task.id, 'x'), 409, error => error.message.startsWith('WORK_ORDER_NOT_IN_PROGRESS'))
-  await workOrdersApi.start(wo.id)
+  await checkInWork(wo.id)
+  // Đợt 4 (luồng staff): a damaged-bowls task is inspected first (how many must go, what is wrong).
+  assert.equal((await workOrderTasksApi.list(wo.id))[0].blockedReason, 'INSPECTION_REQUIRED')
+  await rejects(maintenanceCommandsApi.gate(MACHINE_1, M1_A1, { operation: 'OPEN_ALL', workOrderId: wo.id }, key()), 409, error => error.message.startsWith('OPERATION_NOT_IN_TASKS') || error.message.startsWith('INSPECTION'))
+  await rejects(workOrderTasksApi.result(wo.id, added.task.id, { count: 1 }), 409, error => error.message.startsWith('INSPECTION_REQUIRED'))
+  await rejects(workOrderTasksApi.inspect(wo.id, added.task.id, { count: 1, note: '' }), 400, error => 'note' in error.fieldErrors)
+  const inspected = await workOrderTasksApi.inspect(wo.id, added.task.id, { count: 2, note: 'Móp nắp' })
+  assert.deepEqual([inspected.inspectedCount, inspected.expectedCount, inspected.blockedReason], [2, 2, null])
   const box = (await inventoryApi.list({ slotId: M1_A1, status: 'AVAILABLE', sort: 'loadedAt,desc', page: 0, size: 1 })).content[0]
   await rejects(inventoryApi.remove(box.id, { workOrderId: wo.id, taskId: added.task.id, reason: 'DAMAGED' }), 400, error => error.message.startsWith('NOTE_REQUIRED'))
   await rejects(inventoryApi.remove(box.id, { workOrderId: wo.id, taskId: added.task.id, reason: 'EXPIRED', note: 'móp' }), 400, error => error.message.startsWith('REASON_MISMATCH'))
@@ -175,9 +197,9 @@ test('mock: Admin adds, edits and (unused) deletes tasks; staff skips with a rea
   const skipped = await workOrderTasksApi.skip(wo.id, counted.id, 'Không còn hộp hỏng')
   assert.deepEqual([skipped.status, skipped.skipReason], ['SKIPPED', 'Không còn hộp hỏng'])
   assert.equal((await workOrderTasksApi.reopen(wo.id, counted.id)).status, 'OPEN')
-  const done = await workOrderTasksApi.done(wo.id, counted.id)
-  assert.deepEqual([done.status, done.doneBy?.id], ['DONE', STAFF])
-  assert.equal((await workOrderTasksApi.reopen(wo.id, counted.id)).status, 'OPEN', 'done by hand reopens')
+  await rejects(workOrderTasksApi.done(wo.id, counted.id), 409, error => error.message.startsWith('RESULT_REQUIRED'))
+  const done = await workOrderTasksApi.result(wo.id, counted.id, { count: 1, note: 'Một hộp đã rút tay trước đó' })
+  assert.deepEqual([done.status, done.doneBy?.id, done.reportedCount, done.expectedCount, done.resultNote], ['DONE', STAFF, 1, 2, 'Một hộp đã rút tay trước đó'])
 })
 
 test('mock: plan task templates are copied into the generated work order; legacy work orders keep the free reason', async () => {
@@ -206,13 +228,13 @@ test('#91 wording elsewhere: machine events, activation and submission refusals,
   assert.equal(eventView({ eventType: 'BOOT', payload: { details: { resetReason: 'POWERON', openColumns: [] } } }).tone, 'normal')
   assert.match(describeStatusError(new ApiError(409, 'COLUMN_OPEN: column A of machine X is open')).message, /đang mở để xả/)
   assert.match(describeSlotStatusError(new ApiError(409, 'COLUMN_OPEN: x')).message, /đang mở để xả/)
-  assert.match(ticketActionError(new ApiError(409, 'COLUMN_OPEN: x'), 'complete').message, /Đóng cột/)
-  assert.match(ticketActionError(new ApiError(409, 'TASKS_INCOMPLETE: 1 task(s) still open'), 'complete').message, /Việc theo cột/)
-  assert.match(ticketActionError(new ApiError(400, 'ASSIGNEE_CANNOT_OPERATE: x'), 'assign').message, /nhân viên thao tác máy/)
+  assert.match(ticketActionError(new ApiError(409, 'COLUMN_OPEN: x'), 'checkOut').message, /Đóng cột/)
+  assert.match(ticketActionError(new ApiError(409, 'TASKS_INCOMPLETE: 1 task(s) still open'), 'checkOut').message, /Việc theo cột/)
+  assert.match(ticketActionError(new ApiError(400, 'ASSIGNEE_CANNOT_OPERATE: x'), 'assign').message, /quyền thao tác máy/)
   const lines = [{ plannedQuantity: 2, loadedQuantity: 0 }]
-  assert.equal(restockStep({ status: 'IN_PROGRESS', lines, gatesOpen: 0, columnsOpen: 1 }), 'remove')
-  assert.equal(restockStep({ status: 'IN_PROGRESS', lines, gatesOpen: 0, running: { operation: 'CLOSE_COLUMN' } }), 'remove')
-  assert.match(describeCompleteError(new ApiError(409, 'COLUMN_OPEN: x'), []).error.message, /Rút hộp cũ/)
+  assert.equal(restockStep({ status: 'IN_PROGRESS', lines, gatesOpen: 0, columnsOpen: 1 }), 'operate')
+  assert.equal(restockStep({ status: 'IN_PROGRESS', lines, gatesOpen: 0, running: { operation: 'CLOSE_COLUMN' } }), 'operate')
+  assert.match(describeCompleteError(new ApiError(409, 'COLUMN_OPEN: x'), []).error.message, /Thao tác ngăn/)
 })
 
 test('history: an UPDATED event with a taskId is an instruction edit of that task', () => {

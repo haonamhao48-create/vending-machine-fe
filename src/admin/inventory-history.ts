@@ -12,8 +12,18 @@ import { slotsApi } from '../api/resources.ts'
 import type { InventoryTransaction } from '../api/resources.ts'
 import { oneOf, uuidParam } from '../lib/table-query.ts'
 
-export const TRANSACTION_TYPES = ['LOAD', 'RESERVE', 'SALE', 'EXPIRE', 'REMOVE', 'RETURN', 'ADJUSTMENT'] as const
+/**
+ * Types shown (filter and rows). RESERVE (a box held while the kiosk waits for payment) and RETURN (the hold released)
+ * change no stock and only crowd the list, so the history leaves them out (BE spec 9d: the API stops listing them).
+ * The box status "Đã giữ chỗ" is still shown on the slot map and box list.
+ */
+export const TRANSACTION_TYPES = ['LOAD', 'SALE', 'EXPIRE', 'REMOVE', 'ADJUSTMENT'] as const
 export type TransactionType = (typeof TRANSACTION_TYPES)[number]
+const HIDDEN_TYPES: readonly string[] = ['RESERVE', 'RETURN']
+/** Rows of a page without the hidden types, until the backend stops listing them (its counts may still include them). */
+export function shownTransactions<T extends { type?: string }>(rows: readonly T[] | undefined): T[] | undefined {
+  return rows?.filter(row => !HIDDEN_TYPES.includes(row.type ?? ''))
+}
 
 /** URL keys of the filters, in the order they are written back (stable, shareable links). */
 export const HISTORY_FILTER_KEYS = ['machineId', 'slotId', 'type', 'inventoryItemId', 'referenceId'] as const
@@ -30,7 +40,7 @@ export interface HistoryFilters {
 export const NO_FILTERS: HistoryFilters = { machineId: '', slotId: '', type: '', inventoryItemId: '', referenceId: '', page: 0 }
 
 export const FILTER_LABELS: Record<HistoryFilterKey | 'page', string> = {
-  machineId: 'Máy', slotId: 'Ngăn', type: 'Loại giao dịch', inventoryItemId: 'Mã hộp', referenceId: 'Phiếu nạp / đơn hàng', page: 'Trang',
+  machineId: 'Máy', slotId: 'Ngăn', type: 'Loại sự kiện', inventoryItemId: 'Mã hộp', referenceId: 'Phiếu nạp / đơn hàng', page: 'Trang',
 }
 
 /** A value of the URL that cannot be sent (not a UUID, unknown type, slot without machine…), with why. */
@@ -59,7 +69,7 @@ export function readHistoryFilters(params: URLSearchParams): { filters: HistoryF
   }
   const rawType = params.get('type') ?? ''
   const type = oneOf(rawType, TRANSACTION_TYPES) as TransactionType | ''
-  if (rawType && !type) ignored.push({ key: 'type', value: rawType, reason: 'không phải loại giao dịch đã biết' })
+  if (rawType && !type) ignored.push({ key: 'type', value: rawType, reason: 'không phải loại sự kiện đã biết' })
   const rawPage = params.get('page') ?? ''
   const pageNumber = Number(rawPage)
   const page = rawPage && Number.isSafeInteger(pageNumber) && pageNumber >= 0 ? pageNumber : 0

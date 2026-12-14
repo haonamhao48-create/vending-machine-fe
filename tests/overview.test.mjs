@@ -4,9 +4,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ApiError, configureClient } from '../src/api/client.ts'
-import { authApi, dashboardApi, rolesApi } from '../src/api/resources.ts'
+import { authApi, dashboardApi } from '../src/api/resources.ts'
 import { createMockFetcher, groupOf, parseSelection } from '../src/api/mock/fetcher.ts'
-import { MOCK_ACCOUNTS, MOCK_PASSWORDS, SEED_ROLE_IDS, SEED_STAFF_PERMISSIONS } from '../src/api/mock/seed.ts'
+import { MOCK_ACCOUNTS, MOCK_PASSWORDS, SEED_STAFF_PERMISSIONS } from '../src/api/mock/seed.ts'
 import {
   CRITICAL_LIST_PATH, CRITICAL_QUERY, EMPTY_TEXT, MAINTENANCE_LIST_PATH, OVERDUE_TICKETS_PATH, OVERVIEW_POLL_MS, OVERVIEW_ROWS, alertRows, inventoryPath, loadCritical,
   loadDashboard, machineDetailPath, machineFacts, machineSummary, maintenanceMachines, offlineMachines, sensorsPath, stockRows, temperatureText, versusYesterday,
@@ -41,18 +41,19 @@ test('every row links straight to where it is handled, and every target is a kno
 
 // ---- route, nav, landing
 
-test('Tổng quan needs DASHBOARD_READ: first item of Vận hành and the landing screen for ADMIN and STAFF', () => {
-  assert.deepEqual(matchRoute('/admin/overview'), { page: 'overview', id: undefined, permission: 'DASHBOARD_READ', roles: ['ADMIN', 'STAFF'] })
+test('Tổng quan needs DASHBOARD_READ: first item of Vận hành and the landing screen for ADMIN; not for STAFF (Đợt 4)', () => {
+  assert.deepEqual(matchRoute('/admin/overview'), { page: 'overview', id: undefined, permission: 'DASHBOARD_READ', roles: ['ADMIN'] })
   assert.equal(NAV[0].to, '/admin/overview')
   assert.equal(NAV[0].group, 'Vận hành')
   assert.equal(NAV[0].label, 'Tổng quan')
   assert.equal(NAV[0].permission, 'DASHBOARD_READ')
-  for (const role of ['ADMIN', 'STAFF']) {
-    // ADMIN lands on the dashboard; STAFF on Việc của tôi (my-work.test.mjs), the dashboard still first in the menu.
-    assert.equal(homeFor([role]), role === 'ADMIN' ? '/admin/overview' : '/admin/my-work')
-    assert.equal(navFor([role])[0].to, '/admin/overview')
-    assert.equal(canOpen([role], matchRoute('/admin/overview')), true)
-  }
+  assert.equal(homeFor(['ADMIN']), '/admin/overview')
+  assert.equal(navFor(['ADMIN'])[0].to, '/admin/overview')
+  assert.equal(canOpen(['ADMIN'], matchRoute('/admin/overview')), true)
+  // Đợt 4: STAFF has no Tổng quan; they land on Việc của tôi, the first item of their menu.
+  assert.equal(homeFor(['STAFF']), '/admin/my-work')
+  assert.ok(!navFor(['STAFF']).some(item => item.to === '/admin/overview'))
+  assert.equal(canOpen(['STAFF'], matchRoute('/admin/overview')), false)
   assert.deepEqual(breadcrumbFor(matchRoute('/admin/overview')), [{ label: 'Vận hành' }, { label: 'Tổng quan', to: undefined }])
   // MACHINE_READ alone no longer opens it: the dashboard endpoint is DASHBOARD_READ.
   assert.equal(canOpen({ roles: ['STAFF'], permissions: ['MACHINE_READ'] }, matchRoute('/admin/overview')), false)
@@ -105,9 +106,7 @@ test('stock, alert and work-order counts: the dashboard figures, red only where 
     [['critical', 2, 'danger'], ['warning', 2, 'warning'], ['info', 1, 'neutral']])
   assert.equal(alertRows({}).find(row => row.key === 'critical').to, '/admin/alerts?severity=CRITICAL')
   const tickets = workOrderRows({ open: 3, inProgress: 2, overdue: 2, assignedToMe: 0, pendingReview: 1 })
-  assert.deepEqual(tickets.map(row => [row.key, row.value, row.tone]), [['overdue', 2, 'danger'], ['open', 3, 'neutral'], ['inProgress', 2, 'neutral'], ['pendingReview', 1, 'warning'], ['assignedToMe', 0, 'neutral']])
-  assert.equal(tickets[3].to, '/admin/tickets?status=PENDING_REVIEW', 'Chờ duyệt (backend #82) opens the pending-review list')
-  assert.equal(workOrderRows({}).find(row => row.key === 'pendingReview').tone, 'neutral')
+  assert.deepEqual(tickets.map(row => [row.key, row.value, row.tone]), [['overdue', 2, 'danger'], ['open', 3, 'neutral'], ['inProgress', 2, 'neutral'], ['assignedToMe', 0, 'neutral']], 'V33: no "Chờ duyệt" row')
   assert.equal(tickets[0].to, OVERDUE_TICKETS_PATH)
   assert.equal(tickets[2].to, '/admin/tickets?status=IN_PROGRESS')
 })
@@ -134,6 +133,7 @@ test('rows: a few, then all in place; empty states are worded positively; 30 s p
 function setup() {
   const state = { token: null, clock: Date.now(), search: '', calls: [] }
   const mock = createMockFetcher(parseSelection('all'), { now: () => state.clock, getSearch: () => state.search })
+  state.control = mock.control
   const fetcher = (input, init) => { state.calls.push(String(input)); return mock(input, init) }
   configureClient({ baseUrl: '', fetcher, getToken: () => state.token, onUnauthorized: () => {} })
   return state
@@ -145,6 +145,8 @@ async function signIn(state, account) {
 
 test('mock: one request answers every block; the seed has the cases each block shows', async () => {
   const state = setup()
+  // Đợt 4: STAFF no longer holds DASHBOARD_READ; an account given it (without sales figures) still gets every block.
+  state.control.setRolePermissions('STAFF', [...SEED_STAFF_PERMISSIONS, 'DASHBOARD_READ', 'ALERT_READ'])
   await signIn(state, 'staff')
   const { dashboard, at } = await loadDashboard()
   assert.equal(state.calls.length, 1)
@@ -172,6 +174,7 @@ test('mock: one request answers every block; the seed has the cases each block s
 
 test('mock: today and refunds only with REPORT_SALES_READ (absent for STAFF, not zero)', async () => {
   const state = setup()
+  state.control.setRolePermissions('STAFF', [...SEED_STAFF_PERMISSIONS, 'DASHBOARD_READ'])
   await signIn(state, 'staff')
   const staff = await dashboardApi.overview()
   assert.equal('today' in staff, false)
@@ -184,7 +187,7 @@ test('mock: today and refunds only with REPORT_SALES_READ (absent for STAFF, not
   assert.ok(admin.refunds.pendingCount > 0 && admin.refunds.pendingAmount > 0)
   assert.equal(admin.workOrders.assignedToMe, 0, 'assigned to the caller, not to anyone')
   // A permission change applies to the next call (backend #48 style): STAFF given REPORT_SALES_READ now gets money.
-  await rolesApi.replacePermissions(SEED_ROLE_IDS.STAFF, { permissions: [...SEED_STAFF_PERMISSIONS, 'REPORT_SALES_READ'] })
+  state.control.setRolePermissions('STAFF', [...SEED_STAFF_PERMISSIONS, 'DASHBOARD_READ', 'REPORT_SALES_READ'])
   await signIn(state, 'staff')
   assert.equal(typeof (await dashboardApi.overview()).today.netSales, 'number')
 })
@@ -192,7 +195,7 @@ test('mock: today and refunds only with REPORT_SALES_READ (absent for STAFF, not
 test('mock: DASHBOARD_READ is required; failures and the empty scenario are per request', async () => {
   const state = setup()
   await signIn(state, 'admin')
-  await rolesApi.replacePermissions(SEED_ROLE_IDS.STAFF, { permissions: SEED_STAFF_PERMISSIONS.filter(code => code !== 'DASHBOARD_READ') })
+  state.control.setRolePermissions('STAFF', SEED_STAFF_PERMISSIONS.filter(code => code !== 'DASHBOARD_READ'))
   await signIn(state, 'staff')
   await assert.rejects(loadDashboard(), error => error instanceof ApiError && error.status === 403)
   await signIn(state, 'admin')

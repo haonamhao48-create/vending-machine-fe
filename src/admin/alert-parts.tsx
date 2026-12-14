@@ -1,11 +1,14 @@
 // Pieces shared by the alert list and detail screens (FE 6.3): acknowledge / close dialogs, who handled the alert, and
 // "Mở phiếu", which opens a work order for the alert with POST /alerts/{alertId}/work-orders (WORK_ORDER_MANAGE). No
 // delete anywhere: an alert only moves OPEN → ACKNOWLEDGED → RESOLVED (or straight to RESOLVED).
+// "Tự làm" (ĐX-1): an account that also works on site (WORK_ORDER_EXECUTE, e.g. ADMIN) opens the work order for itself
+// with selfAssign: true; it starts ACCEPTED, so the next step is the check-in at the machine.
 import { useId, useState } from 'react'
 import { toast } from 'sonner'
 import { alertsApi } from '../api/resources.ts'
 import type { Alert, WorkOrder } from '../api/resources.ts'
 import { Button } from '../components/ui/button.tsx'
+import { DateTimeFields } from '../components/ui/date-time-input.tsx'
 import { FormField } from '../components/ui/form-field.tsx'
 import { Input, NativeSelect, Textarea } from '../components/ui/input.tsx'
 import { cn } from '../lib/cn.ts'
@@ -153,9 +156,8 @@ function AlertWorkOrderSheet({ alert, close, created, changed }: { alert: Alert;
       <Textarea value={values.description} maxLength={WORK_ORDER_LIMITS.description} className="max-sm:text-base" onChange={event => form.set('description')(event.target.value)} />
     </FormField>
     <div className="grid grid-cols-2 gap-x-3 max-[480px]:grid-cols-1">
-      <FormField label="Thời hạn (không bắt buộc)" error={errors.dueAt} className="mb-4" hint="Giờ Việt Nam; phải ở tương lai.">
-        <Input type="datetime-local" value={values.dueAt} min={localMinute(now)} className="max-sm:h-11 max-sm:text-base" onChange={event => form.set('dueAt')(event.target.value)} />
-      </FormField>
+      <DateTimeFields label="Thời hạn (không bắt buộc)" value={values.dueAt} min={localMinute(now)} error={errors.dueAt} hint="Giờ Việt Nam; phải ở tương lai." defaultTime="17:00"
+        className="col-span-full mb-4" onChange={form.set('dueAt')} />
       <FormField label="Người phụ trách (không bắt buộc)" error={errors.assigneeId} className="mb-4"
         hint={!canUsers ? 'Tài khoản này không xem được danh sách nhân viên; phân công sau.' : staff.error ? 'Không tải được danh sách nhân viên; có thể phân công sau.' : staff.loading ? 'Đang tải danh sách nhân viên…' : 'Để trống thì phiếu chờ phân công.'}>
         <NativeSelect value={values.assigneeId} className="max-sm:h-11 max-sm:text-base" onChange={event => form.set('assigneeId')(event.target.value)}>
@@ -165,6 +167,28 @@ function AlertWorkOrderSheet({ alert, close, created, changed }: { alert: Alert;
       </FormField>
     </div>
   </FormSheet>
+}
+
+/** "Tự làm": POST /alerts/{id}/work-orders with selfAssign: true; type, title and priority come from the alert. */
+function SelfAssignDialog({ alert, close, created, changed }: { alert: Alert; close: () => void; created: (workOrder: WorkOrder) => void; changed?: () => void }) {
+  return <ConfirmDialog title="Tự nhận xử lý cảnh báo này?" confirmLabel="Tự làm" close={close}
+    successMessage="Đã mở phiếu và nhận việc" successDescription={`${summary(alert)}. Tới máy thì check-in kèm ảnh.`}
+    message={<>
+      <p><strong className="font-medium text-foreground">{summary(alert)}</strong>: {alert.title}</p>
+      <p className="mt-2!">Hệ thống mở phiếu theo cảnh báo (loại, tiêu đề, mức ưu tiên) và giao cho chính bạn ở trạng thái Đã nhận việc. Tới máy thì check-in kèm ảnh, xong thì check-out kèm ảnh và ghi chú.</p>
+    </>}
+    onConfirm={async () => {
+      let workOrder: WorkOrder
+      try { workOrder = await alertsApi.createWorkOrder(alert.id, { selfAssign: true }) } catch (error) {
+        const shown = workOrderError(error)
+        if (isConflict(error)) {
+          close(); changed?.(); notifyAlertsChanged()
+          toast.error(shown instanceof Error ? shown.message : 'Cảnh báo đã thay đổi.', { description: summary(alert) })
+        }
+        throw shown
+      }
+      created(workOrder)
+    }} />
 }
 
 /**
@@ -177,6 +201,7 @@ export function OpenTicketButton({ alert, changed }: { alert: Alert; changed?: (
   const hintId = useId()
   const { can } = useSession()
   const sheet = useDialog()
+  const self = useDialog()
   const [opened, setOpened] = useState<WorkOrder | null>(null)
   if (opened) {
     const openedPath = workOrderPath(opened.id)
@@ -186,10 +211,14 @@ export function OpenTicketButton({ alert, changed }: { alert: Alert; changed?: (
   if (alert.workOrderId) return <p className="text-[13px]">Cảnh báo đang được xử lý bằng <AlertWorkOrderLink alert={alert} />.</p>
   if (TICKETS_AVAILABLE) {
     if (!can('WORK_ORDER_MANAGE')) return <p className="max-w-[60ch] text-xs text-muted-foreground">{TICKET_ADMIN_ONLY_TEXT}</p>
+    const done = (workOrder: WorkOrder) => { setOpened(workOrder); notifyAlertsChanged(); changed?.() }
     return <div className="grid gap-2">
-      <Button type="button" variant="outline" size="sm" className="w-fit max-sm:h-11" data-focus-key={`alert-ticket-${alert.id}`} onClick={() => sheet.open()}>Mở phiếu</Button>
-      {sheet.value && <AlertWorkOrderSheet alert={alert} close={sheet.close} changed={changed}
-        created={workOrder => { setOpened(workOrder); notifyAlertsChanged(); changed?.() }} />}
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="outline" size="sm" className="w-fit max-sm:h-11" data-focus-key={`alert-ticket-${alert.id}`} onClick={() => sheet.open()}>Mở phiếu</Button>
+        {can('WORK_ORDER_EXECUTE') && <Button type="button" variant="outline" size="sm" className="w-fit max-sm:h-11" onClick={() => self.open()}>Tự làm</Button>}
+      </div>
+      {sheet.value && <AlertWorkOrderSheet alert={alert} close={sheet.close} changed={changed} created={done} />}
+      {self.value && <SelfAssignDialog alert={alert} close={self.close} changed={changed} created={done} />}
     </div>
   }
   return <div className="grid gap-1">

@@ -51,13 +51,13 @@ test('the kiosk\'s ?order= pre-selects "Đã trả tiền nhưng không nhận h
 
 // ---- rules
 
-test('the four types of the backend and what each requires; the form offers the types the server lists', () => {
-  assert.deepEqual(REPORT_TYPES.map(option => option.value), ['PAID_NOT_RECEIVED', 'PRODUCT_QUALITY', 'MACHINE_FAULT', 'OTHER'])
+test('the types of the backend and what each requires; the form offers the types the server lists', () => {
+  assert.deepEqual(REPORT_TYPES.map(option => option.value), ['PAID_NOT_RECEIVED', 'PRODUCT_QUALITY', 'WRONG_ITEM', 'SPOILED_FRUIT', 'MACHINE_FAULT', 'SCREEN_FAULT', 'OTHER'])
   assert.deepEqual(REPORT_TYPES.filter(option => option.orderRequired).map(option => option.value), ['PAID_NOT_RECEIVED'])
   assert.deepEqual(REPORT_TYPES.filter(option => !option.descriptionRequired).map(option => option.value), ['PAID_NOT_RECEIVED'])
-  assert.deepEqual(REPORT_TYPES.filter(option => option.contactRequired).map(option => option.value), ['PAID_NOT_RECEIVED', 'PRODUCT_QUALITY'])
+  assert.deepEqual(REPORT_TYPES.filter(option => option.contactRequired).map(option => option.value), ['PAID_NOT_RECEIVED', 'PRODUCT_QUALITY', 'WRONG_ITEM', 'SPOILED_FRUIT'])
   assert.deepEqual(offeredTypes({ types: ['OTHER', 'NEW_KIND', 'MACHINE_FAULT'] }).map(option => option.value), ['OTHER', 'MACHINE_FAULT'])
-  assert.equal(offeredTypes(undefined).length, 4)
+  assert.equal(offeredTypes(undefined).length, 7)
   assert.deepEqual(limitsOf({ maxPhotos: 2, maxPhotoBytes: 1000 }), { maxPhotos: 2, maxPhotoBytes: 1000 })
   assert.deepEqual(limitsOf({ maxPhotos: 0 }), { maxPhotos: 3, maxPhotoBytes: 2 * 1024 * 1024 })
 })
@@ -66,7 +66,10 @@ test('required fields change with the type; contact for money and quality; conse
   assert.deepEqual(Object.keys(validateIncident(draft({}))), ['type'])
   assert.deepEqual(Object.keys(validateIncident(draft({ type: 'PAID_NOT_RECEIVED' }))).sort(), ['contactPhone', 'orderCode'])
   assert.deepEqual(validateIncident(draft({ type: 'PAID_NOT_RECEIVED', orderCode: ' ord-20261109-ab12cd34 ', contactEmail: 'An@Example.com' })), {})
-  assert.deepEqual(Object.keys(validateIncident(draft({ type: 'PRODUCT_QUALITY', contactPhone: '0912345678' }))), ['description'])
+  // Spoiled fruit: a photo of the bowl is mandatory (ko, 2026-12-12).
+  assert.deepEqual(Object.keys(validateIncident(draft({ type: 'PRODUCT_QUALITY', contactPhone: '0912345678' }))), ['description', 'photos'])
+  assert.match(validateIncident(draft({ type: 'PRODUCT_QUALITY', contactPhone: '0912345678', description: 'Dưa bị dập' })).photos, /ảnh tô trái cây bị hư/)
+  assert.deepEqual(validateIncident(draft({ type: 'PRODUCT_QUALITY', contactPhone: '0912345678', description: 'Dưa bị dập', photos: [file(png(), 'hu.png', 'image/png')] })), {})
   assert.deepEqual(Object.keys(validateIncident(draft({ type: 'MACHINE_FAULT' }))), ['description'])
   assert.deepEqual(validateIncident(draft({ type: 'MACHINE_FAULT', description: 'Màn hình đen' })), {})
   assert.deepEqual(Object.keys(validateIncident({ ...draft({ type: 'OTHER', description: 'x' }), consent: false })), ['consent'])
@@ -183,7 +186,7 @@ test('mock: groups; the form of a token names its machine; an unknown, rotated o
   assert.equal(groupOf(`/machines/${id('20000000', 1)}/report-token/rotate`), 'customer-reports')
   assert.equal(groupOf('/customer-reports'), 'customer-reports')
   mock()
-  assert.deepEqual(await publicReportsApi.form(TOKEN_1), { machineName: 'Development fruit machine', machineCode: 'DEV-MACHINE-01', types: ['PAID_NOT_RECEIVED', 'PRODUCT_QUALITY', 'MACHINE_FAULT', 'OTHER'], maxPhotos: 3, maxPhotoBytes: 2097152 })
+  assert.deepEqual(await publicReportsApi.form(TOKEN_1), { kind: 'MACHINE', machineName: 'Development fruit machine', machineCode: 'DEV-MACHINE-01', types: ['MACHINE_FAULT', 'SCREEN_FAULT', 'OTHER'], maxPhotos: 3, maxPhotoBytes: 2097152 })
   await assert.rejects(publicReportsApi.form('unknown-token-0000000000'), fails(404))
   await assert.rejects(publicReportsApi.form(TOKEN_3), fails(404), 'INACTIVE machine')
   await assert.rejects(send({ type: 'OTHER', description: 'x' }, TOKEN_3), fails(404))
@@ -252,9 +255,11 @@ test('mock: each report checks its order on this machine (verdict, batch of the 
   const receipts = [
     await send({ type: 'PAID_NOT_RECEIVED', orderCode: failed, ...contact }),
     await send({ type: 'PAID_NOT_RECEIVED', orderCode: paid, ...contact }),
-    await send({ type: 'PRODUCT_QUALITY', orderCode: done, description: 'Dưa bị dập', ...contact }),
+    await send({ type: 'PRODUCT_QUALITY', orderCode: done, description: 'Dưa bị dập', photos: [file(png(), 'hu.png', 'image/png')], ...contact }),
     await send({ type: 'PAID_NOT_RECEIVED', orderCode: other, ...contact }),
   ]
+  // Spoiled fruit without a photo of the bowl: 400 on `photos`.
+  await assert.rejects(send({ type: 'PRODUCT_QUALITY', orderCode: done, description: 'Dưa bị dập', ...contact }), error => error instanceof ApiError && error.status === 400 && /PHOTO_REQUIRED/.test(error.fieldErrors.photos))
   state.clock += 60_000
   receipts.push(await send({ type: 'MACHINE_FAULT', description: 'Màn hình đen' }))
   assert.deepEqual(new Set(receipts.map(receipt => receipt.message)).size, 1)

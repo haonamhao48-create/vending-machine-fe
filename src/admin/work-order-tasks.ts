@@ -29,11 +29,11 @@ export const TASK_TYPE_LABELS: Readonly<Record<WorkOrderTaskType, string>> = {
 }
 /** What the task allows, for the Admin choosing it and the Staff doing it. */
 export const TASK_TYPE_HELP: Readonly<Record<WorkOrderTaskType, string>> = {
-  REMOVE_EXPIRED: 'Rút hộp đáy khi hộp đó hết hạn, hoặc rút tay hộp hết hạn. Tự xong khi ngăn hết hộp hết hạn.',
-  REMOVE_JAMMED: 'Rút hộp đáy khi hộp đó nhả hàng thất bại, hoặc rút tay hộp đó. Tự xong khi ngăn hết hộp nhả hàng thất bại.',
-  REMOVE_DAMAGED: 'Rút hộp đáy bất kỳ (trừ hộp đang giữ cho đơn), hoặc rút tay; luôn phải ghi chú hộp hỏng thế nào. Nhân viên tự bấm xong.',
-  EMPTY_COLUMN: 'Xả cột hai bước (mở cột, lấy hết hộp, đóng cột), hoặc rút tay hộp bất kỳ. Tự xong khi ngăn trống và cột đã đóng.',
-  GATE_SERVICE: 'Mở và đóng cổng nạp để kiểm tra, không đổi tồn kho. Nhân viên bấm xong khi cổng đã đóng.',
+  REMOVE_EXPIRED: 'Dùng 6 nút cổng để lấy tô hết hạn ra, đóng hết cổng, bấm “Sang bước tiếp theo”, nhập số tô đã lấy ra rồi đối chiếu với số hệ thống ghi nhận.',
+  REMOVE_JAMMED: 'Dùng 6 nút cổng để gỡ tô kẹt; khi “Đóng ngăn dưới” chọn Giao tay cho khách hoặc Bỏ đi. Tự xong khi ngăn hết tô kẹt.',
+  REMOVE_DAMAGED: 'Kiểm tra cả ngăn và ghi số tô hỏng cần bỏ trước, rồi dùng 6 nút cổng lấy ra, đóng hết cổng, “Sang bước tiếp theo”, nhập số tô đã lấy ra và đối chiếu.',
+  EMPTY_COLUMN: 'Dùng 6 nút cổng để lấy hết tô, đóng hết cổng, “Sang bước tiếp theo”, nhập số tô đã lấy ra rồi đối chiếu.',
+  GATE_SERVICE: 'Dùng 6 nút cổng để kiểm tra, không đổi tồn kho. Đóng hết cổng rồi bấm “Đánh dấu xong”.',
 }
 export const taskTypeLabel = (type: string | undefined) => TASK_TYPE_LABELS[type as WorkOrderTaskType] ?? type ?? '—'
 
@@ -52,6 +52,7 @@ const BLOCKED: Readonly<Record<string, string>> = {
   SLOT_HAS_RESERVED_ITEM: 'Ngăn có hộp đang giữ cho một đơn chưa xong.',
   SLOT_EMPTY: 'Ngăn đang trống.',
   HEAD_NOT_IN_SCOPE: 'Hộp ở đáy ngăn không thuộc việc này nên không rút bằng lệnh được (cần xả cột hoặc rút tay).',
+  INSPECTION_REQUIRED: 'Kiểm tra cả ngăn và ghi số tô hỏng cần bỏ trước khi mở cổng.',
 }
 export function blockedText(code: string | null | undefined): string {
   if (!code) return ''
@@ -82,7 +83,15 @@ export function tasksOfSlot(tasks: readonly WorkOrderTask[] | undefined, slotId:
 export const isLegacy = (workOrder: Pick<WorkOrder, 'legacyColumnScope'> | undefined) => !!workOrder?.legacyColumnScope
 
 /** Operations always allowed under a work order, without a task (safety): CLOSE_COLUMN of an open column, CLOSE_REFILL. */
-export const SAFETY_OPERATIONS: readonly MaintenanceOperation[] = ['CLOSE_COLUMN', 'CLOSE_REFILL']
+export const SAFETY_OPERATIONS: readonly MaintenanceOperation[] = ['CLOSE_COLUMN', 'CLOSE_REFILL', 'CLOSE_LOWER', 'CLOSE_UPPER', 'CLOSE_ALL']
+/**
+ * Đợt 4 (ĐX-5): a gate button fits a task that allows its pre-V33 counterpart (a backend still listing the old names):
+ * "Mở tất cả" empties the column or takes bowls from its head, "Mở ngăn dưới" takes the stuck head out, "Mở ngăn trên"
+ * opens the refill gate. Every close is a safety operation (a gate can always be closed).
+ */
+export const GATE_AS_LEGACY: Partial<Record<MaintenanceOperation, readonly MaintenanceOperation[]>> = {
+  OPEN_ALL: ['EMPTY_COLUMN', 'REMOVE_ITEM'], OPEN_LOWER: ['REMOVE_ITEM'], OPEN_UPPER: ['OPEN_REFILL'],
+}
 
 /** How a column command would be sent under the work order: allowed or not (why), with which task and reason. */
 export interface CommandScope {
@@ -108,16 +117,18 @@ export function commandScope(workOrder: Pick<WorkOrder, 'type' | 'legacyColumnSc
   slotId: string | undefined, operation: MaintenanceOperation): CommandScope {
   const base = { chooseReason: false, noteRequired: false }
   if (!workOrder) return { ...base, allowed: false, blocked: 'Chưa chọn phiếu.' }
-  if (isLegacy(workOrder)) return { ...base, allowed: true, chooseReason: operation === 'REMOVE_ITEM' || operation === 'EMPTY_COLUMN' }
+  const removal = operation === 'REMOVE_ITEM' || operation === 'EMPTY_COLUMN' || operation === 'OPEN_ALL' || operation === 'OPEN_LOWER'
+  if (isLegacy(workOrder)) return { ...base, allowed: true, chooseReason: removal }
   if (SAFETY_OPERATIONS.includes(operation)) return { ...base, allowed: true }
   const open = tasksOfSlot(tasks, slotId).filter(task => task.status === 'OPEN')
-  const fit = open.filter(task => task.allowedOperations?.includes(operation))
+  const names = [operation, ...(GATE_AS_LEGACY[operation] ?? [])]
+  const fit = open.filter(task => names.some(name => task.allowedOperations?.includes(name as never)))
   const preferred = fit.find(task => task.type !== 'REMOVE_DAMAGED') ?? fit[0]
   if (preferred) {
     const reason = taskReason(preferred.type, workOrder.type)
-    return { ...base, allowed: true, task: preferred, reason: operation === 'REMOVE_ITEM' || operation === 'EMPTY_COLUMN' ? reason : undefined, noteRequired: preferred.type === 'REMOVE_DAMAGED' }
+    return { ...base, allowed: true, task: preferred, reason: removal ? reason : undefined, noteRequired: preferred.type === 'REMOVE_DAMAGED' }
   }
-  if (operation === 'OPEN_REFILL' && workOrder.type === 'RESTOCK') return { ...base, allowed: true }
+  if ((operation === 'OPEN_REFILL' || operation === 'OPEN_UPPER') && workOrder.type === 'RESTOCK') return { ...base, allowed: true }
   if (!tasks) return { ...base, allowed: false, blocked: 'Đang tải danh sách việc của phiếu…' }
   if (!open.length) return { ...base, allowed: false, blocked: 'Phiếu không có việc nào đang mở cho ngăn này. Nhờ Quản trị viên thêm việc vào phiếu nếu cần.' }
   const why = open.map(task => blockedText(task.blockedReason)).find(Boolean)
@@ -165,9 +176,55 @@ export function manualRemoveBody(workOrder: Pick<WorkOrder, 'id' | 'type' | 'leg
   return { body }
 }
 
+// ---- Đợt 4 (luồng staff): inspection first (damaged bowls), result typed once after the gates, then the comparison
+
+/** Tasks finished by typing the bowls taken out after the gates (the backend says so with needsResult). */
+export const needsResult = (task: Pick<WorkOrderTask, 'type' | 'needsResult'>) =>
+  task.needsResult ?? (task.type === 'REMOVE_EXPIRED' || task.type === 'REMOVE_DAMAGED' || task.type === 'EMPTY_COLUMN')
+/** A damaged-bowls task waits for "how many must go" before its gates. */
+export const needsInspection = (task: Pick<WorkOrderTask, 'type' | 'status' | 'inspectedCount'>) =>
+  task.type === 'REMOVE_DAMAGED' && task.status === 'OPEN' && typeof task.inspectedCount !== 'number'
+
+const parseWhole = (raw: string): number | null => (/^\d{1,3}$/.test(raw.trim()) ? Number(raw.trim()) : null)
+
+/** Body of POST .../inspection: the bowls to throw away (0..999) and what is wrong with them (required). */
+export function inspectionBody(values: { count: string; note: string }): { body?: { count: number; note: string }; errors?: Record<string, string> } {
+  const errors: Record<string, string> = {}
+  const count = parseWhole(values.count)
+  if (count === null) errors.count = 'Nhập số tô hỏng cần bỏ (0 nếu không có tô nào hỏng).'
+  const note = values.note.trim()
+  if (!note) errors.note = 'Ghi tô hỏng thế nào (ví dụ “móp nắp, rỉ nước”).'
+  else if (note.length > TASK_TEXT_MAX) errors.note = `Tối đa ${TASK_TEXT_MAX} ký tự.`
+  return Object.keys(errors).length ? { errors } : { body: { count: count!, note } }
+}
+
+/** What the person typed against what the system expects, in words: "Khớp" / "Thiếu 2 tô" / "Thừa 1 tô". */
+export function resultCompareText(count: number, expected: number | null | undefined): string {
+  if (expected === null || expected === undefined) return ''
+  if (count === expected) return 'Khớp với số hệ thống ghi nhận'
+  return count < expected ? `Ít hơn ${expected - count} tô so với hệ thống` : `Nhiều hơn ${count - expected} tô so với hệ thống`
+}
+/** Body of POST .../result: the bowls taken out; a count different from the expected one needs a note. */
+export function resultBody(values: { count: string; note: string }, expected: number | null | undefined, present?: number): { body?: { count: number; note?: string }; errors?: Record<string, string> } {
+  const errors: Record<string, string> = {}
+  const count = parseWhole(values.count)
+  if (count === null) errors.count = 'Nhập số tô đã lấy ra (0 nếu không lấy tô nào).'
+  else if (present !== undefined && count > present) errors.count = `Ngăn chỉ có ${present} tô.`
+  const note = values.note.trim()
+  if (note.length > TASK_TEXT_MAX) errors.note = `Tối đa ${TASK_TEXT_MAX} ký tự.`
+  else if (count !== null && typeof expected === 'number' && count !== expected && !note) errors.note = 'Số tô khác số hệ thống ghi nhận: ghi lý do để quản trị viên đối chiếu.'
+  if (Object.keys(errors).length) return { errors }
+  return { body: note ? { count: count!, note } : { count: count! } }
+}
+
 /** One line of progress under a task. */
 export function taskProgressText(task: WorkOrderTask): string {
   const parts: string[] = []
+  if (typeof task.inspectedCount === 'number') parts.push(`kiểm tra: ${task.inspectedCount} tô hỏng cần bỏ`)
+  if (typeof task.reportedCount === 'number') {
+    parts.push(`đã lấy ra ${task.reportedCount} tô${typeof task.expectedCount === 'number' ? ` (hệ thống: ${task.expectedCount})` : ''}`)
+    return parts.join(' · ')
+  }
   if (typeof task.removedCount === 'number' && task.type !== 'GATE_SERVICE') parts.push(`đã rút ${task.removedCount} hộp`)
   if (typeof task.remaining === 'number') parts.push(task.remaining ? `còn ${task.remaining} hộp cần xử lý` : 'ngăn không còn hộp cần xử lý')
   if (task.requiresEmptyColumn) parts.push('có hộp cần xử lý nằm sau hộp tốt: cần thêm việc xả cả cột')
@@ -208,7 +265,9 @@ const TASK_ERRORS: Readonly<Record<string, string>> = {
   ASSIGNEE_CANNOT_OPERATE: 'Phiếu có việc theo cột chỉ giao được cho nhân viên thao tác máy (Quản trị viên không thao tác cột). Giao phiếu cho nhân viên trước.',
   WORK_ORDER_NOT_IN_PROGRESS: 'Phiếu không còn ở trạng thái đang thực hiện. Trang đã tải lại.',
   STALE_VERSION: 'Việc vừa được sửa ở nơi khác. Trang đã tải lại; xem bản mới rồi sửa lại.',
-  COLUMN_OPEN: 'Một cột của máy đang mở để xả. Đóng cột (bước 2) rồi thử lại.',
+  COLUMN_OPEN: 'Ngăn còn cổng đang mở. Đóng hết cổng của ngăn rồi gửi lại.',
+  RESULT_REQUIRED: 'Việc này xong khi bạn nhập số tô đã lấy ra: bấm “Sang bước tiếp theo”.',
+  INSPECTION_REQUIRED: 'Kiểm tra cả ngăn và ghi số tô hỏng cần bỏ trước.',
 }
 /** Task API errors (and TASKS_INCOMPLETE / ASSIGNEE_CANNOT_OPERATE of other endpoints) in Vietnamese. */
 export function describeTaskError(error: unknown): unknown {

@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import { needsMonorepo, readMonorepoFile } from './monorepo.mjs'
 import { ApiError, configureClient } from '../src/api/client.ts'
 import { authApi, customerReportsApi, machinesApi, ordersApi, publicReportsApi, refundsApi, workOrdersApi } from '../src/api/resources.ts'
-import { addEvidence } from './helpers.mjs'
+import { checkInWork, checkOutWork } from './helpers.mjs'
 import { createMockFetcher, parseSelection } from '../src/api/mock/fetcher.ts'
 import { seedReportToken } from '../src/api/mock/customer-reports.ts'
 import { MOCK_ACCOUNTS, MOCK_PASSWORDS } from '../src/api/mock/seed.ts'
@@ -83,10 +83,10 @@ test('incident labels, list origin, next step and photo links', () => {
   assert.equal(ticketOrigin({ source: 'MANUAL' }), '')
   const base = { id: 't', type: 'INCIDENT', status: 'OPEN' }
   const admin = { userId: 'admin', canReadAll: true, canWrite: true, canExecute: true }, staff = { userId: STAFF, canReadAll: false, canWrite: false, canExecute: true }
-  assert.match(nextStepText(base, admin), /Chọn nhân viên phụ trách/)
+  assert.match(nextStepText(base, admin), /Chọn người phụ trách/)
   assert.deepEqual(nextActions(base, admin), ['assign', 'cancel'])
   const working = { ...base, status: 'IN_PROGRESS', assignee: { id: STAFF, fullName: 'Nhân viên vận hành' } }
-  assert.deepEqual(nextActions(working, staff), ['complete'])
+  assert.deepEqual(nextActions(working, staff), ['checkOut'])
   assert.match(nextStepText(working, staff), /không hoàn tiền/)
   assert.equal(safePhotoUrl('https://files.example/p.jpg?sig=1'), 'https://files.example/p.jpg?sig=1')
   for (const bad of ['javascript:alert(1)', 'data:image/png;base64,AAAA', '/p.jpg', 'http://evil.example/p.jpg', '', null, undefined]) assert.equal(safePhotoUrl(bad), null, String(bad))
@@ -94,16 +94,18 @@ test('incident labels, list origin, next step and photo links', () => {
 
 // ---- customer report screens: permissions and rules
 
-test('CUSTOMER_REPORT_READ opens the report screens for ADMIN and STAFF; managing stays ADMIN only', () => {
-  assert.equal(can(['STAFF'], 'CUSTOMER_REPORT_READ'), true)
+test('CUSTOMER_REPORT_READ opens the report screens for ADMIN only (Đợt 4); managing stays ADMIN only', () => {
+  assert.equal(can(['STAFF'], 'CUSTOMER_REPORT_READ'), false)
   assert.equal(can(['STAFF'], 'CUSTOMER_REPORT_MANAGE'), false)
   assert.equal(can(['STAFF'], 'MACHINE_REPORT_LINK_MANAGE'), false)
-  assert.deepEqual(matchRoute('/admin/customer-reports'), { page: 'customer-reports', id: undefined, permission: 'CUSTOMER_REPORT_READ', roles: ['ADMIN', 'STAFF'] })
+  assert.deepEqual(matchRoute('/admin/customer-reports'), { page: 'customer-reports', id: undefined, permission: 'CUSTOMER_REPORT_READ', roles: ['ADMIN'] })
   assert.equal(matchRoute(`/admin/customer-reports/${id('70000000', 1)}`).page, 'customer-report-detail')
-  assert.equal(canOpen(['STAFF'], matchRoute('/admin/customer-reports')), true)
+  assert.equal(canOpen(['STAFF'], matchRoute('/admin/customer-reports')), false)
+  assert.equal(canOpen(['ADMIN'], matchRoute('/admin/customer-reports')), true)
   const item = NAV.find(entry => entry.to === '/admin/customer-reports')
   assert.deepEqual([item.group, item.label], ['Vận hành', 'Phản ánh của khách'])
-  assert.ok(navFor(['STAFF']).includes(item))
+  assert.ok(!navFor(['STAFF']).includes(item))
+  assert.ok(navFor(['ADMIN']).includes(item))
   assert.equal(customerReportPath(id('70000000', 1)), `/admin/customer-reports/${id('70000000', 1)}`)
   assert.equal(customerReportPath('nope'), '/admin/customer-reports')
 })
@@ -171,7 +173,7 @@ test('Tiêu chí xong (mock): a "đã trả nhưng không nhận hàng" report o
   const candidate = (await refundsApi.candidates({ type: 'CUSTOMER_REPORT', page: 0, size: 20 })).content
   assert.deepEqual(candidate.map(entry => entry.paymentId), [PAY_FAILED])
   assert.equal(candidate[0].type, 'DISPENSE_FAILED')
-  assert.deepEqual(candidate[0].customerReport, { id: row.id, reportCode: sent.reportCode, verdict: 'REFUND_ELIGIBLE', contactName: 'A***', contactPhone: '091****678' })
+  assert.deepEqual(candidate[0].customerReport, { id: row.id, reportCode: sent.reportCode, type: 'PAID_NOT_RECEIVED', verdict: 'REFUND_ELIGIBLE', contactName: 'A***', contactPhone: '091****678', bankAccount: null })
   assert.deepEqual(candidate[0].relatedWorkOrder, { id: ticket.id, code: ticket.code })
 
   // Recording the refund (noted on the work order) resolves the open report as REFUNDED.
@@ -253,23 +255,22 @@ test('mock: review, resolve and reject follow the lifecycle; closed reports and 
   await rejects(customerReportsApi.get('nope'), 400)
 })
 
-test('mock: STAFF hold CUSTOMER_REPORT_READ but only see the reports of work orders assigned to them, contact masked, read only', async () => {
+test('mock: STAFF no longer read customer reports (Đợt 4) but carry out the INCIDENT work order of one assigned to them', async () => {
   const state = setup()
   await signIn(state, 'admin')
   const mine = await findReport((await report(state, { type: 'MACHINE_FAULT', description: 'Màn hình đen', contactPhone: '0987654321' })).reportCode)
   const theirs = await findReport((await report(state, { type: 'PAID_NOT_RECEIVED', orderCode: await codeOf(ORDER_FAILED), contactPhone: '0912345678' })).reportCode)
-  const unassigned = await findReport((await report(state, { type: 'PRODUCT_QUALITY', orderCode: await codeOf(ORDER_COMPLETED), description: 'x', contactEmail: 'b@example.com' })).reportCode)
+  const unassigned = await findReport((await report(state, { type: 'PRODUCT_QUALITY', orderCode: await codeOf(ORDER_COMPLETED), description: 'x', contactEmail: 'b@example.com' }, [png()])).reportCode)
   const mineOrder = await workOrdersApi.get(mine.workOrder.id)
   const theirOrder = await workOrdersApi.get(theirs.workOrder.id)
   await workOrdersApi.assign(mineOrder.id, { assigneeId: STAFF, version: mineOrder.version })
   await workOrdersApi.assign(theirOrder.id, { assigneeId: OTHER_STAFF, version: theirOrder.version })
 
   await signIn(state, 'staff')
-  assert.deepEqual((await customerReportsApi.list({ page: 0, size: 20 })).content.map(row => row.id), [mine.id])
-  const detail = await customerReportsApi.get(mine.id)
-  assert.deepEqual(detail.contact, { phone: '098****321', masked: true })
-  await rejects(customerReportsApi.get(theirs.id), 404)
-  await rejects(customerReportsApi.get(unassigned.id), 404)
+  await rejects(customerReportsApi.list({ page: 0, size: 20 }), 403)
+  await rejects(customerReportsApi.get(mine.id), 403)
+  await rejects(customerReportsApi.get(theirs.id), 403)
+  await rejects(customerReportsApi.get(unassigned.id), 403)
   await rejects(customerReportsApi.review(mine.id), 403)
   await rejects(customerReportsApi.resolve(mine.id, { resolution: 'FIXED' }), 403)
   await rejects(refundsApi.candidates({ page: 0, size: 20 }), 403)
@@ -277,9 +278,8 @@ test('mock: STAFF hold CUSTOMER_REPORT_READ but only see the reports of work ord
   const seen = (await workOrdersApi.mine({ page: 0, size: 20 })).content.filter(row => row.type === 'INCIDENT')
   assert.deepEqual(seen.map(row => row.id), [mineOrder.id])
   await rejects(workOrdersApi.get(theirOrder.id), 404)
-  assert.equal((await workOrdersApi.start(mineOrder.id)).status, 'IN_PROGRESS')
-  await addEvidence(mineOrder.id)
-  assert.equal((await workOrdersApi.complete(mineOrder.id, { resultNote: 'Khởi động lại bộ điều khiển, màn hình sáng lại.' })).status, 'PENDING_REVIEW', 'backend #82: staff submit for review')
+  assert.equal((await checkInWork(mineOrder.id)).status, 'IN_PROGRESS')
+  assert.equal((await checkOutWork(mineOrder.id, 'Khởi động lại bộ điều khiển, màn hình sáng lại.')).status, 'DONE', 'V33: check-out finishes it, no review')
 })
 
 test('mock: rotating a machine\'s report QR (ADMIN) answers the new URL; the old token is 404 at once; STAFF are refused', async () => {

@@ -6,7 +6,7 @@ import { seedReportToken } from './customer-reports.ts'
 import type { MockCustomerReport } from './customer-reports.ts'
 import { seedAuditLogs } from './audit-logs.ts'
 import type { MockAuditLog } from './audit-logs.ts'
-import { seedRefunds } from './refunds.ts'
+import { refundCandidates, seedRefunds } from './refunds.ts'
 import type { MockRefund } from './refunds.ts'
 import { boxPrice, lineDiscount, linePricing } from './pricing.ts'
 import type { MockPricing } from './pricing.ts'
@@ -16,6 +16,10 @@ import type { MockAttachment, MockChecklistItem, MockPlanChecklistItem } from '.
 import type { MockPlanTask, MockTask } from './work-order-tasks.ts'
 import type { MockCatalogImage } from './media.ts'
 import type { MockMaintenanceCommand, MockPlan, MockRestockLine, MockWorkOrder, MockWorkOrderEvent } from './work-orders.ts'
+import { seedNotifications } from './notifications.ts'
+import type { MockNotification } from './notifications.ts'
+import { DEFAULT_LOW_STOCK_THRESHOLD } from './stock.ts'
+import type { MockInventorySettings } from './stock.ts'
 
 type S = components['schemas']
 
@@ -25,11 +29,13 @@ export const MOCK_ACCOUNTS = { admin: 'admin@freshvend.test', staff: 'staff@fres
 export type MockUser = S['UserResponse'] & { password: string }
 /** Backend #78: issuedVia (keys issued before #78 are ADMIN), deviceLabel and lastUsedAt are null when absent. */
 export type MockCredential = Omit<S['KioskCredentialResponse'], 'deviceLabel' | 'lastUsedAt' | 'revokedBy'> & { credentialId: string; machineId: string; apiKey: string; deviceLabel?: string | null; lastUsedAt?: string | null; revokedBy?: string | null }
-export type MockBatch = S['ProductBatchResponse'] & { id: string; productId: string; batchCode: string; expiresAt: string; quantity: number; createdAt: string }
+export type MockBatch = S['ProductBatchResponse'] & { id: string; productId: string; batchCode: string; expiresAt: string; quantity: number; createdAt: string; saleBlocked?: boolean; saleBlockedReason?: string | null; saleBlockedAt?: string | null }
 export type MockItem = Omit<S['InventoryItemResponse'], 'expired'> & { id: string; batchId: string; slotId: string; machineId: string; productId: string; status: NonNullable<S['InventoryItemResponse']['status']>; expiresAt: string; loadedAt: string }
 export type MockTransaction = S['InventoryTransactionResponse'] & { id: string; createdAt: string }
 export type MockOrderItem = S['OrderItemDetailResponse'] & { productId: string; quantity: number; totalPrice: number; allocations: S['OrderAllocationResponse'][] }
 export type MockOrder = Omit<S['OrderDetailResponse'], 'payments' | 'items'> & {
+  /** Đợt 4 (ĐX-5): the stuck bowl was handed over by staff ("Đã giao tay"). */
+  deliveredManually?: boolean; deliveredManuallyAt?: string | null; deliveredManuallyBy?: { id: string; fullName: string } | null
   id: string; orderCode: string; machineId: string; machineCode: string; status: NonNullable<S['OrderDetailResponse']['status']>
   totalAmount: number; createdAt: string; items: MockOrderItem[]
   /** Near-expiry discount of the order (backend #61): subtotal minus totalAmount. */
@@ -71,7 +77,8 @@ export interface MockStore {
   users: MockUser[]
   products: S['ProductResponse'][]
   machines: S['MachineResponse'][]
-  slots: S['MachineSlotResponse'][]
+  /** Đợt 4 (ĐX-5): lowerOpen / upperOpen (V33) next to the pre-V33 columnOpen / refillGateOpen, kept in step. */
+  slots: (S['MachineSlotResponse'] & { lowerOpen?: boolean; upperOpen?: boolean; gateOpenedAt?: string | null; gateAlertedAt?: string | null })[]
   credentials: MockCredential[]
   batches: MockBatch[]
   items: MockItem[]
@@ -111,12 +118,18 @@ export interface MockStore {
   /** Backend #74: customer reports, the report token of each machine (machines.report_token, never in a response) and the rate-limit windows. */
   customerReports: MockCustomerReport[]
   reportTokens: Record<string, string>
+  /** Đợt 3 (ĐX-6): orders.report_token, made when first asked (seed orders) or when the order is created. */
+  orderReportTokens?: Record<string, string>
   reportRequestLog: number[]
   formRequestLog: number[]
   machineReportLog: Record<string, number[]>
   /** Backend #48 reference data (V8 roles, V13 permissions and their seed mapping); only a role's set can change. */
   permissions: MockPermission[]
   roles: MockRole[]
+  /** Đợt 2 (ĐX-8): portal notifications with their target page (notifications.ts). */
+  notifications?: MockNotification[]
+  /** Đợt 2 (ĐX-4): the system-wide low-stock threshold (stock.ts). */
+  inventorySettings?: MockInventorySettings
 }
 
 export interface MockPermission { code: string; description: string }
@@ -171,10 +184,11 @@ export const SEED_PERMISSIONS: readonly MockPermission[] = [
 ]
 /** V8 role ids (fixed in every environment); V13 maps ADMIN to every permission and STAFF to the operations ones. */
 export const SEED_ROLE_IDS = { ADMIN: '10000000-0000-0000-0000-000000000001', STAFF: '10000000-0000-0000-0000-000000000002' } as const
-export const SEED_STAFF_PERMISSIONS = ['ALERT_MANAGE', 'ALERT_READ', 'BATCH_CREATE', 'BATCH_READ', 'CUSTOMER_REPORT_READ', 'DASHBOARD_READ', 'INVENTORY_READ', 'INVENTORY_REMOVE_EXECUTE', 'INVENTORY_WRITE', 'MACHINE_READ', 'MAINTENANCE_COMMAND_EXECUTE', 'MAINTENANCE_COMMAND_READ', 'MAINTENANCE_PLAN_READ', 'ORDER_READ', 'PRICING_READ', 'PRODUCT_READ', 'RESTOCK_EXECUTE', 'WORK_ORDER_EXECUTE', 'WORK_ORDER_READ_ASSIGNED'] as const
+/** Đợt 4: no alerts, customer reports, overview, batch creation or removal by hand for STAFF (see src/admin/permissions.ts). */
+export const SEED_STAFF_PERMISSIONS = ['BATCH_READ', 'INVENTORY_READ', 'INVENTORY_WRITE', 'MACHINE_READ', 'MAINTENANCE_COMMAND_EXECUTE', 'MAINTENANCE_COMMAND_READ', 'MAINTENANCE_PLAN_READ', 'ORDER_READ', 'PRICING_READ', 'PRODUCT_READ', 'RESTOCK_EXECUTE', 'WORK_ORDER_EXECUTE', 'WORK_ORDER_READ_ASSIGNED'] as const
 const seedRoles = (): MockRole[] => [
   // V30 (#89): column work is STAFF only.
-  { id: SEED_ROLE_IDS.ADMIN, name: 'ADMIN', description: 'System administrator', permissions: SEED_PERMISSIONS.map(permission => permission.code).filter(code => code !== 'MAINTENANCE_COMMAND_EXECUTE' && code !== 'INVENTORY_REMOVE_EXECUTE') },
+  { id: SEED_ROLE_IDS.ADMIN, name: 'ADMIN', description: 'System administrator', permissions: SEED_PERMISSIONS.map(permission => permission.code) },
   { id: SEED_ROLE_IDS.STAFF, name: 'STAFF', description: 'Machine operations and inventory staff', permissions: [...SEED_STAFF_PERMISSIONS] },
 ]
 
@@ -424,7 +438,7 @@ export function createStore(nowMs: number): MockStore {
   const legacy = (orders: MockWorkOrder[]) => { for (const order of orders) order.legacyColumnScope = true; return orders }
   const pricing: MockPricing = { enabled: true, percent: 50, version: 3, updatedAt: iso(-30 * DAY), updatedById: adminId }
 
-  return {
+  const store: MockStore = {
     users, products, machines, slots, credentials, batches, items, transactions, orders, payments, alerts,
     // #93: the seeded work orders predate tasks (legacyColumnScope).
     workOrders: legacy(workOrders), workOrderEvents, restockLines, maintenancePlans, workOrderTasks: [], planTasks: [],
@@ -435,7 +449,11 @@ export function createStore(nowMs: number): MockStore {
     customerReports: [], reportTokens: Object.fromEntries(machines.map(machine => [machine.id!, seedReportToken(machine.code!)])),
     reportRequestLog: [], formRequestLog: [], machineReportLog: {},
     permissions: SEED_PERMISSIONS.map(permission => ({ ...permission })), roles: seedRoles(),
+    inventorySettings: { defaultLowStockThreshold: DEFAULT_LOW_STOCK_THRESHOLD, updatedAt: null, updatedById: null },
   }
+  const refundable = refundCandidates(store).slice(0, 1).map(({ payment, order }) => ({ paymentId: payment.id!, orderCode: order.orderCode ?? '', machineId: order.machineId ?? null, at: Date.parse(payment.paidAt ?? iso(0)) }))
+  seedNotifications(store, nowMs, refundable)
+  return store
 }
 
 /** `D-` and 16 upper-case hex digits, like DispenseService.newCode; deterministic for seed rows. */

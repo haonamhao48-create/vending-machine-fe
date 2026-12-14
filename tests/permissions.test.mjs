@@ -6,7 +6,7 @@ import { PERMISSIONS, ROLE_PERMISSIONS, can, permissionsOf, rolesWith } from '..
 import { NAV, canOpen, homeFor, matchRoute, navFor } from '../src/admin/routes.ts'
 
 const ADMIN_ONLY_ACTIONS = ['USER_READ', 'USER_WRITE', 'PERMISSION_MANAGE', 'PRODUCT_WRITE', 'MACHINE_WRITE', 'KIOSK_CREDENTIAL_MANAGE', 'PAYMENT_READ', 'PAYMENT_WEBHOOK_LOG_READ', 'PAYMENT_REFUND', 'REFUND_READ', 'REPORT_SALES_READ', 'WORK_ORDER_MANAGE', 'INVENTORY_LOAD_DIRECT', 'KIOSK_PAIRING_MANAGE', 'WORK_ORDER_REVIEW']
-const STAFF_ACTIONS = ['PRODUCT_READ', 'MACHINE_READ', 'BATCH_READ', 'BATCH_CREATE', 'INVENTORY_READ', 'INVENTORY_WRITE', 'ORDER_READ']
+const STAFF_ACTIONS = ['PRODUCT_READ', 'MACHINE_READ', 'BATCH_READ', 'INVENTORY_READ', 'INVENTORY_WRITE', 'ORDER_READ']
 
 const MIGRATIONS = 'backend/src/main/resources/db/migration/'
 const STAFF_ROLE_ID = '10000000-0000-0000-0000-000000000002'
@@ -39,11 +39,13 @@ test('STAFF holds none of the ADMIN-only actions; ADMIN holds them all', () => {
     assert.equal(can(['ADMIN'], action), true, `ADMIN must ${action}`)
   }
 })
-test('STAFF reads products and machines, reads and creates batches, reads and changes inventory, reads orders', () => {
+test('STAFF reads products, machines and batches (creating one is ADMIN only), reads and changes inventory, reads orders', () => {
   for (const action of STAFF_ACTIONS) {
     assert.equal(can(['STAFF'], action), true, action)
     assert.equal(can(['ADMIN'], action), true, action)
   }
+  assert.equal(can(['STAFF'], 'BATCH_CREATE'), false)
+  assert.equal(can(['ADMIN'], 'BATCH_CREATE'), true)
 })
 test('a write code does not imply its read code, and no role means no permission', () => {
   assert.equal(can({ roles: ['ADMIN'], permissions: ['PRODUCT_WRITE'] }, 'PRODUCT_READ'), false)
@@ -67,8 +69,13 @@ test('route guard: STAFF typing an ADMIN URL is refused before the screen (and i
     assert.equal(canOpen(['STAFF'], route), false, path)
     assert.equal(canOpen(['ADMIN'], route), true, path)
   }
-  for (const path of ['/admin/machines', '/admin/machines/m-1', '/admin/products', '/admin/batches', '/admin/inventory', '/admin/inventory/history', '/admin/orders', '/admin/orders/o-1']) {
+  for (const path of ['/admin/machines', '/admin/machines/m-1', '/admin/products', '/admin/batches', '/admin/tickets', '/admin/tickets/t-1', '/admin/maintenance-schedules', '/admin/my-work']) {
     assert.equal(canOpen(['STAFF'], matchRoute(path)), true, path)
+  }
+  // Đợt 4: stock, orders, alerts and customer reports are Admin screens; STAFF cannot open them even by link.
+  for (const path of ['/admin/inventory', '/admin/inventory/history', '/admin/orders', '/admin/orders/o-1', '/admin/alerts', '/admin/alerts/a-1', '/admin/customer-reports', '/admin/customer-reports/r-1', '/admin/overview']) {
+    assert.equal(canOpen(['STAFF'], matchRoute(path)), false, path)
+    assert.equal(canOpen(['ADMIN'], matchRoute(path)), true, path)
   }
 })
 test('every nav item is governed by a held permission; nav and home follow the subject', () => {
@@ -86,7 +93,8 @@ test('after sign-in, next is used only when the new account may open it', async 
   // Someone else's ADMIN page left in next: a STAFF account lands on its own first screen, not on a 403.
   assert.equal(landingFor(['STAFF'], '/admin/payments?status=PAID'), '/admin/my-work')
   assert.equal(landingFor(['STAFF'], '/admin/users'), '/admin/my-work')
-  assert.equal(landingFor(['STAFF'], '/admin/orders/o-1?tab=items'), '/admin/orders/o-1?tab=items')
+  assert.equal(landingFor(['STAFF'], '/admin/orders/o-1?tab=items'), '/admin/my-work')
+  assert.equal(landingFor(['STAFF'], '/admin/tickets/t-1'), '/admin/tickets/t-1')
   // No route to check (alias, home, unknown screen): kept, AdminApp redirects or explains.
   assert.equal(landingFor(['STAFF'], '/staff'), '/staff')
   assert.equal(landingFor(['STAFF'], '/admin'), '/admin')

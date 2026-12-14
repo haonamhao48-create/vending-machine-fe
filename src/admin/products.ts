@@ -5,12 +5,13 @@
 import { ApiError } from '../api/client.ts'
 import { ValidationError } from './form-error.ts'
 import type { components } from '../api/schema'
+import type { CreateProductRequestV } from '../api/drafts/product-sku'
 import { formatSort, oneOf, parseSort } from '../lib/table-query.ts'
 import type { SortRule, SortState } from '../lib/table-query.ts'
 
 type S = components['schemas']
 export type ProductStatus = S['ProductResponse']['status']
-export type CreateProductBody = S['CreateProductRequest']
+export type CreateProductBody = CreateProductRequestV
 export type UpdateProductBody = S['UpdateProductRequest']
 
 export const PRODUCT_STATUSES = ['ACTIVE', 'INACTIVE'] as const
@@ -99,14 +100,10 @@ export function priceInputValue(value: number | null | undefined): string {
 
 export type ProductValues = { sku: string; name: string; description: string; price: string; imageUrl: string }
 
-/** Checks the backend would also make, shown beside the fields without a round trip. `sku` only when creating. */
-export function validateProduct(values: ProductValues, mode: 'create' | 'edit'): Record<string, string> {
+/** Checks the backend would also make, shown beside the fields without a round trip. The SKU is never typed: the
+ * backend generates it on create and it is fixed afterwards. */
+export function validateProduct(values: ProductValues): Record<string, string> {
   const errors: Record<string, string> = {}
-  if (mode === 'create') {
-    const sku = values.sku.trim()
-    if (!sku) errors.sku = 'Vui lòng nhập SKU.'
-    else if (sku.length > LIMITS.sku) errors.sku = `SKU tối đa ${LIMITS.sku} ký tự.`
-  }
   const name = values.name.trim()
   if (!name) errors.name = 'Vui lòng nhập tên sản phẩm.'
   else if (name.length > LIMITS.name) errors.name = `Tên sản phẩm tối đa ${LIMITS.name} ký tự.`
@@ -123,11 +120,11 @@ function priceOf(values: ProductValues): number {
 }
 
 /**
- * POST /products body: sku, name, price and the optional description/imageUrl when given. Nothing else (status is
- * server-controlled). The SKU is uppercased here as the backend does, so what the person sees matches what is saved.
+ * POST /products body: name, price and the optional description/imageUrl when given. No `sku`: the backend generates
+ * it and returns it in the response. Nothing else (status is server-controlled).
  */
 export function createProductBody(values: ProductValues): CreateProductBody {
-  const body: CreateProductBody = { sku: values.sku.trim().toUpperCase(), name: values.name.trim(), price: priceOf(values) }
+  const body: CreateProductBody = { name: values.name.trim(), price: priceOf(values) }
   const description = values.description.trim(), imageUrl = values.imageUrl.trim()
   if (description) body.description = description
   if (imageUrl) body.imageUrl = imageUrl
@@ -144,7 +141,8 @@ export function statusAction(status: ProductStatus): { next: ProductStatus; labe
   return status === 'ACTIVE' ? { next: 'INACTIVE', label: 'Ngừng bán' } : { next: 'ACTIVE', label: 'Mở bán lại' }
 }
 
-export const SKU_TAKEN = 'SKU này đã được dùng cho một sản phẩm khác (không phân biệt hoa thường). Hãy nhập SKU khác.'
+/** 409 of POST /products: the SKU the backend generated was taken (should not happen; a new try generates another). */
+export const SKU_TAKEN = 'Máy chủ chưa tạo được mã SKU mới cho sản phẩm. Hãy bấm “Thêm sản phẩm” lần nữa.'
 /** Any other 409 of PUT /products/{id} (the backend's generic "Request conflicts with existing data" is English). */
 export const PRODUCT_CONFLICT = 'Máy chủ từ chối vì dữ liệu sản phẩm vừa bị thay đổi ở nơi khác. Hãy tải lại danh sách rồi thử lại.'
 const FORM_FIELDS = ['sku', 'name', 'description', 'price', 'imageUrl'] as const
@@ -176,7 +174,7 @@ export function translateFieldError(field: string, message: string): string {
  */
 export function describeSaveError(error: unknown, mode: 'create' | 'edit' = 'create'): unknown {
   if (!(error instanceof ApiError)) return error
-  if (error.status === 409) return mode === 'create' ? new ValidationError({ sku: SKU_TAKEN }) : new ApiError(409, PRODUCT_CONFLICT)
+  if (error.status === 409) return new ApiError(409, mode === 'create' ? SKU_TAKEN : PRODUCT_CONFLICT)
   if (error.status !== 400) return error
   const entries = Object.entries(error.fieldErrors)
   if (!entries.length) return error

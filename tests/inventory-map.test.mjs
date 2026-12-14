@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { ApiError, configureClient } from '../src/api/client.ts'
 import { authApi, inventoryApi, ordersApi } from '../src/api/resources.ts'
 import { createMockFetcher, parseSelection } from '../src/api/mock/fetcher.ts'
-import { MOCK_ACCOUNTS, MOCK_PASSWORDS } from '../src/api/mock/seed.ts'
+import { MOCK_ACCOUNTS, MOCK_PASSWORDS, SEED_STAFF_PERMISSIONS } from '../src/api/mock/seed.ts'
 import {
   BLOCKED_LABEL, ITEM_STATUSES, LIST_SORT, REMOVE_GONE, REMOVE_LOCKED, REMOVE_STALE, RESERVED_LOCKED, blockedText, boxDescription, boxStatusText, buildColumns, canRemove, columnLabel, columnSaleText,
   compareDispenseOrder, describeRemoveError, headLabel, headState, instantKey, isExpiredBox, loadMachineMap, lockedNextStep, mapColumns, mapOverview,
@@ -129,7 +129,7 @@ test('columns: a failed dispense at the bottom blocks; boxes behind a held head 
   assert.equal(blockedText(failed.state, 1), 'Máy không nhả được hộp này. 1 hộp phía trên phải chờ hộp này được xử lý xong.', 'not "after removing it": it cannot be removed here')
   assert.match(lockedNextStep(false), /báo Quản trị viên/, 'without MAINTENANCE_COMMAND_EXECUTE someone else sends REMOVE_ITEM')
   assert.doesNotMatch(lockedNextStep(true), /báo Quản trị viên/)
-  assert.match(REMOVE_LOCKED, /lệnh cho máy/, 'a failed dispense is taken out by the machine (REMOVE_ITEM), not recorded by hand')
+  assert.match(REMOVE_LOCKED, /nút cổng ở tab Bảo trì/, 'Đợt 4: bowls come out with the gate buttons, not recorded by hand')
   assert.equal(held.state.kind, 'reserved')
   assert.equal(boxStatusText(held.head), 'Đang giữ')
   assert.equal(empty.state.kind, 'empty')
@@ -216,6 +216,8 @@ test('loadMachineMap on the mock: expired head blocks B1, failed dispense and he
   let token = null
   const fetcher = createMockFetcher(parseSelection('all'), { getSearch: () => '', now: () => Date.now(), realFetch: async () => { throw new Error('no network') } })
   configureClient({ baseUrl: '', fetcher, getToken: () => token, onUnauthorized: () => {} })
+  // Đợt 4: STAFF no longer removes boxes by hand; this legacy path is checked with the permission granted back.
+  fetcher.control.setRolePermissions('STAFF', [...SEED_STAFF_PERMISSIONS, 'INVENTORY_REMOVE_EXECUTE'])
   token = (await authApi.login({ email: MOCK_ACCOUNTS.staff, password: MOCK_PASSWORDS.staff })).accessToken
 
   const map = await loadMachineMap(MACHINE)
@@ -238,22 +240,17 @@ test('loadMachineMap on the mock: expired head blocks B1, failed dispense and he
   assert.deepEqual(m1.state, { kind: 'blocked', reason: 'dispenseFailed', removable: false })
   assert.equal(m1.summary.headStatus, 'DISPENSE_FAILED')
   assert.equal(m2.state.kind, 'reserved')
-  // Their history matches (FE 4.4): RESERVE then ADJUSTMENT to DISPENSE_FAILED; RESERVE for the held box.
+  // Their history matches (FE 4.4): ADJUSTMENT to DISPENSE_FAILED after the load; the hold itself is not listed (BE spec 9d).
   const failedHistory = await inventoryApi.history({ inventoryItemId: m1.head.id })
-  assert.deepEqual(failedHistory.content.map(row => [row.type, row.statusBefore ?? null, row.statusAfter]), [['ADJUSTMENT', 'RESERVED', 'DISPENSE_FAILED'], ['RESERVE', 'AVAILABLE', 'RESERVED'], ['LOAD', null, 'AVAILABLE']])
-  assert.deepEqual((await inventoryApi.history({ inventoryItemId: m2.head.id })).content.map(row => row.type), ['RESERVE', 'LOAD'])
+  assert.deepEqual(failedHistory.content.map(row => [row.type, row.statusBefore ?? null, row.statusAfter]), [['ADJUSTMENT', 'RESERVED', 'DISPENSE_FAILED'], ['LOAD', null, 'AVAILABLE']], 'no RESERVE row (BE spec 9d)')
+  assert.deepEqual((await inventoryApi.history({ inventoryItemId: m2.head.id })).content.map(row => row.type), ['LOAD'], 'the held box: its hold is not listed')
   // Their orders exist (history "Mở đơn hàng" opens them): a failed dispense and a paid order still holding A2's box.
   const failedOrder = await ordersApi.get(failedHistory.content[0].referenceId)
   assert.equal(failedOrder.status, 'DISPENSE_FAILED')
   assert.equal(failedOrder.machineId, '20000000-0000-0000-0000-000000000002')
   assert.equal(failedOrder.items[0].allocations[0].inventoryItemId, m1.head.id)
   assert.equal(failedHistory.content[0].reason, 'DISPENSE_TIMEOUT')
-  const heldRef = (await inventoryApi.history({ inventoryItemId: m2.head.id })).content[0].referenceId
-  const heldOrder = await ordersApi.get(heldRef)
-  assert.equal(heldOrder.status, 'PAID')
-  assert.equal(heldOrder.items[0].allocations[0].status, 'RESERVED')
-  assert.equal(heldOrder.items[0].allocations[0].inventoryItemId, m2.head.id)
-  // RESERVE and LOAD rows carry no reason, like the backend.
+  // LOAD rows carry no reason, like the backend.
   assert.ok(failedHistory.content.filter(row => row.type !== 'ADJUSTMENT').every(row => row.reason == null))
   // The remove API refuses the failed dispense, as the locked button says.
   await assert.rejects(inventoryApi.remove(m1.head.id, { workOrderId: WO3, reason: 'Thử' }), error => error.status === 409)

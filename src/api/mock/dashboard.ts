@@ -10,12 +10,13 @@ import { machineView, permissionsOfUser, presentItems } from './handlers.ts'
 import type { MockItem, MockStore } from './seed.ts'
 import { refundCandidates } from './refunds.ts'
 import { readScope, salesSummary } from './revenue.ts'
-import { MOCK_LOW_STOCK_THRESHOLD } from './work-orders.ts'
+import { thresholdOf } from './stock.ts'
 import type { components } from '../schema'
 import { addDays, dueInstant, vietnamDate } from '../../admin/maintenance-schedules.ts'
 
 type S = components['schemas']
-const UNFINISHED = ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'PENDING_REVIEW']
+// PENDING_REVIEW only on rows from before V33 (no review step any more).
+const UNFINISHED = ['OPEN', 'ASSIGNED', 'ACCEPTED', 'IN_PROGRESS', 'PENDING_REVIEW']
 const expired = (item: MockItem, now: number) => Date.parse(item.expiresAt) <= now
 
 /** Bowls of a slot the kiosk can sell now: none when the head is blocked (expired or DISPENSE_FAILED). */
@@ -51,8 +52,7 @@ export function dashboardOverview(ctx: HandlerContext): S['DashboardOverviewResp
   }
   const unfinished = store.workOrders.filter(order => UNFINISHED.includes(order.status))
   const workOrders: S['WorkOrders'] = {
-    open: count(unfinished, order => order.status === 'OPEN' || order.status === 'ASSIGNED'), inProgress: count(unfinished, order => order.status === 'IN_PROGRESS'),
-    // PENDING_REVIEW is unfinished (assignedToMe) but never overdue (docs/work-order-evidence.md).
+    open: count(unfinished, order => order.status === 'OPEN' || order.status === 'ASSIGNED' || order.status === 'ACCEPTED'), inProgress: count(unfinished, order => order.status === 'IN_PROGRESS'),
     overdue: count(unfinished, order => order.status !== 'PENDING_REVIEW' && !!order.dueAt && Date.parse(order.dueAt) < now), assignedToMe: count(unfinished, order => order.assigneeId === ctx.user?.id),
     pendingReview: count(unfinished, order => order.status === 'PENDING_REVIEW'),
   }
@@ -60,7 +60,7 @@ export function dashboardOverview(ctx: HandlerContext): S['DashboardOverviewResp
   const slots = store.slots.filter(slot => serving.has(slot.machineId!))
   const endOfToday = Date.parse(dueInstant(addDays(vietnamDate(now), 1)))
   const stock: S['Stock'] = {
-    lowStockSlots: count(slots, slot => slot.status === 'ACTIVE' && sellableInSlot(store, slot.id!, now) <= MOCK_LOW_STOCK_THRESHOLD),
+    lowStockSlots: count(slots, slot => slot.status === 'ACTIVE' && sellableInSlot(store, slot.id!, now) <= thresholdOf(store, slot)),
     blockedSlots: count(slots, slot => slot.status === 'ERROR' || presentItems(store, slot.id!)[0]?.status === 'DISPENSE_FAILED'),
     bowlsExpiringToday: slots.reduce((sum, slot) => sum + count(presentItems(store, slot.id!), item => !expired(item, now) && Date.parse(item.expiresAt) < endOfToday), 0),
   }

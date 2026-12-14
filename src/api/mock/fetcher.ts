@@ -9,9 +9,9 @@ import type { HandlerContext, KioskSimulation, Policy, RaiseAlertInput } from '.
 import { expireSince, readScenario, scenarioApplies } from './scenario.ts'
 import type { Scenario, ScenarioStorage } from './scenario.ts'
 import { createStore } from './seed.ts'
-import type { MockAlert, MockUser } from './seed.ts'
+import type { MockAlert, MockStore, MockUser } from './seed.ts'
 
-export const MOCK_GROUPS = ['auth', 'users', 'products', 'machines', 'slots', 'kiosk-credentials', 'batches', 'inventory', 'orders', 'payments', 'webhook-logs', 'kiosk', 'roles', 'alerts', 'telemetry', 'tickets', 'maintenance-schedules', 'maintenance-commands', 'pricing', 'customer-reports', 'refunds', 'reports', 'dashboard', 'audit-logs'] as const
+export const MOCK_GROUPS = ['auth', 'users', 'products', 'machines', 'slots', 'kiosk-credentials', 'batches', 'inventory', 'orders', 'payments', 'webhook-logs', 'kiosk', 'alerts', 'telemetry', 'tickets', 'maintenance-schedules', 'maintenance-commands', 'pricing', 'customer-reports', 'refunds', 'reports', 'dashboard', 'audit-logs', 'notifications'] as const
 export type MockGroup = (typeof MOCK_GROUPS)[number]
 
 export interface MockSelection { all: boolean; groups: MockGroup[]; unknown: string[] }
@@ -26,8 +26,10 @@ export const isMockEnabled = (selection: MockSelection) => selection.all || sele
 
 const TOP_LEVEL_GROUPS: Record<string, MockGroup> = {
   auth: 'auth', users: 'users', products: 'products', machines: 'machines', 'product-batches': 'batches',
+  // Đợt 4 (ĐX-9): GET /batches/options (the pickers of batches).
+  batches: 'batches',
   inventory: 'inventory', orders: 'orders', payments: 'payments', 'payment-webhook-logs': 'webhook-logs', kiosk: 'kiosk',
-  roles: 'roles', permissions: 'roles', 'audit-logs': 'audit-logs',
+  'audit-logs': 'audit-logs',
   // Alerts of backend #58 (api.yaml); POST /alerts/{id}/work-orders belongs here too.
   alerts: 'alerts',
   // Refunds of backend #72 (api.yaml): candidates, list, summary; POST /payments/{id}/refund belongs here too.
@@ -46,6 +48,10 @@ const TOP_LEVEL_GROUPS: Record<string, MockGroup> = {
   reports: 'reports',
   // Dashboard of backend #76 (GET /dashboard/overview).
   dashboard: 'dashboard',
+  // Đợt 2 (ĐX-8): portal notifications with their target page.
+  notifications: 'notifications',
+  // Đợt 2 (ĐX-4): the default low-stock threshold.
+  'inventory-settings': 'inventory',
 }
 
 export function groupOf(path: string): MockGroup | null {
@@ -57,6 +63,8 @@ export function groupOf(path: string): MockGroup | null {
   // Backend #78: pairing codes go with the kiosk keys; the public exchange is the tablet's call, so it goes with the kiosk.
   if (/^\/machines\/[^/]+\/kiosk-pairing-codes(\/|$)/.test(path)) return 'kiosk-credentials'
   if (/^\/public\/kiosk-pairings\/?$/.test(path)) return 'kiosk'
+  // Đợt 2 (ĐX-4): the stock map of a machine goes with the inventory.
+  if (/^\/machines\/[^/]+\/stock-map\/?$/.test(path)) return 'inventory'
   if (/^\/machines\/[^/]+\/slots(\/|$)/.test(path)) return 'slots'
   // Backend #72: recording a refund belongs with GET /refunds, not with the payments.
   if (/^\/payments\/[^/]+\/refund\/?$/.test(path)) return 'refunds'
@@ -82,6 +90,10 @@ export interface MockOptions {
   /** Delay before a kiosk QR counts as paid; the `pending` scenario turns this off. */
   autoPayMs: number
   dispenseMs: number
+  /** Data saved in the browser by an earlier visit (./persist.ts); a fresh seed when absent. */
+  initialStore?: MockStore | null
+  /** Called after every mocked request (the store may have changed): used to save it in the browser. */
+  afterRequest?: () => void
 }
 
 const API_PREFIX = '/api/v1'
@@ -167,6 +179,8 @@ function emptied(data: unknown): unknown {
 
 /** Mock-only controls for tests and demos (never in a production build: this module is only loaded with VITE_API_MOCK). */
 export interface MockControl {
+  /** Replaces a role's permission set (the backend's role table has no screen since ĐX-2; tests change it here). */
+  setRolePermissions: (role: 'ADMIN' | 'STAFF', permissions: readonly string[]) => void
   raiseAlert: (input?: RaiseAlertInput) => MockAlert
   /** The machine (id or code) sends a last message now, then goes silent; returns that lastSeenAt. */
   stopHeartbeat: (machine: string) => string | null
@@ -180,7 +194,7 @@ export interface MockControl {
   /** An administrator creates a pairing code for a machine (id or code, default the first): returns `XXXX-XXXX` (backend #78). */
   createPairingCode: (machine?: string) => string
 }
-export type MockFetcher = typeof fetch & { control: MockControl }
+export type MockFetcher = typeof fetch & { control: MockControl; store: MockStore }
 /** Kept for the FM5 kiosk tests: `window.__freshvendMock`. */
 export type MockControls = Pick<MockControl, 'payKioskOrder'>
 
@@ -196,7 +210,7 @@ export function createMockFetcher(selection: MockSelection, overrides: Partial<M
   const options: MockOptions = {
     realFetch: (...args) => fetch(...args), getSearch: () => '', storage: null, latencyMs: 0, slowMs: 3000, now: () => Date.now(), autoPayMs: 15_000, dispenseMs: 4_000, ...overrides,
   }
-  const store = createStore(options.now())
+  const store = options.initialStore ?? createStore(options.now())
   // Backend #78: a kiosk reloaded in this tab finds its key and open order again (kiosk-session.ts).
   restoreKioskSession(store, options.storage)
   const enabledGroups = new Set<string>(selection.groups)
@@ -272,6 +286,11 @@ export function createMockFetcher(selection: MockSelection, overrides: Partial<M
       options: kioskSimulation(options, readScenario(options.getSearch(), options.storage)),
     }),
     requests: (prefix = '') => requestLog.filter(entry => entry.path.startsWith(prefix)).map(entry => ({ ...entry })),
+    setRolePermissions: (role, permissions) => {
+      const target = store.roles.find(candidate => candidate.name === role)
+      if (!target) throw new Error(`Không có vai trò ${role}`)
+      target.permissions = [...permissions].sort()
+    },
     raiseAlert: input => raiseAlert(store, options.now(), input),
     stopHeartbeat: machine => setHeartbeat(store, options.now(), machine, false),
     resumeHeartbeat: machine => setHeartbeat(store, options.now(), machine, true),
@@ -320,12 +339,15 @@ export function createMockFetcher(selection: MockSelection, overrides: Partial<M
         return errorResponse(simulated.status, message, fullPath, now, fields)
       }
       const reply = dispatch(method, path, url.searchParams, new Headers(init?.headers), body, kioskSimulation(options, current))
+      options.afterRequest?.()
       return successResponse(scenario?.name === 'empty' && method === 'GET' ? { ...reply, data: emptied(reply.data) } : reply, now)
     } catch (error) {
+      // A refused request may still have moved time-driven state (orders, commands): save too.
+      if (error instanceof MockHttpError) options.afterRequest?.()
       if (error instanceof MockHttpError) return errorResponse(error.status, error.message, fullPath, now, error.fieldErrors, error.headers)
       console.error('[mock] handler failed', error)
       return errorResponse(500, 'An unexpected error occurred', fullPath, now)
     }
   }
-  return Object.assign(fetcher, { control })
+  return Object.assign(fetcher, { control, store })
 }
