@@ -6,7 +6,7 @@
 // last read (stale → 409 STALE_VERSION). Plans are never deleted: they are deactivated and activated again.
 // The calendar helpers below are shared with the revenue screens (business days in Vietnam).
 import { ApiError } from '../api/client.ts'
-import type { ChecklistItemInput, CreateMaintenancePlanBody, MaintenancePlan, MaintenancePlanListQuery, PlanChecklistItem, RepeatUnit, UpdateMaintenancePlanBody, WorkOrderPriority } from '../api/resources.ts'
+import type { ChecklistItemInput, CreateMaintenancePlanBody, MaintenancePlan, MaintenancePlanListQuery, PlanChecklistItem, RepeatUnit, ReplaceChecklistBody, UpdateMaintenancePlanBody, WorkOrder, WorkOrderPriority } from '../api/resources.ts'
 import { oneOf, uuidParam } from '../lib/table-query.ts'
 import { ValidationError, errorCode } from './form-error.ts'
 
@@ -368,6 +368,38 @@ export function checklistBody(items: readonly ChecklistDraftItem[]): { items: Ch
 /** Whether the edited template differs from the saved one (order, text, flags); an unchanged template is not sent. */
 export function checklistChanged(saved: readonly PlanChecklistItem[] | null | undefined, items: readonly ChecklistDraftItem[]): boolean {
   return JSON.stringify(checklistBody(checklistDraft(saved)).items) !== JSON.stringify(checklistBody(items).items)
+}
+
+// ---- checklist of the work order generated in the same save
+// The server generates the due work order inside POST / PATCH (Issue #101, `generatedWorkOrder`), before the sheet sends
+// PUT /checklist; that work order would start without the template (later generations copy it). Until the check-in
+// the sheet gives it the same items with PUT /work-orders/{id}/checklist.
+
+const BEFORE_CHECK_IN = ['OPEN', 'ASSIGNED', 'ACCEPTED']
+
+/** Id of the work order this save generated, while its checklist can still be replaced (before the check-in). */
+export function generatedBeforeCheckIn(plan: Pick<MaintenancePlan, 'generatedWorkOrder'> | null | undefined): string | undefined {
+  const order = plan?.generatedWorkOrder
+  return order?.id && BEFORE_CHECK_IN.includes(order.status ?? '') ? order.id : undefined
+}
+
+export interface WorkOrderChecklistApi {
+  get: (workOrderId: string) => Promise<WorkOrder>
+  replaceChecklist: (workOrderId: string, body: ReplaceChecklistBody) => Promise<WorkOrder>
+}
+
+/**
+ * Gives the work order the template's items (with its version) when it still differs and is before the check-in:
+ * 'copied', 'same' (already has them) or 'started' (checked in meanwhile, left as it is).
+ */
+export async function copyChecklistToWorkOrder(api: WorkOrderChecklistApi, workOrderId: string, items: readonly ChecklistItemInput[]): Promise<'copied' | 'same' | 'started'> {
+  const order = await api.get(workOrderId)
+  if (!BEFORE_CHECK_IN.includes(order.status ?? '')) return 'started'
+  const current = [...(order.checklist ?? [])].sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+    .map(item => ({ label: (item.label ?? '').trim(), required: item.required ?? true, photoRequired: item.photoRequired ?? false }))
+  if (JSON.stringify(current) === JSON.stringify(items)) return 'same'
+  await api.replaceChecklist(workOrderId, { version: order.version!, items: [...items] })
+  return 'copied'
 }
 
 /** Short summary of a plan's template for the list: "Chưa có checklist", "3 mục · 1 cần ảnh". */

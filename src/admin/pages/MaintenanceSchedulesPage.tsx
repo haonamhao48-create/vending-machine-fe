@@ -4,14 +4,15 @@
 // API: /maintenance-plans of api-contract/api.yaml (backend #70). The server creates the MAINTENANCE work order
 // `leadDays` before the due day and moves the due day after it is done; PATCH carries the version (stale → 409, reload).
 // Checklist template (backend #82): edited in the same sheet and saved with PUT /maintenance-plans/{id}/checklist after
-// the plan itself (create / PATCH); every work order generated afterwards gets a copy. The list shows its item count.
+// the plan itself (create / PATCH); every work order generated afterwards gets a copy. A work order the create / PATCH
+// generated itself (due at once) is given the same items with PUT /work-orders/{id}/checklist. The list shows its item count.
 // Column task templates (backend #93): same way, PUT /maintenance-plans/{id}/tasks after the checklist; a plan with
 // templates only goes to a default assignee who operates the machine (else its work orders are created unassigned).
 import { ArrowDown, ArrowUp, CalendarPlus, ListPlus, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { ApiError } from '../../api/client.ts'
-import { maintenancePlansApi } from '../../api/resources.ts'
+import { maintenancePlansApi, workOrderEvidenceApi, workOrdersApi } from '../../api/resources.ts'
 import type { MaintenancePlan, RepeatUnit, WorkOrder } from '../../api/resources.ts'
 import { Button } from '../../components/ui/button.tsx'
 import { FilterBar } from '../../components/ui/filter-bar.tsx'
@@ -26,8 +27,8 @@ import { machinePath } from '../alerts.ts'
 import { Badge, ConfirmDialog, DataTable, FormSheet, Link, PAGE_SIZE, PageHead, Pagination, SelectFilter, useDialog, useForm } from '../kit.tsx'
 import type { Column } from '../kit.tsx'
 import {
-  CHECKLIST_LIMITS, checklistBody, checklistChanged, checklistDraft, checklistField, checklistSummary, describeChecklistError, moveChecklistItem,
-  newChecklistItem, validateChecklist,
+  CHECKLIST_LIMITS, checklistBody, checklistChanged, checklistDraft, checklistField, checklistSummary, copyChecklistToWorkOrder, describeChecklistError,
+  generatedBeforeCheckIn, moveChecklistItem, newChecklistItem, validateChecklist,
   PLAN_LIMITS, REPEAT_OPTIONS, SCHEDULES_MISSING, SCHEDULE_ACTIVE_OPTIONS, SCHEDULE_FILTER_KEYS, createScheduleBody, dueInfo, dueLabel, formatDay, intervalText,
   isStaleSchedule, leadText, newScheduleValues, previewFirstDue, readScheduleFilters, scheduleActionError, scheduleListQuery, scheduleValues,
   schedulesAvailability, updateScheduleBody, validateSchedule, vietnamDate,
@@ -206,11 +207,21 @@ function ScheduleSheet({ plan, close, saved, reload }: { plan?: MaintenancePlan;
         if (isStaleSchedule(error, action)) { reload(); close(); toast.error(errorText(scheduleActionError(error, action)), { description: values.title.trim() }) }
         throw scheduleActionError(error, action)
       }
+      // A due plan gets its work order inside the create / PATCH, before the template below is saved.
+      const generated = generatedBeforeCheckIn(result) ?? generatedBeforeCheckIn(stored)
+      const generatedCode = result.generatedWorkOrder?.code ?? stored?.generatedWorkOrder?.code
       if (checklistChanged(result.checklist, checklist)) {
         try { result = await maintenancePlansApi.replaceChecklist(result.id!, checklistBody(checklist)) } catch (error) {
           // The plan itself is saved: keep it, refresh the list behind the sheet, and let the person retry the checklist.
           setStored(result); reload()
           throw describeChecklistError(error)
+        }
+        if (generated) {
+          try { await copyChecklistToWorkOrder({ get: workOrdersApi.get, replaceChecklist: workOrderEvidenceApi.replaceChecklist }, generated, checklistBody(checklist).items) } catch {
+            toast.warning(`Phiếu ${generatedCode ?? 'vừa tạo'} chưa nhận được checklist`, {
+              description: 'Lịch và checklist mẫu đã lưu. Mở phiếu đó và bấm “Thêm danh sách kiểm tra” trước khi nhân viên check-in.', duration: 20_000,
+            })
+          }
         }
       }
       if (planTasksChanged(result.tasks, tasks)) {
