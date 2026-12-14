@@ -47,7 +47,7 @@ import { useAttachments, useEvidenceViewer } from '../work-order-evidence-hooks.
 import { PhotoPicker } from '../check-photos.tsx'
 import { useBatchOptions, useProductOptions } from '../options.ts'
 import {
-  NEW_LINE, RESTOCK_STEPS, STEP_LABELS, bowls, describeCompleteError, describeLineLoadError, describePlanError, freeSpaceOf, planLimitOf, planLimitText,
+  NEW_LINE, RESTOCK_STEPS, STEP_LABELS, bowls, describeCompleteError, describeLineLoadError, describePlanError, freeSpaceOf, loadOverFreeText, planLimitOf, planLimitText,
   removalRequiredText, removalTaskText,
   differenceText, leftToLoad, lineBatchText, lineInputBody, linkedAttention, reconcile, removedText, restockCompleteBody, typedLoad,
   restockStep, shownStep, stepProgress, stepState, updateLineBody, validateLine, varianceField,
@@ -245,7 +245,7 @@ function RestockRun({ ticket, reloadTicket, back }: { ticket: WorkOrder; reloadT
           {step === 'operate' && <OperateStep lines={lines} slots={slots.data?.content} summaries={summaries} readOnly={readOnly}
             block={commandBlock} control={control} next={() => go('count')} />}
           {step === 'count' && <CountStep ticketId={ticketId} lines={lines} readOnly={!canLoad} back={() => go('operate')}
-            saved={() => { go('reconcile'); refresh(); reloadTicket() }} />}
+            saved={() => { go('reconcile'); refresh(); reloadTicket() }} reload={() => { refresh(); reloadTicket() }} />}
           {step === 'reconcile' && <ReconcileStep ticket={ticket} lines={lines} readOnly={readOnly} back={() => go('operate')}
             completed={() => { reloadTicket(); refresh() }} stale={() => { setChosen(null); reloadTicket(); refresh() }} />}
           {step === 'done' && <DoneStep ticket={ticket} lines={lines} view={view.data} machine={machine.data} />}
@@ -380,8 +380,11 @@ function OperateStep({ lines, slots, summaries, readOnly, block, control, next }
   </div>
 }
 
-/** Step 3: the bowls put in each line, from the line's batch (set by the Admin); saved as one load per line. */
-function CountStep({ ticketId, lines, readOnly, back, saved }: { ticketId: string; lines: readonly RestockLine[]; readOnly: boolean; back: () => void; saved: () => void }) {
+/**
+ * Step 3: the bowls put in each line, from the line's batch (set by the Admin); saved as one load per line. Every line
+ * is tried; a line the server refuses keeps its count and its reason, and the step stays until every line is saved.
+ */
+function CountStep({ ticketId, lines, readOnly, back, saved, reload }: { ticketId: string; lines: readonly RestockLine[]; readOnly: boolean; back: () => void; saved: () => void; reload: () => void }) {
   const [values, setValues] = useState<Record<string, string>>({})
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [failure, setFailure] = useState('')
@@ -391,31 +394,42 @@ function CountStep({ ticketId, lines, readOnly, back, saved }: { ticketId: strin
     const problems: Record<string, string> = {}
     const counts = lines.map(line => {
       const count = typedLoad(values[line.id ?? ''] ?? '')
+      const free = freeSpaceOf(line)
       if (count === null) problems[line.id ?? ''] = 'Nhập số nguyên từ 0 đến 1000.'
       else if (count > 0 && removalTaskText(line)?.open) problems[line.id ?? ''] = removalRequiredText(line.slotCode ?? undefined)
       else if (count > 0 && !line.batchId) problems[line.id ?? ''] = 'Dòng này chưa có lô: nhờ quản trị viên chọn lô trước.'
+      else if (free !== undefined && count > free) problems[line.id ?? ''] = loadOverFreeText(line.slotCode ?? undefined, free)
       return { line, count: count ?? 0 }
     })
-    if (Object.keys(problems).length) { setErrors(problems); return }
+    if (Object.keys(problems).length) { setErrors(problems); setFailure(''); return }
     setPending(true); setFailure(''); setErrors({})
-    let done = 0
-    try {
-      for (const { line, count } of counts) {
-        if (!count) continue
+    const refused: Record<string, string> = {}
+    let savedLines = 0, savedBowls = 0, stale = false
+    for (const { line, count } of counts) {
+      if (!count) continue
+      try {
         await restockApi.load(ticketId, line.id!, { batchId: line.batchId!, quantity: count, acknowledgeExpiryInversion: true })
-        done += 1
+        savedLines += 1; savedBowls += count
+        setValues(previous => ({ ...previous, [line.id ?? '']: '' }))
+      } catch (error) {
+        const shown = describeLineLoadError(error, count, { slotCode: line.slotCode ?? undefined, batchCode: line.batchCode ?? undefined })
+        refused[line.id ?? ''] = shown.error instanceof ValidationError ? Object.values(shown.error.fieldErrors).join(' ') : errorMessage(shown.error)
+        if (shown.stale) { stale = true; break }
       }
-      toast.success('Đã ghi số tô đã nạp', { description: `${counts.reduce((sum, row) => sum + row.count, 0)} tô cho ${lines.length} dòng.` })
+    }
+    setPending(false)
+    if (!Object.keys(refused).length) {
+      toast.success('Đã ghi số tô đã nạp', { description: `${savedBowls} tô cho ${savedLines} dòng.` })
       saved()
-    } catch (error) {
-      const at = counts.filter(row => row.count > 0)[done]
-      const shown = describeLineLoadError(error, at?.count, { slotCode: at?.line.slotCode ?? undefined, batchCode: at?.line.batchCode ?? undefined })
-      const text = shown.error instanceof ValidationError ? Object.values(shown.error.fieldErrors).join(' ') : errorMessage(shown.error)
-      if (at) setErrors({ [at.line.id ?? '']: text }); else setFailure(text)
-      if (done) setFailure(`Đã ghi ${done} dòng trước đó; dòng ngăn ${at?.line.slotCode ?? ''} chưa ghi được. Sửa rồi gửi lại (chỉ nhập phần chưa ghi).`)
-      // #130: a removal task without its result stays on this step (the line explains what to do), unless lines were saved.
-      if (done || (shown.refresh && !shown.removalTaskId)) saved()
-    } finally { setPending(false) }
+      return
+    }
+    setErrors(refused)
+    const left = lines.filter(line => refused[line.id ?? '']).map(line => line.slotCode).join(', ')
+    setFailure(savedLines
+      ? `Đã ghi ${savedLines} dòng (${savedBowls} tô); ngăn ${left} chưa ghi được. Sửa số ở ngăn đó rồi bấm lưu lại (dòng đã ghi để trống).`
+      : `Chưa ghi được số tô nào: ngăn ${left} bị từ chối. Sửa theo hướng dẫn dưới từng ngăn rồi bấm lưu lại.`)
+    reload()
+    if (stale) saved()
   }
   return <div className="grid gap-4 text-[14px]">
     {lines.map(line => <FormField key={line.id} label={`Ngăn ${line.slotCode} · ${line.productName}`} required error={errors[line.id ?? ''] || undefined}

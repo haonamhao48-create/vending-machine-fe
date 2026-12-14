@@ -378,6 +378,10 @@ export function removalTaskText(line: Pick<RestockLine, 'removalTask'>): { text:
   if (task.status === 'DONE') return { text: `${what} trước khi nạp: đã xong.`, open: false }
   return { text: `${what} trước khi nạp: đã bỏ qua, chỉ nạp được vào chỗ trống.`, open: false }
 }
+/** A count above the free space of the column: the server would refuse it (409 SLOT_CAPACITY_EXCEEDED). */
+export const loadOverFreeText = (slotCode: string | undefined, free: number) => free > 0
+  ? `${slotCode ? `Ngăn ${slotCode}` : 'Ngăn'} chỉ còn ${bowls(free)} chỗ trống: nhập tối đa ${free}. Nếu thực tế ngăn còn chỗ, kiểm tra lại số tô đã ghi khi xả ngăn.`
+  : `${slotCode ? `Ngăn ${slotCode}` : 'Ngăn'} đã đầy theo hệ thống nên không nạp thêm được. Nếu thực tế ngăn còn chỗ, kiểm tra lại số tô đã ghi khi xả ngăn.`
 /** Bowls a line can still take right now: the free space of its column (undefined when not known). */
 export const freeSpaceOf = (line: Pick<RestockLine, 'slotStock'>) => (line.slotStock ? Number(line.slotStock.freeSpace) : undefined)
 /** Body of POST .../restock-lines. */
