@@ -39,9 +39,24 @@ export const NOTIFICATION_ACTION_TEXT: Readonly<Record<NotificationType, string>
 export function isAdminPath(path: string | null | undefined): path is string {
   return !!path && /^\/admin(\/|\?|$)/.test(path) && !path.includes('//') && !path.includes('\\') && !/[\s<>"]/.test(path)
 }
+/**
+ * The backend's actionPath (#106) as a page of this web: `/admin/tickets/new?machineId=&alertId=` is the restock sheet
+ * of the tickets page, `/admin/maintenance-schedules/{id}` the schedules list; other paths are kept.
+ */
+export function webPath(path: string): string {
+  const [pathname, search = ''] = path.split('?')
+  if (pathname === '/admin/tickets/new') {
+    const params = new URLSearchParams(search)
+    const next = new URLSearchParams({ new: 'restock' })
+    for (const key of ['machineId', 'alertId']) { const value = params.get(key); if (value) next.set(key, value) }
+    return `/admin/tickets?${next.toString()}`
+  }
+  if (/^\/admin\/maintenance-schedules\/[^/]+$/.test(pathname)) return '/admin/maintenance-schedules'
+  return path
+}
 /** Where a click goes: the backend's actionPath when it is ours, else the page of its target, else nothing. */
 export function notificationTarget(notification: Pick<Notification, 'actionPath' | 'targetType' | 'targetId' | 'alertId' | 'workOrderId'>): string | undefined {
-  if (isAdminPath(notification.actionPath)) return notification.actionPath
+  if (isAdminPath(notification.actionPath)) return webPath(notification.actionPath)
   const id = notification.targetId ? encodeURIComponent(notification.targetId) : undefined
   switch (notification.targetType) {
     case 'ALERT': return id && `/admin/alerts/${id}`

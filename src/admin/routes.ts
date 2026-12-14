@@ -25,6 +25,8 @@ const ROUTES: { pattern: RegExp; page: PageKey; permission: Permission }[] = [
   // Việc của tôi: work orders assigned to the caller, jammed and expired boxes on their machines. STAFF home; an ADMIN
   // has it too for the jobs they take themselves ("Tự làm", ĐX-1).
   { pattern: /^\/admin\/my-work$/, page: 'my-work', permission: 'WORK_ORDER_READ_ASSIGNED' },
+  // Backend #106: a Staff notification opens /admin/my-work/{workOrderId}, the work order's detail page.
+  { pattern: /^\/admin\/my-work\/([^/]+)$/, page: 'ticket-detail', permission: 'WORK_ORDER_READ_ASSIGNED' },
   // O1 (FE 6.5 + 9.2): GET /dashboard/overview of backend #76, DASHBOARD_READ (ADMIN only since Đợt 4).
   { pattern: /^\/admin\/overview$/, page: 'overview', permission: 'DASHBOARD_READ' },
   { pattern: /^\/admin\/users$/, page: 'users', permission: 'USER_READ' },

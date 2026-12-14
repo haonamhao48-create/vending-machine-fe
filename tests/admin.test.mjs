@@ -10,6 +10,9 @@ test('role matrix: STAFF cannot see users, payments or webhook logs', () => {
   assert.deepEqual(labels(['STAFF']), ['my-work', 'tickets', 'maintenance-schedules', 'products', 'batches', 'machines'])
   assert.deepEqual(labels(['ADMIN']), ['overview', 'notifications', 'alerts', 'customer-reports', 'my-work', 'tickets', 'maintenance-schedules', 'products', 'batches', 'inventory', 'machines', 'orders', 'payments', 'refunds', 'reports/revenue', 'users', 'audit-logs', 'webhook-logs'])
   assert.equal(canAccess(['STAFF'], matchRoute('/admin/users').roles), false)
+  // Backend #106: a Staff notification opens /admin/my-work/{id} (or /staff/my-work/{id}), the work order page.
+  assert.deepEqual([matchRoute('/staff/my-work/w1').page, matchRoute('/staff/my-work/w1').id], ['ticket-detail', 'w1'])
+  assert.equal(canAccess(['STAFF'], matchRoute('/admin/my-work/w1').roles), true)
   assert.equal(canAccess(['STAFF'], matchRoute('/admin/payments/abc').roles), false)
   assert.equal(canAccess(['STAFF'], matchRoute('/admin/webhook-logs').roles), false)
   assert.equal(canAccess(['STAFF'], matchRoute('/admin/audit-logs').roles), false)

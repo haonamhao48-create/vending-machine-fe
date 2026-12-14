@@ -36,6 +36,10 @@ async function all(state, account) {
 
 test('a notification opens its own page; an unsafe actionPath falls back to the target', () => {
   assert.equal(notificationTarget({ actionPath: '/admin/tickets?new=restock&machineId=m', targetType: 'ALERT', targetId: 'a' }), '/admin/tickets?new=restock&machineId=m')
+  // Backend #106 paths.
+  assert.equal(notificationTarget({ actionPath: '/admin/tickets/new?machineId=m&from=low-stock&alertId=a', targetType: 'ALERT', targetId: 'a' }), '/admin/tickets?new=restock&machineId=m&alertId=a')
+  assert.equal(notificationTarget({ actionPath: '/admin/maintenance-schedules/p1', targetType: 'MAINTENANCE_PLAN', targetId: 'p1' }), '/admin/maintenance-schedules')
+  assert.equal(notificationTarget({ actionPath: '/admin/my-work/w1', targetType: 'WORK_ORDER', targetId: 'w1' }), '/admin/my-work/w1')
   for (const bad of ['https://evil.test/admin', '//evil.test', '/admin\\x', '/admin/x y', '/kiosk', '/administrator', '/admin/"x']) {
     assert.equal(isAdminPath(bad), false, bad)
   }
