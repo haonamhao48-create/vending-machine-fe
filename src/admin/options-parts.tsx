@@ -18,7 +18,7 @@ const SEARCH_HINT: Record<OptionKind, string> = {
 }
 
 /** What was typed, sent once the person stops typing for a moment. */
-function useSettled(value: string): string {
+export function useSettled(value: string): string {
   const [settled, setSettled] = useState(value)
   useEffect(() => {
     const timer = setTimeout(() => setSettled(value), SEARCH_DELAY_MS)

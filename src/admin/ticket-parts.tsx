@@ -16,6 +16,7 @@ import { cn } from '../lib/cn.ts'
 import { formatDateTime } from '../lib/format.ts'
 import { ConfirmDialog, FormSheet, Link, useForm } from './kit.tsx'
 import { useMachineOptions, useProductOptions, useStaffOptions } from './options.ts'
+import { StaffCombobox } from './staff-combobox.tsx'
 import { NEW_LINE, manualRestockLines, planConflictText, restockPath, suggestionText } from './restock.ts'
 import type { LineValues } from './restock.ts'
 import { errorMessage, useApi } from './useApi.ts'
@@ -117,11 +118,7 @@ export function AssignSheet(props: ActionProps) {
     {operateWarning(ticket) && <p role="alert" className="mb-3 rounded-lg border border-status-warning-foreground/30 bg-status-warning px-3.5 py-2.5 text-[13px] text-status-warning-foreground">{operateWarning(ticket)}</p>}
     <FormField label="Nhân viên phụ trách" required error={form.errors.assigneeId} className="mb-2"
       hint={staffHint(canUsers, staff, 'Chưa có tài khoản nhân viên đang hoạt động. Tạo ở màn Tài khoản.')}>
-      <NativeSelect value={form.values.assigneeId} className="max-sm:h-11 max-sm:text-base" onChange={event => form.set('assigneeId')(event.target.value)}>
-        <option value="">Chọn nhân viên…</option>
-        {ticket.assignee?.id && !staff.options.some(option => option.value === ticket.assignee?.id) && <option value={ticket.assignee.id}>{assigneeText(ticket)}</option>}
-        {staff.options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-      </NativeSelect>
+      <StaffCombobox value={form.values.assigneeId} enabled={canUsers} empty={null} currentLabel={ticket.assignee?.id ? assigneeText(ticket) : undefined} onChange={form.set('assigneeId')} />
     </FormField>
   </FormSheet>
 }
@@ -416,6 +413,10 @@ export function CreateTicketSheet({ initial = NEW_TICKET, alertId, close, create
     <FormField label={fromSuggestions ? 'Tiêu đề (không bắt buộc)' : 'Tiêu đề'} required={!fromSuggestions} error={errors.title} className="mb-4">
       <Input value={values.title} maxLength={TICKET_LIMITS.title} className="max-sm:h-11 max-sm:text-base" onChange={event => form.set('title')(event.target.value)} />
     </FormField>
+    <FormField label="Người phụ trách (không bắt buộc)" error={errors.assigneeId} className="mb-4"
+      hint={!canUsers ? 'Tài khoản này không có quyền xem danh sách nhân viên; phiếu ở trạng thái Chưa phân công, phân công sau.' : staff.error ? 'Không tải được danh sách nhân viên; có thể phân công sau.' : 'Bấm để chọn hoặc gõ tên, email để tìm. Để trống thì phiếu ở trạng thái Chưa phân công.'}>
+      <StaffCombobox value={values.assigneeId} enabled={canUsers} empty="Chưa phân công" onChange={form.set('assigneeId')} />
+    </FormField>
     {!fromSuggestions && <FormField label="Mô tả (không bắt buộc)" error={errors.description} className="mb-4">
       <Textarea value={values.description} maxLength={TICKET_LIMITS.description} className="max-sm:text-base" onChange={event => form.set('description')(event.target.value)} />
     </FormField>}
@@ -429,13 +430,6 @@ export function CreateTicketSheet({ initial = NEW_TICKET, alertId, close, create
         className="col-span-full mb-4" onChange={form.set('dueAt')} />
     </div>
     {!fromSuggestions && values.machineId && <TaskRows machineId={values.machineId} tasks={tasks} setTasks={setTasks} />}
-    <FormField label="Người phụ trách (không bắt buộc)" error={errors.assigneeId} className="mb-4"
-      hint={!canUsers ? 'Tài khoản này không có quyền xem danh sách nhân viên; phiếu ở trạng thái Chưa phân công, phân công sau.' : staff.error ? 'Không tải được danh sách nhân viên; có thể phân công sau.' : staff.loading ? 'Đang tải danh sách nhân viên…' : 'Để trống thì phiếu ở trạng thái Chưa phân công.'}>
-      <NativeSelect value={values.assigneeId} className="max-sm:h-11 max-sm:text-base" onChange={event => form.set('assigneeId')(event.target.value)}>
-        <option value="">Chưa phân công</option>
-        {staff.options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-      </NativeSelect>
-    </FormField>
   </FormSheet>
 }
 
