@@ -63,6 +63,11 @@ export function dueInstant(date: string): string {
   return new Date(Date.parse(`${date}T00:00:00Z`) - VIETNAM_OFFSET_MS).toISOString()
 }
 /** `dd/MM/yyyy` of a calendar day (no time zone shift: it already is a Vietnam day). */
+/** N9: plans that are on before switched-off ones, each group in the backend's order (due day first). */
+export function activeFirst<T extends { active?: boolean }>(plans: readonly T[]): T[] {
+  return [...plans.filter(plan => plan.active), ...plans.filter(plan => !plan.active)]
+}
+
 export function formatDay(date: string | null | undefined): string {
   return isDateString(date) ? `${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}` : '—'
 }

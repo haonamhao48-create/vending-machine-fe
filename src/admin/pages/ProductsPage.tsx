@@ -133,7 +133,7 @@ function ProductSheet({ product, close, done }: { product?: Product; close: () =
     : 'Lớn hơn 0, tối đa 2 chữ số thập phân, ví dụ 35000 hoặc 35.000.'
 
   return <FormSheet title={editing ? 'Sửa sản phẩm' : 'Thêm sản phẩm'} submitLabel={editing ? 'Lưu thay đổi' : 'Thêm sản phẩm'}
-    successMessage={editing ? 'Đã lưu thay đổi' : 'Đã thêm sản phẩm'} close={close} onFieldErrors={form.setErrors}
+    successMessage={editing ? 'Đã lưu thay đổi' : 'Đã thêm sản phẩm'} successDescription={values.name.trim() || null} close={close} onFieldErrors={form.setErrors}
     description={editing
       ? <>{product.name}. Sửa tên, mô tả, giá và ảnh; SKU không đổi được. Ngừng bán hoặc mở bán lại ở cột Thao tác.</>
       : 'Sản phẩm mới ở trạng thái Đang bán. SKU không đổi được sau khi tạo.'}
@@ -186,6 +186,7 @@ function StatusConfirm({ product, close, done }: { product: Product; close: () =
   const action = statusAction(product.status)
   const stopping = action.next === 'INACTIVE'
   return <ConfirmDialog title={`${action.label} “${product.name}”?`} confirmLabel={action.label} danger={stopping} close={close}
+    successDescription={`${product.name} (${product.sku})`}
     message={stopping
       ? <>Sản phẩm <strong className="font-medium text-foreground">{product.sku}</strong> sẽ không hiện trên kiosk và không tạo lô hay nạp hộp mới được. Hộp đã nạp vẫn ở trong ngăn; lịch sử lô, tồn kho và đơn hàng được giữ nguyên. Có thể mở bán lại bất cứ lúc nào.</>
       : <>Sản phẩm <strong className="font-medium text-foreground">{product.sku}</strong> sẽ bán lại được trên kiosk với giá hiện tại {formatPrice(product.price)}, và được dùng để tạo lô, nạp hộp mới.</>}

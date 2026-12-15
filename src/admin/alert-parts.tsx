@@ -16,7 +16,7 @@ import { notifyAlertsChanged } from './alert-bell.ts'
 import type { AlertAction, AlertScreen, AlertWorkOrderValues } from './alerts.ts'
 import {
   NEW_ALERT_WORK_ORDER, RESOLUTION_NOTE_MAX, TICKETS_AVAILABLE, TICKET_ADMIN_ONLY_TEXT, TICKET_PENDING_TEXT, WORK_ORDER_LIMITS, WORK_ORDER_PRIORITIES,
-  WORK_ORDER_PRIORITY_LABELS, WORK_ORDER_TYPES, WORK_ORDER_TYPE_LABELS, alertActionError, alertTypeLabel, alertWorkOrderBody, handlingSteps, isConflict,
+  WORK_ORDER_PRIORITY_LABELS, WORK_ORDER_TYPES, WORK_ORDER_TYPE_LABELS, alertActionError, alertDefaultType, alertDetailText, alertHeadline, alertTypeLabel, alertWorkOrderBody, handlingSteps, isConflict,
   resolveBody, validateAlertWorkOrder, workOrderDefaults, workOrderError, workOrderPath,
 } from './alerts.ts'
 import { ConfirmDialog, FormSheet, Link, useDialog, useForm } from './kit.tsx'
@@ -53,7 +53,7 @@ export function AcknowledgeDialog(props: ActionProps) {
   return <ConfirmDialog title="Xác nhận đã tiếp nhận cảnh báo?" confirmLabel="Xác nhận" close={close}
     successMessage="Đã xác nhận cảnh báo" successDescription={summary(alert)}
     message={<>
-      <p><strong className="font-medium text-foreground">{summary(alert)}</strong>: {alert.title}</p>
+      <p><strong className="font-medium text-foreground">{summary(alert)}</strong>{alertDetailText(alert) ? `: ${alertDetailText(alert)}` : ''}</p>
       <p className="mt-2!">Hệ thống ghi tài khoản của bạn và thời điểm xác nhận để mọi người biết cảnh báo đã có người xử lý. Không hoàn tác được; khi xử lý xong hãy dùng “Đóng”.</p>
     </>}
     onConfirm={() => act(props, 'acknowledge', () => alertsApi.acknowledge(alert.id))} />
@@ -72,7 +72,7 @@ export function ResolveSheet(props: ActionProps) {
       await act(props, 'resolve', () => alertsApi.resolve(alert.id, resolveBody(note)))
     }}>
     <dl className="mb-4 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-lg border bg-muted/40 px-3.5 py-2.5 text-[13px]">
-      <dt className="text-muted-foreground">Cảnh báo</dt><dd>{alertTypeLabel(alert.type)}: {alert.title}</dd>
+      <dt className="text-muted-foreground">Cảnh báo</dt><dd>{alertHeadline(alert)}</dd>
       <dt className="text-muted-foreground">Máy</dt><dd className="font-mono">{alert.machineCode}</dd>
       {alert.acknowledgedAt && <><dt className="text-muted-foreground">Đã xác nhận</dt><dd className="break-all">{handlingSteps(alert).find(step => step.key === 'acknowledged')?.by}</dd></>}
     </dl>
@@ -122,7 +122,7 @@ function AlertWorkOrderSheet({ alert, close, created, changed }: { alert: Alert;
       const problems = validateAlertWorkOrder(values, Date.now())
       if (Object.keys(problems).length) form.fail(problems)
       let workOrder: WorkOrder
-      try { workOrder = await alertsApi.createWorkOrder(alert.id, alertWorkOrderBody(values)) } catch (error) {
+      try { workOrder = await alertsApi.createWorkOrder(alert.id, alertWorkOrderBody(values, alert)) } catch (error) {
         const shown = workOrderError(error)
         if (isConflict(error)) {
           close(); changed?.(); notifyAlertsChanged()
@@ -133,7 +133,7 @@ function AlertWorkOrderSheet({ alert, close, created, changed }: { alert: Alert;
       created(workOrder)
     }}>
     <p className="mb-4! rounded-lg border bg-muted/40 px-3.5 py-2.5 text-[13px]">
-      <span className="text-muted-foreground">Cảnh báo: </span>{summary(alert)}{alert.slotCode ? `, ngăn ${alert.slotCode}` : ''}: {alert.title}
+      <span className="text-muted-foreground">Cảnh báo: </span>{summary(alert)}{alert.slotCode ? `, ngăn ${alert.slotCode}` : ''}{alertDetailText(alert) ? `: ${alertDetailText(alert)}` : ''}
     </p>
     <div className="grid grid-cols-2 gap-x-3 max-[480px]:grid-cols-1">
       <FormField label="Loại phiếu" error={errors.type} className="mb-4">
@@ -171,12 +171,12 @@ function SelfAssignDialog({ alert, close, created, changed }: { alert: Alert; cl
   return <ConfirmDialog title="Tự nhận xử lý cảnh báo này?" confirmLabel="Tự làm" close={close}
     successMessage="Đã mở phiếu và nhận việc" successDescription={`${summary(alert)}. Tới máy thì check-in kèm ảnh.`}
     message={<>
-      <p><strong className="font-medium text-foreground">{summary(alert)}</strong>: {alert.title}</p>
+      <p><strong className="font-medium text-foreground">{summary(alert)}</strong>{alertDetailText(alert) ? `: ${alertDetailText(alert)}` : ''}</p>
       <p className="mt-2!">Hệ thống mở phiếu theo cảnh báo (loại, tiêu đề, mức ưu tiên) và giao cho chính bạn ở trạng thái Đã nhận việc. Tới máy thì check-in kèm ảnh, xong thì check-out kèm ảnh và ghi chú.</p>
     </>}
     onConfirm={async () => {
       let workOrder: WorkOrder
-      try { workOrder = await alertsApi.createWorkOrder(alert.id, { selfAssign: true }) } catch (error) {
+      try { workOrder = await alertsApi.createWorkOrder(alert.id, { selfAssign: true, ...(alertDefaultType(alert) ? { type: alertDefaultType(alert) } : {}) }) } catch (error) {
         const shown = workOrderError(error)
         if (isConflict(error)) {
           close(); changed?.(); notifyAlertsChanged()

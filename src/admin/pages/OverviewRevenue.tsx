@@ -104,7 +104,10 @@ export function OverviewCharts({ today, refresh, machineId = '', byMachine = fal
       state={state} charts={charts} link={{ to: report, label: scoped ? 'Mở báo cáo doanh thu của máy' : 'Mở báo cáo doanh thu' }}
       render={data => {
         const buckets = data.series.buckets ?? []
+        // N12e: a chart of zeros says so in words, like the order chart.
+        const empty = buckets.every(bucket => !bucket.netRevenue)
         return <BarChart title={`Doanh thu thuần theo ${unit}`} className="border-0 p-0! shadow-none" room={range.granularity === 'DAY' ? 8 : 6}
+          note={empty ? (scoped ? 'Máy chưa có doanh thu trong khoảng này.' : 'Chưa có doanh thu trong khoảng này (chưa có đơn nào được giao).') : undefined}
           legend="Doanh thu thuần (doanh số sau giảm − hoàn đơn đã giao)" negativeLegend="Âm: tiền hoàn nhiều hơn doanh số"
           bars={buckets.map(bucket => ({ key: bucketKey(bucket), label: bucketLabel(bucket, data.granularity), short: bucketShortLabel(bucket, data.granularity), value: bucket.netRevenue ?? 0 }))}
           format={formatMoney} axis={compactMoney} />

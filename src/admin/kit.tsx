@@ -240,7 +240,7 @@ export function FormDialog({ title, submitLabel = 'Lưu', close, onSubmit, child
   }
   return <dialog ref={ref} aria-labelledby={id} onCancel={event => { if (pending) event.preventDefault(); else close() }}
     className={cn('m-auto max-h-[calc(100dvh-32px)] rounded-[14px] border bg-popover p-0 text-foreground shadow-2xl open:animate-in open:fade-in-0 open:zoom-in-95 backdrop:bg-black/40 motion-reduce:animate-none!', wide ? 'w-[min(820px,calc(100vw-24px))]' : 'w-[min(560px,calc(100vw-24px))]')}>
-    <form ref={formRef} onSubmit={submit} noValidate aria-busy={pending}>
+    <form ref={formRef} onSubmit={submit} onChange={() => { if (message && !pending) setMessage('') }} noValidate aria-busy={pending}>
       <header className="flex items-center justify-between gap-3 border-b px-5 py-4 max-[680px]:px-4 max-[680px]:py-3.5">
         <h2 id={id}>{title}</h2>
         <Button type="button" variant="ghost" size="icon-sm" className="text-xl font-normal text-muted-foreground" aria-label="Đóng" disabled={pending} onClick={close}>×</Button>
@@ -313,7 +313,8 @@ export function FormSheet({ title, description, submitLabel = 'Lưu', successMes
     <SheetContent aria-busy={pending} closeDisabled={pending} onEscapeKeyDown={block} onInteractOutside={event => event.preventDefault()} onCloseAutoFocus={onCloseAutoFocus}
       {...(description ? {} : { 'aria-describedby': undefined })}
       className="gap-0 p-0 motion-reduce:animate-none!">
-      <form ref={formRef} onSubmit={submit} noValidate className="flex h-full min-h-0 flex-col">
+      {/* N5/N20: the form-level alert speaks of the values that were sent; once the user changes one it is stale. */}
+      <form ref={formRef} onSubmit={submit} onChange={() => { if (message && !pending) setMessage('') }} noValidate className="flex h-full min-h-0 flex-col">
         <header className="border-b px-5 py-4 pr-12">
           <SheetTitle className="text-lg">{title}</SheetTitle>
           {description && <SheetDescription className="mt-1">{description}</SheetDescription>}
@@ -357,8 +358,9 @@ function useUnmatchedFieldErrors(formRef: RefObject<HTMLFormElement | null>, set
 }
 
 /** Toast options of a success: the given description, else the dialog title; `null` shows none. */
+/** N2: without a description the dialog title is used, unless it is a question ("Ngừng bán “X”?"), which says nothing once done. */
 function toastDetail(description: string | null | undefined, title: string) {
-  const text = description === undefined ? title : description
+  const text = description === undefined ? (title.trim().endsWith('?') ? null : title) : description
   return text ? { description: text } : undefined
 }
 

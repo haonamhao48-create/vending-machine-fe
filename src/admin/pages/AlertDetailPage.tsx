@@ -8,7 +8,7 @@ import { Button } from '../../components/ui/button.tsx'
 import { formatDateTime } from '../../lib/format.ts'
 import { AcknowledgeDialog, AlertWorkOrderLink, HandledBy, OpenTicketButton, ResolveSheet } from '../alert-parts.tsx'
 import type { DetailFailure } from '../alerts.ts'
-import { ALERTS_MISSING, ALERTS_PATH, ALERT_NOT_FOUND, alertTypeHint, detailFailure, alertTypeLabel, canAcknowledge, canResolve, machinePath } from '../alerts.ts'
+import { ALERTS_MISSING, ALERTS_PATH, ALERT_NOT_FOUND, alertDetailText, alertText, alertTypeHint, detailFailure, alertTypeLabel, canAcknowledge, canResolve, machinePath } from '../alerts.ts'
 import { Badge, ErrorState, Link, Loading, PageHead, useDialog } from '../kit.tsx'
 import { inventoryMapPath } from '../order-detail.ts'
 import { FAULT_CODES, describeFault } from '../telemetry.ts'
@@ -60,7 +60,7 @@ function AlertDetailPage({ alertId }: { alertId: string }) {
   const machine = machinePath(alert.machineId)
   const knownCode = alert.errorCode && Object.hasOwn(FAULT_CODES, alert.errorCode) ? describeFault(alert.errorCode).title : ''
   return <>
-    <PageHead title={`${alertTypeLabel(alert.type)} · máy ${alert.machineCode}`} back={BACK} subtitle={alert.title}
+    <PageHead title={`${alertTypeLabel(alert.type)} · máy ${alert.machineCode}`} back={BACK} subtitle={alertDetailText(alert) || undefined}
       actions={canWrite && canResolve(alert) ? <>
         {canAcknowledge(alert) && <Button type="button" variant="outline" onClick={() => action.open('acknowledge')}>Xác nhận</Button>}
         <Button type="button" onClick={() => action.open('resolve')}>Đóng cảnh báo</Button>
@@ -73,7 +73,7 @@ function AlertDetailPage({ alertId }: { alertId: string }) {
           <dt>Trạng thái</dt><dd><Badge domain="alert" explain value={alert.status} /></dd>
           <dt>Loại</dt><dd>{alertTypeLabel(alert.type)}</dd>
           {alert.errorCode && <><dt>Mã lỗi</dt><dd><span className="font-mono break-all">{alert.errorCode}</span>{knownCode ? <span className="block text-[13px] text-muted-foreground">{knownCode}</span> : null}</dd></>}
-          <dt>Chi tiết</dt><dd className="whitespace-pre-wrap break-words">{alert.message || '—'}</dd>
+          <dt>Chi tiết</dt><dd className="whitespace-pre-wrap break-words">{alertText(alert.message) || '—'}</dd>
           <dt>Phát sinh lúc</dt><dd>{formatDateTime(alert.triggeredAt)}</dd>
           <dt>Máy</dt><dd>{canMachines && machine
             ? <Link to={machine} className={LINK} label={`Máy ${alert.machineCode}, mở chi tiết máy`}><span className="font-mono">{alert.machineCode}</span></Link>

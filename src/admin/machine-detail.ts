@@ -263,7 +263,7 @@ export function describeStatusError(error: unknown): unknown {
   const code = errorCode(error)
   // #91 / #66: activation refused while a column is open or a work order of the machine is in progress.
   if (error.status === 409 && code === 'COLUMN_OPEN') return new ApiError(409, 'Một cột của máy còn mở cổng nên chưa bật máy được. Người làm phiếu đóng cổng bằng nút “Đóng tất cả” ở việc theo cột của phiếu đang làm tại máy rồi thử lại.')
-  if (error.status === 409 && code === 'WORK_ORDER_IN_PROGRESS') return new ApiError(409, 'Máy còn phiếu công việc đang thực hiện hoặc chờ duyệt nên chưa bật được. Duyệt hoặc hủy phiếu đó rồi thử lại.')
+  if (error.status === 409 && code === 'WORK_ORDER_IN_PROGRESS') return new ApiError(409, 'Máy còn phiếu công việc đang thực hiện nên chưa bật được. Người làm check-out phiếu đó (hoặc hủy phiếu) rồi thử lại.')
   if (error.status === 409) return new ApiError(409, STATUS_CONFLICT)
   if (error.status === 404) return new ApiError(404, MACHINE_GONE)
   if (error.status === 400) return new ApiError(400, /unknown request field/i.test(error.message) ? UNKNOWN_FIELD : 'Trạng thái gửi lên không hợp lệ. Hãy tải lại trang rồi thử lại.')

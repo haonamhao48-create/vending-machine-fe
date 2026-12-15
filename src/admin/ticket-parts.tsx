@@ -14,6 +14,7 @@ import { FormField } from '../components/ui/form-field.tsx'
 import { Input, NativeSelect, Textarea } from '../components/ui/input.tsx'
 import { cn } from '../lib/cn.ts'
 import { formatDateTime } from '../lib/format.ts'
+import { navigate } from '../lib/router.ts'
 import { ConfirmDialog, FormSheet, Link, useForm } from './kit.tsx'
 import { useMachineOptions, useProductOptions, useStaffOptions } from './options.ts'
 import { StaffCombobox } from './staff-combobox.tsx'
@@ -22,7 +23,7 @@ import type { LineValues } from './restock.ts'
 import { errorMessage, useApi } from './useApi.ts'
 import { useSession } from './useSession.ts'
 import {
-  CREATABLE_TICKET_TYPE_OPTIONS, NEW_TICKET, PRIORITY_OPTIONS, CHECK_OUT_MAX_PHOTOS, STALE_TEXT, TICKETS_MISSING, TICKET_LIMITS, actionLabel, assigneeText, cancelBody, checkOutErrors, declineError,
+  CREATABLE_TICKET_TYPE_OPTIONS, NEW_TICKET, PRIORITY_OPTIONS, TICKETS_PATH, CHECK_OUT_MAX_PHOTOS, STALE_TEXT, TICKETS_MISSING, TICKET_LIMITS, actionLabel, assigneeText, cancelBody, checkOutErrors, declineError,
   createTicketBody, editValues, errorCode, isStale, nextActions, noteText, priorityLabel, restockFromSuggestionsBody, ticketActionError, ticketSteps, ticketTypeLabel,
   ticketsAvailability, updateTicketBody, validateEdit, validateTicket,
 } from './tickets.ts'
@@ -71,7 +72,7 @@ interface ActionProps { ticket: WorkOrder; close: () => void; changed: () => voi
  * help, so the dialog closes, the screen reloads and the explanation is an error toast; focus returns to the opener.
  * The error is still thrown so the dialog does not report success. Other errors stay in the dialog for a retry.
  */
-async function act(props: ActionProps, action: TicketAction, call: () => Promise<unknown>) {
+async function act(props: ActionProps, action: TicketAction, call: () => Promise<unknown>, done: () => void = props.changed) {
   try { await call() } catch (error) {
     const shown = ticketActionError(error, action, props.screen)
     if (isStale(error, action)) {
@@ -80,7 +81,7 @@ async function act(props: ActionProps, action: TicketAction, call: () => Promise
     }
     throw shown
   }
-  props.changed()
+  done()
 }
 
 function TicketFacts({ ticket }: { ticket: WorkOrder }) {
@@ -154,7 +155,9 @@ export function DeclineSheet(props: ActionProps) {
     onSubmit={async () => {
       const error = declineError(reason)
       if (error) form.fail({ reason: error })
-      await act(props, 'decline', () => workOrdersApi.decline(ticket.id!, ticket.version ?? 0, reason.trim()))
+      // N6: a declined work order is no longer the assignee's, so its detail page would answer "not found": back to the list.
+      await act(props, 'decline', () => workOrdersApi.decline(ticket.id!, ticket.version ?? 0, reason.trim()),
+        props.screen === 'detail' ? () => { setTimeout(() => navigate(TICKETS_PATH), 0) } : props.changed)
     }}>
     <TicketFacts ticket={ticket} />
     <FormField label="Lý do từ chối" required error={form.errors.reason} className="mb-2">
@@ -385,7 +388,7 @@ export function CreateTicketSheet({ initial = NEW_TICKET, alertId, close, create
     }}>
     <div className="grid grid-cols-2 gap-x-3 max-[480px]:grid-cols-1">
       <FormField label="Loại phiếu" required error={errors.type} className="mb-4">
-        <NativeSelect value={values.type} className="max-sm:h-11 max-sm:text-base" onChange={event => form.set('type')(event.target.value)}>
+        <NativeSelect value={values.type} className="max-sm:h-11 max-sm:text-base" onChange={event => { form.setErrors({}); form.set('type')(event.target.value) }}>
           <option value="">Chọn loại…</option>
           {CREATABLE_TICKET_TYPE_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
         </NativeSelect>

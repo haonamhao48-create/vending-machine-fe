@@ -24,6 +24,18 @@ interface ControlProps {
 const WEEKDAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
 
 /**
+ * N1: a filled date or time (e.g. 23:59 put in by the form) is selected when the field gets focus, so typing replaces
+ * it instead of hitting the length limit. The mouse-up right after a click focus would drop the selection: skipped once.
+ */
+function useSelectOnFocus() {
+  const justFocused = useRef(false)
+  return {
+    onFocus: (event: { currentTarget: HTMLInputElement }) => { justFocused.current = true; event.currentTarget.select() },
+    onMouseUp: (event: { preventDefault: () => void }) => { if (justFocused.current) { justFocused.current = false; event.preventDefault() } },
+  }
+}
+
+/**
  * Typed text kept while it is incomplete; the form only gets a complete value (or empty). A new value from outside
  * (reset, another field) replaces the text unless the text already means that value.
  */
@@ -49,6 +61,7 @@ export function DateInput({ value, onChange, min, max, className, placeholder = 
   placeholder?: string
 }) {
   const [text, setText] = useTypedText(value, parseDateText, formatDateText)
+  const selectOnFocus = useSelectOnFocus()
   const [open, setOpen] = useState(false)
   const parsed = parseDateText(text)
   const wrong = text.trim() !== '' && (!parsed || !dateInRange(parsed, min, max))
@@ -65,7 +78,7 @@ export function DateInput({ value, onChange, min, max, className, placeholder = 
   }
 
   return <div className={cn('flex min-w-0 items-stretch gap-1.5', className)}>
-    <Input {...control} type="text" inputMode="numeric" autoComplete="off" placeholder={placeholder} value={text} maxLength={10}
+    <Input {...control} {...selectOnFocus} type="text" inputMode="numeric" autoComplete="off" placeholder={placeholder} value={text} maxLength={10}
       aria-invalid={control['aria-invalid'] || wrong || undefined} className="min-w-0 flex-1 tabular-nums max-sm:h-11 max-sm:text-base"
       onChange={event => type(event.target.value)} onBlur={() => { if (parsed) setText(formatDateText(parsed)) }} />
     <Popover open={open} onOpenChange={setOpen}>
@@ -154,6 +167,7 @@ export function TimeInput({ value, onChange, className, placeholder = 'hh:mm', .
   placeholder?: string
 }) {
   const [text, setText] = useTypedText(value, parseTimeText, time => time)
+  const selectOnFocus = useSelectOnFocus()
   const [open, setOpen] = useState(false)
   const parsed = parseTimeText(text)
   const wrong = text.trim() !== '' && !parsed
@@ -173,7 +187,7 @@ export function TimeInput({ value, onChange, className, placeholder = 'hh:mm', .
   const nearest = parsed ? TIME_CHOICES.filter(choice => choice <= parsed).at(-1) ?? TIME_CHOICES[0] : '08:00'
 
   return <div className={cn('flex min-w-0 items-stretch gap-1.5', className)}>
-    <Input {...control} type="text" inputMode="numeric" autoComplete="off" placeholder={placeholder} value={text} maxLength={5}
+    <Input {...control} {...selectOnFocus} type="text" inputMode="numeric" autoComplete="off" placeholder={placeholder} value={text} maxLength={5}
       aria-invalid={control['aria-invalid'] || wrong || undefined} className="min-w-0 flex-1 tabular-nums max-sm:h-11 max-sm:text-base"
       onChange={event => type(event.target.value)} onBlur={() => { if (parsed) setText(parsed) }} />
     <Popover open={open} onOpenChange={setOpen}>

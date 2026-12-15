@@ -14,7 +14,7 @@ import { activeFilterCount, clearFiltersPatch } from '../../lib/table-query.ts'
 import { AcknowledgeDialog, AlertWorkOrderLink, HandledBy, ResolveSheet } from '../alert-parts.tsx'
 import {
   ALERTS_MISSING, ALERT_DEFAULT_STATUS_LABEL, ALERT_FILTER_KEYS, ALERT_SEVERITIES, ALERT_STATUSES, ALERT_TYPES, ALERT_TYPE_LABELS, BELL_POLL_MS,
-  alertListQuery, alertPath, alertRangeInvalid, alertTypeLabel, alertsAvailability, canAcknowledge, canResolve, machinePath, readAlertFilters,
+  alertHeadline, alertListQuery, alertPath, alertRangeInvalid, alertText, alertTypeLabel, alertsAvailability, canAcknowledge, canResolve, machinePath, readAlertFilters,
 } from '../alerts.ts'
 import { Badge, DataTable, DateFilter, Link, PAGE_SIZE, PageHead, Pagination, SelectFilter, enumOptions, useDialog } from '../kit.tsx'
 import type { Column } from '../kit.tsx'
@@ -46,8 +46,8 @@ function AlertsPage() {
   const columns: Column<Alert>[] = [
     { head: 'Mức độ', cell: alert => <Badge domain="alertSeverity" value={alert.severity} /> },
     { head: 'Cảnh báo', cell: alert => <span className="grid max-w-[46ch] min-w-40 gap-0.5">
-      <Link to={alertPath(alert.id)} className={LINK}>{alertTypeLabel(alert.type)}: {alert.title}</Link>
-      {alert.message && <span className="line-clamp-2 text-xs text-muted-foreground">{alert.message}</span>}
+      <Link to={alertPath(alert.id)} className={LINK}>{alertHeadline(alert)}</Link>
+      {alert.message && <span className="line-clamp-2 text-xs text-muted-foreground">{alertText(alert.message)}</span>}
     </span> },
     { head: 'Máy · ngăn', cell: alert => <span className="grid gap-0.5 text-[13px]">
       {canMachines && machinePath(alert.machineId)
