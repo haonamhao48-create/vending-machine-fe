@@ -52,6 +52,8 @@ const BLOCKED: Readonly<Record<string, string>> = {
   MACHINE_NOT_IN_MAINTENANCE: 'Máy chưa ở trạng thái Bảo trì.',
   MACHINE_OFFLINE: 'Máy đang mất kết nối.',
   MACHINE_COMMAND_IN_PROGRESS: 'Máy đang chạy một lệnh khác.',
+  GATES_OPEN: 'Một ngăn khác của máy đang mở cổng dưới. Đóng cổng đó trước rồi mở ngăn này.',
+  FIRMWARE_UNSUPPORTED: 'Phần mềm trên máy chưa hỗ trợ lệnh này. Nhờ Quản trị viên cập nhật phần mềm máy, trong lúc chờ thao tác trực tiếp tại máy.',
   COLUMN_OPEN: 'Một cột của máy đang mở để xả: chỉ đóng cột được.',
   REFILL_GATE_OPEN: 'Cổng nạp của ngăn đang mở: đóng cổng nạp trước.',
   SLOT_HAS_RESERVED_ITEM: 'Ngăn có hộp đang giữ cho một đơn chưa xong.',

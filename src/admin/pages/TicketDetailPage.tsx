@@ -19,11 +19,11 @@ import { Badge, ErrorState, Link, Loading, PageHead, Pagination, useDialog } fro
 import { HEADING, HINT, LINK, PANEL } from '../payment-parts.tsx'
 import { DueText, PriorityText, TicketActionButtons, TicketActionDialog, TicketHistory } from '../ticket-parts.tsx'
 import type { TicketActionState } from '../ticket-parts.tsx'
-import { restockPath } from '../restock.ts'
+import { restockPath, restockSummaryText } from '../restock.ts'
 import { SCHEDULES_PATH } from '../maintenance-schedules.ts'
 import {
   TICKETS_PATH, actionLabel, assigneeText, creatorText, incidentTypeLabel, isClosed, isOverdue, isRestock, mayExecute,
-  mayNote, nextActions, nextStepText, sourceLabel, ticketTypeLabel,
+  mayNote, nextActions, nextStepText, sourceLabel, ticketNotFoundText, ticketTypeLabel,
 } from '../tickets.ts'
 import type { TicketViewer } from '../tickets.ts'
 import { useApi } from '../useApi.ts'
@@ -55,7 +55,7 @@ function TicketDetailPage({ ticketId }: { ticketId: string }) {
     if (state.error instanceof TicketUnavailable) return <>
       <PageHead title={state.error.kind === 'missing' ? 'Chưa có dữ liệu phiếu công việc' : 'Không tìm thấy phiếu'} back={BACK} />
       <div role="alert" className="px-4 py-10 text-center text-muted-foreground">
-        <p>{state.error.message}</p>
+        <p>{state.error.kind === 'not-found' ? ticketNotFoundText(can('WORK_ORDER_READ_ALL')) : state.error.message}</p>
         <p className="mt-3!"><Button asChild variant="outline" size="sm"><Link to={BACK.to}>Về danh sách phiếu</Link></Button></p>
       </div>
     </>
@@ -150,9 +150,7 @@ function RestockEntry({ ticket, viewer }: { ticket: WorkOrder; viewer: TicketVie
   const executes = mayExecute(ticket, viewer) && !!ticket.assignee && accepted
   const label = closed ? 'Xem đối chiếu nạp hàng' : executes ? 'Thực hiện nạp hàng từng bước' : 'Xem tiến độ nạp hàng'
   return <div className="mb-4 grid gap-2 rounded-lg border bg-muted/40 px-3.5 py-3 text-[13px]">
-    <p>{summary?.lines
-      ? `Phiếu nạp ${summary.lines} dòng, kế hoạch ${summary.plannedTotal ?? 0} hộp, đã nạp ${summary.loadedTotal ?? 0} hộp${summary.varianceLines ? `, ${summary.varianceLines} dòng lệch kế hoạch` : ''}.`
-      : 'Phiếu chưa có dòng nạp (ngăn, sản phẩm, số hộp): chưa check-in được cho tới khi quản trị viên lập kế hoạch.'}
+    <p>{restockSummaryText(summary, closed)}
       {executes && !closed ? ' Màn nạp hàng dẫn bạn qua từng bước: check-in, thao tác 6 nút của ngăn, nhập số hộp đã nạp, đối chiếu và check-out.' : ''}</p>
     <p><Button asChild variant={executes && !closed ? 'default' : 'outline'} className="h-11 max-sm:w-full"><Link to={restockPath(ticket.id!)}>{label}</Link></Button></p>
   </div>

@@ -239,7 +239,8 @@ function ResultForm({ ticket, task, present, back, changed }: { ticket: WorkOrde
   const what = task.type === 'REMOVE_EXPIRED' ? 'hộp hết hạn' : task.type === 'REMOVE_DAMAGED' ? 'hộp hỏng cần bỏ (theo lúc kiểm tra)' : 'hộp trong ngăn'
   return <div className="grid gap-3 rounded-lg border border-dashed px-3 py-3">
     <p className="text-[13px] font-medium">Nhập số hộp đã lấy ra và đối chiếu</p>
-    {typeof expected === 'number' && <p className="text-[13px]">Hệ thống ghi nhận <strong className="font-semibold">{expected}</strong> {what}.</p>}
+    {/* N22: one sentence, shown only with its number (never "Hệ thống ghi nhận hộp trong ngăn." while it loads). */}
+    {typeof expected === 'number' && Number.isFinite(expected) && <p className="text-[13px]">{`Hệ thống ghi nhận ${expected} ${what}.`}</p>}
     <FormField label="Số hộp đã lấy ra" required error={errors.count || undefined} hint={compare || 'Nhập 0 nếu không lấy hộp nào.'}>
       <Input value={values.count} inputMode="numeric" className="h-11 text-base sm:w-32 sm:text-sm" onChange={event => { const count = event.target.value; setValues(previous => ({ ...previous, count })); setErrors(previous => ({ ...previous, count: '' })) }} />
     </FormField>

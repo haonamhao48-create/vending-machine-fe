@@ -29,7 +29,7 @@ import type { Column } from '../kit.tsx'
 import {
   CHECKLIST_LIMITS, checklistBody, checklistChanged, checklistDraft, checklistField, checklistSummary, copyChecklistToWorkOrder, describeChecklistError,
   generatedBeforeCheckIn, moveChecklistItem, newChecklistItem, validateChecklist,
-  PLAN_LIMITS, REPEAT_OPTIONS, SCHEDULES_MISSING, SCHEDULE_ACTIVE_OPTIONS, SCHEDULE_FILTER_KEYS, createScheduleBody, dueInfo, dueLabel, formatDay, intervalText,
+  PLAN_LIMITS, REPEAT_OPTIONS, SCHEDULES_MISSING, SCHEDULE_ACTIVE_OPTIONS, SCHEDULE_FILTER_KEYS, activeFirst, createScheduleBody, dueInfo, dueLabel, formatDay, intervalText,
   isStaleSchedule, leadText, newScheduleValues, previewFirstDue, readScheduleFilters, scheduleActionError, scheduleListQuery, scheduleValues,
   schedulesAvailability, updateScheduleBody, validateSchedule, vietnamDate,
 } from '../maintenance-schedules.ts'
@@ -76,7 +76,8 @@ function MaintenanceSchedulesPage() {
   const generate = useDialog<MaintenancePlan>()
   const [saved, setSaved] = useState<Saved | null>(null)
   const [opened, setOpened] = useState<WorkOrder | null>(null)
-  const rows = state.data?.content
+  // N9: within a page the plans that are on come first (the backend sorts by due day only, so old switched-off plans led).
+  const rows = state.data?.content ? activeFirst(state.data.content) : undefined
   const forbidden = state.error instanceof ApiError && state.error.status === 403 && !rows
   const filterCount = activeFilterCount(SCHEDULE_FILTER_KEYS.map(key => filters[key]))
   // Due states as of the last load (refreshed with the list).
@@ -136,7 +137,7 @@ function MaintenanceSchedulesPage() {
       <SelectFilter label="Máy" value={filters.machineId} onChange={value => update({ machineId: value || undefined, page: undefined })} options={machines} />
       <SelectFilter label="Trạng thái" value={filters.active} onChange={value => update({ active: value || undefined, page: undefined })} options={SCHEDULE_ACTIVE_OPTIONS} />
     </FilterBar>}
-    <DataTable state={state} rows={rows} rowKey={plan => plan.id ?? ''} caption="Danh sách lịch bảo trì, sắp đến hạn trước" empty={empty} columns={columns} />
+    <DataTable state={state} rows={rows} rowKey={plan => plan.id ?? ''} caption="Danh sách lịch bảo trì, lịch đang bật và sắp đến hạn trước" empty={empty} columns={columns} />
     {state.data && <Pagination page={state.data.page} totalPages={state.data.totalPages} totalElements={state.data.totalElements} onPage={next => update({ page: next ? String(next) : undefined })} />}
     {sheet.value && <ScheduleSheet plan={sheet.value === 'new' ? undefined : sheet.value} close={sheet.close} reload={state.reload}
       saved={(plan, kind) => { setSaved({ plan, kind }); state.reload() }} />}
@@ -153,7 +154,7 @@ function SavedNotice({ saved, canTickets, dismiss }: { saved: Saved; canTickets:
     <p className="min-w-0">
       {kind === 'created' ? 'Đã tạo lịch' : 'Đã lưu lịch'} “{plan.title}” cho máy {plan.machineCode}.{' '}
       {plan.active
-        ? <>Đến hạn kế tiếp: <strong className="font-semibold">{formatDay(plan.nextDueDate)}</strong> ({dueLabel(info).toLowerCase()}).</>
+        ? <>{`Đến hạn kế tiếp: ${formatDay(plan.nextDueDate)} (${dueLabel(info).toLowerCase()}).`}</>
         : <>Lịch đang tắt nên hệ thống không tạo phiếu; bật lại khi cần.</>}
       {plan.currentWorkOrder?.id && <> Lịch đã tới ngày tạo phiếu nên hệ thống đã tạo phiếu {plan.currentWorkOrder.code}.{' '}
         {canTickets && <Link to={ticketPath(plan.currentWorkOrder.id)} className="font-medium underline underline-offset-4">Xem phiếu</Link>}</>}
@@ -349,7 +350,7 @@ function ChecklistEditor({ items, errors, onChange }: { items: ChecklistDraftIte
     <legend className="px-1 text-[13px] font-medium">Checklist mẫu ({items.length}/{CHECKLIST_LIMITS.items} mục{photos ? `, ${photos} cần ảnh` : ''})</legend>
     <p className="mb-3! text-xs text-muted-foreground">
       Mỗi phiếu bảo trì tạo từ lịch này nhận một bản sao checklist; sửa checklist không đổi các phiếu đã tạo. Người làm phải tick các mục “Bắt buộc”
-      và chụp ảnh cho mục “Cần ảnh” trước khi gửi duyệt. Để trống nếu không cần checklist.
+      và chụp ảnh cho mục “Cần ảnh” trước khi check-out. Để trống nếu không cần checklist.
     </p>
     {errors.checklist && <p role="alert" className="mb-3! text-xs font-medium text-destructive">{errors.checklist}</p>}
     {items.length > 0 && <ol className="mb-3 grid gap-2.5" aria-label="Các mục checklist">

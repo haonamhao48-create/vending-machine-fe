@@ -14,7 +14,7 @@ import type { DataTableColumn } from '../../components/ui/data-table.tsx'
 import { StatusBadge } from '../../components/ui/status-badge.tsx'
 import { cn } from '../../lib/cn.ts'
 import { formatDateTime } from '../../lib/format.ts'
-import { ALERTS_MISSING, alertPath, alertTypeLabel, alertsAvailability } from '../alerts.ts'
+import { ALERTS_MISSING, alertHeadline, alertPath, alertsAvailability } from '../alerts.ts'
 import { connectionDetail } from '../connection.ts'
 import { ErrorState, Link, Loading, PageHead } from '../kit.tsx'
 import {
@@ -201,7 +201,7 @@ function CriticalList({ state }: { state: ApiState<Page<Alert> | undefined> }) {
   return <div className="grid gap-1.5">
     <ul className="grid divide-y" aria-label="Cảnh báo nghiêm trọng chưa xác nhận">
       {alerts.map(alert => <li key={alert.id} className="grid gap-0.5 py-2 first:pt-0 last:pb-0">
-        <span className="min-w-0 break-words"><Link to={alertPath(alert.id)} className={LINK}>{alertTypeLabel(alert.type)}: {alert.title}</Link></span>
+        <span className="min-w-0 break-words"><Link to={alertPath(alert.id)} className={LINK}>{alertHeadline(alert)}</Link></span>
         <span className="text-xs text-muted-foreground"><StatusBadge domain="alertSeverity" value={alert.severity} describe={false} className="mr-1.5 align-middle" />
           <span className="font-mono">{alert.machineCode}</span>{alert.slotCode ? ` · Ngăn ${alert.slotCode}` : ''} · {formatDateTime(alert.triggeredAt)}</span>
       </li>)}

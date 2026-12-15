@@ -39,6 +39,50 @@ export const ALERT_TYPE_HINTS: Readonly<Record<AlertType, string>> = {
 export function alertTypeLabel(type: string | undefined): string {
   return type && Object.hasOwn(ALERT_TYPE_LABELS, type) ? ALERT_TYPE_LABELS[type as AlertType] : (type || 'Cảnh báo')
 }
+/** N23: machine codes that reach an alert title or message, in words (unknown codes stay as they are). */
+export const MACHINE_CODE_TEXT: Readonly<Record<string, string>> = {
+  CONTROLLER_FAULT: 'bộ điều khiển nhả hàng báo lỗi',
+  SERVO_INIT_FAILED: 'servo cửa không khởi động được',
+  GATE_POSITION_UNKNOWN: 'không rõ vị trí cửa',
+  IR_SENSOR_STUCK: 'cảm biến hộp bị che hoặc kẹt',
+  IR_SENSOR_DISCONNECTED: 'mất tín hiệu cảm biến hộp',
+  UNEXPECTED_BOWL_DETECTED: 'cảm biến thấy hộp khi máy không nhả hàng',
+  TEMP_SENSOR_ERROR: 'không đọc được cảm biến nhiệt độ',
+  NO_BOWL_DETECTED: 'cảm biến không thấy hộp rơi xuống',
+  MANUAL_STOP: 'bị dừng tay tại máy',
+  INTERRUPTED_BY_REBOOT: 'máy khởi động lại giữa chừng',
+  RESULT_TIMEOUT: 'máy không báo kết quả đúng hạn',
+  NOT_DELIVERED: 'khách chưa nhận được hộp',
+  COLUMN_OPEN: 'ngăn đang mở cổng',
+}
+
+/** An alert title or message from the backend in the operator's words: codes in words, "tô" as "hộp". */
+export function alertText(text: string | null | undefined): string {
+  if (!text) return ''
+  return text
+    .replace(/\b[A-Z][A-Z0-9_]{3,}\b/g, code => MACHINE_CODE_TEXT[code] ?? code)
+    .replace(/(^|[^\p{L}])tô(?=$|[^\p{L}])/gu, '$1hộp')
+}
+
+/**
+ * N23: the alert's own words without repeating its type: the backend titles some alerts with the type itself
+ * ("Nhả hàng thất bại", "Lỗi phần cứng: CONTROLLER_FAULT"), which the screens already show before the title.
+ * Empty when the title only repeats the type.
+ */
+export function alertDetailText(alert: Pick<Alert, 'type' | 'title'>): string {
+  const label = alertTypeLabel(alert.type)
+  let text = (alert.title ?? '').trim()
+  if (text.toLocaleLowerCase('vi').startsWith(label.toLocaleLowerCase('vi'))) text = text.slice(label.length).replace(/^\s*[:·,-]\s*/, '')
+  text = alertText(text)
+  return text ? text.charAt(0).toLocaleUpperCase('vi') + text.slice(1) : ''
+}
+
+/** "Type: what happened", or the type alone when the title says nothing more. */
+export function alertHeadline(alert: Pick<Alert, 'type' | 'title'>): string {
+  const detail = alertDetailText(alert)
+  return detail ? `${alertTypeLabel(alert.type)}: ${detail}` : alertTypeLabel(alert.type)
+}
+
 export function alertTypeHint(type: string | undefined): string {
   return type && Object.hasOwn(ALERT_TYPE_HINTS, type) ? ALERT_TYPE_HINTS[type as AlertType] : 'Kiểm tra máy và xử lý theo nội dung cảnh báo.'
 }
@@ -221,11 +265,25 @@ export const WORK_ORDER_TYPE_LABELS: Readonly<Record<WorkOrderType, string>> = {
 export const WORK_ORDER_PRIORITY_LABELS: Readonly<Record<WorkOrderPriority, string>> = { LOW: 'Thấp', NORMAL: 'Bình thường', HIGH: 'Cao', URGENT: 'Khẩn cấp' }
 export const WORK_ORDER_LIMITS = { title: 200, description: 1000 } as const
 
-/** What the backend fills in when a field is left out: type from the alert type, priority from its severity. */
+/** Rule X6a (ko, 15/12/2026): a temperature or dispense-failed alert is an incident, not routine maintenance. */
+const INCIDENT_ALERTS: readonly string[] = ['HIGH_TEMPERATURE', 'LOW_TEMPERATURE', 'DISPENSE_FAILED']
+
+/**
+ * The type and priority of a work order opened from an alert: type from the alert type (stock and expiry → Nạp hàng,
+ * temperature and dispense failure → Sự cố, rule X6a, others → Bảo trì), priority from its severity.
+ */
 export function workOrderDefaults(alert: Pick<Alert, 'type' | 'severity'>): { type: WorkOrderType; priority: WorkOrderPriority } {
   const restock = alert.type === 'LOW_STOCK' || alert.type === 'PRODUCT_EXPIRED' || alert.type === 'PRODUCT_EXPIRING'
   const priority: WorkOrderPriority = alert.severity === 'CRITICAL' ? 'URGENT' : alert.severity === 'WARNING' ? 'HIGH' : 'NORMAL'
-  return { type: restock ? 'RESTOCK' : 'MAINTENANCE', priority }
+  return { type: restock ? 'RESTOCK' : INCIDENT_ALERTS.includes(alert.type ?? '') ? 'INCIDENT' : 'MAINTENANCE', priority }
+}
+
+/**
+ * The type to send when the form keeps "Theo cảnh báo": the backend still defaults these alerts to MAINTENANCE, so an
+ * incident (X6a) is asked for explicitly; the other types are left to the backend.
+ */
+export function alertDefaultType(alert: Pick<Alert, 'type' | 'severity'> | undefined): WorkOrderType | undefined {
+  return alert && workOrderDefaults(alert).type === 'INCIDENT' ? 'INCIDENT' : undefined
 }
 
 export type AlertWorkOrderValues = { type: string; title: string; description: string; priority: string; assigneeId: string; dueAt: string }
@@ -246,9 +304,10 @@ export function validateAlertWorkOrder(values: AlertWorkOrderValues, now = Date.
 }
 
 /** Body of POST /alerts/{alertId}/work-orders: only the fields filled in (the backend fills the rest from the alert). */
-export function alertWorkOrderBody(values: AlertWorkOrderValues): CreateWorkOrderFromAlertBody {
+export function alertWorkOrderBody(values: AlertWorkOrderValues, alert?: Pick<Alert, 'type' | 'severity'>): CreateWorkOrderFromAlertBody {
   const body: CreateWorkOrderFromAlertBody = {}
   if ((WORK_ORDER_TYPES as readonly string[]).includes(values.type)) body.type = values.type as WorkOrderType
+  else { const type = alertDefaultType(alert); if (type) body.type = type }
   if ((WORK_ORDER_PRIORITIES as readonly string[]).includes(values.priority)) body.priority = values.priority as WorkOrderPriority
   const title = values.title.trim(), description = values.description.trim()
   if (title) body.title = title

@@ -184,6 +184,14 @@ const REASONS: Record<string, string> = {
   TIMEOUT: 'Máy không phản hồi khi nhả hàng (quá thời gian chờ)',
   DISPENSE_ABORTED: 'Máy báo nhả hàng thất bại',
   FAILED: 'Máy báo nhả hàng thất bại',
+  // N19: reasons of a box taken out (maintenance commands and column tasks), as on the maintenance screens.
+  EXPIRED: 'Hộp hết hạn',
+  DAMAGED: 'Hộp dập, hỏng',
+  DISPENSE_FAILED: 'Hộp nhả hàng thất bại',
+  RESTOCK: 'Xả ngăn để nạp hàng mới',
+  INSPECTION: 'Lấy ra kiểm tra',
+  BATCH_BLOCKED: 'Lô bị chặn bán',
+  OTHER: 'Lý do khác',
 }
 export function reasonText(reason: string | null | undefined): string {
   const text = (reason ?? '').trim()

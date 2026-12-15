@@ -141,6 +141,10 @@ export function ticketsAvailability(error: unknown): TicketsAvailability {
 }
 export const TICKETS_MISSING = 'Chưa có dữ liệu phiếu công việc: máy chủ chưa cung cấp chức năng phiếu. Các màn khác vẫn dùng dữ liệu thật; việc tại máy tạm thời hãy giao trực tiếp.'
 export const TICKET_NOT_FOUND = 'Không tìm thấy phiếu này: đường dẫn có thể đã sai, hoặc phiếu không giao cho bạn. Mở lại từ danh sách phiếu.'
+/** N12d: someone who sees every work order (WORK_ORDER_READ_ALL) is not told it may be someone else's. */
+export function ticketNotFoundText(readAll: boolean): string {
+  return readAll ? 'Không tìm thấy phiếu này: đường dẫn có thể đã sai hoặc phiếu không tồn tại. Mở lại từ danh sách phiếu.' : TICKET_NOT_FOUND
+}
 
 // ---- who may do what next
 

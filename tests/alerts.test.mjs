@@ -190,7 +190,12 @@ test('work order form: only the fields filled in are sent; defaults follow the b
   assert.deepEqual(alertWorkOrderBody({ ...NEW_ALERT_WORK_ORDER, type: 'OTHER', priority: 'P1', assigneeId: 'x' }), {}, 'unknown values never reach the API')
   assert.deepEqual(workOrderDefaults({ type: 'LOW_STOCK', severity: 'INFO' }), { type: 'RESTOCK', priority: 'NORMAL' })
   assert.deepEqual(workOrderDefaults({ type: 'HARDWARE_FAULT', severity: 'CRITICAL' }), { type: 'MAINTENANCE', priority: 'URGENT' })
-  assert.deepEqual(workOrderDefaults({ type: 'HIGH_TEMPERATURE', severity: 'WARNING' }), { type: 'MAINTENANCE', priority: 'HIGH' })
+  // Rule X6a (ko, 15/12/2026): temperature and dispense-failed alerts open an INCIDENT, asked for explicitly.
+  assert.deepEqual(workOrderDefaults({ type: 'HIGH_TEMPERATURE', severity: 'WARNING' }), { type: 'INCIDENT', priority: 'HIGH' })
+  assert.deepEqual(workOrderDefaults({ type: 'DISPENSE_FAILED', severity: 'CRITICAL' }), { type: 'INCIDENT', priority: 'URGENT' })
+  assert.deepEqual(alertWorkOrderBody(NEW_ALERT_WORK_ORDER, { type: 'LOW_TEMPERATURE', severity: 'WARNING' }), { type: 'INCIDENT' })
+  assert.deepEqual(alertWorkOrderBody(NEW_ALERT_WORK_ORDER, { type: 'HARDWARE_FAULT', severity: 'WARNING' }), {}, 'other types: left to the backend')
+  assert.deepEqual(alertWorkOrderBody({ ...NEW_ALERT_WORK_ORDER, type: 'MAINTENANCE' }, { type: 'HIGH_TEMPERATURE', severity: 'WARNING' }), { type: 'MAINTENANCE' }, 'a type picked by hand wins')
   const now = Date.parse('2026-12-04T03:00:00Z')
   assert.deepEqual(validateAlertWorkOrder({ ...NEW_ALERT_WORK_ORDER, title: 'x'.repeat(201), dueAt: '2026-12-04T09:00' }, now), { title: 'Tối đa 200 ký tự.', dueAt: 'Thời hạn phải ở tương lai.' })
   assert.deepEqual(validateAlertWorkOrder(NEW_ALERT_WORK_ORDER, now), {})

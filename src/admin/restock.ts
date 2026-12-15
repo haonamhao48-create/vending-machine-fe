@@ -39,6 +39,18 @@ export const STEP_LABELS: Readonly<Record<RestockStepKey, string>> = {
 /** Steps the person may move between while the work order is IN_PROGRESS. */
 export const WORK_STEPS: readonly RestockStepKey[] = ['operate', 'count', 'reconcile']
 
+/**
+ * N4 (manual test 2): one line on the restock plan and its progress. Nothing loaded yet is not a variance: the lines
+ * that differ from the plan are only named once boxes went in or the work order is closed.
+ */
+export function restockSummaryText(summary: { lines?: number; plannedTotal?: number; loadedTotal?: number; varianceLines?: number } | undefined, closed: boolean): string {
+  if (!summary?.lines) return 'Phiếu chưa có dòng nạp (ngăn, sản phẩm, số hộp): chưa check-in được cho tới khi quản trị viên lập kế hoạch.'
+  const loaded = summary.loadedTotal ?? 0
+  const plan = `Phiếu nạp ${summary.lines} dòng, kế hoạch ${summary.plannedTotal ?? 0} hộp`
+  if (!loaded && !closed) return `${plan}, chưa nạp hộp nào.`
+  return `${plan}, đã nạp ${loaded} hộp${summary.varianceLines ? `, ${summary.varianceLines} dòng lệch kế hoạch` : ''}.`
+}
+
 export function restockPath(ticketId: string): string {
   return `${TICKETS_PATH}/${encodeURIComponent(ticketId)}/restock`
 }
