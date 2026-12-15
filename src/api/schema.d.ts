@@ -355,7 +355,7 @@ export interface paths {
         put?: never;
         /**
          * Login using email and password
-         * @description Public endpoint. Only ACTIVE accounts may login. Returns a stateless access token; no refresh token. Send it as `Authorization: Bearer YOUR_ACCESS_TOKEN` for protected APIs. Existing users must have BCrypt password hashes. Unknown email, incorrect password, INACTIVE and LOCKED accounts return the same generic 401. Do not attach an expired/invalid Authorization header to this public endpoint.
+         * @description Public endpoint. Only ACTIVE accounts may login. Returns an access token (JWT, JWT_EXPIRATION_SECONDS, 900 by default) and (issue #141) a refresh token with the end of the session (refreshExpiresAt, login + JWT_REFRESH_EXPIRATION_SECONDS, 7 days by default). Send it as `Authorization: Bearer YOUR_ACCESS_TOKEN` for protected APIs. Existing users must have BCrypt password hashes. Unknown email, incorrect password, INACTIVE and LOCKED accounts return the same generic 401. Do not attach an expired/invalid Authorization header to this public endpoint.
          */
         post: operations["login"];
         delete?: never;
@@ -1099,7 +1099,7 @@ export interface paths {
         put?: never;
         /**
          * Send a maintenance command to one column
-         * @description MAINTENANCE_COMMAND_EXECUTE (Staff or Admin): workOrderId required, the caller must be the assignee (issue #132) of that IN_PROGRESS work order of this machine (missing: 400 WORK_ORDER_REQUIRED; another caller: 403 NOT_ASSIGNEE for another caller who can see the work order (an Administrator reassigns it to themself to take over), 404 for one who cannot; other machine: 409 WORK_ORDER_OTHER_MACHINE; not IN_PROGRESS: 409 WORK_ORDER_NOT_IN_PROGRESS). The machine is in MAINTENANCE and online, without an unfinished maintenance or running dispense command. OPEN_LOWER, CLOSE_LOWER, OPEN_ALL, CLOSE_ALL and FEED_ONE need firmware 0.5.0 (409 FIRMWARE_UNSUPPORTED). Opening: the gates it moves are closed, no bowl of the column is RESERVED, no other column has its lower gate open (409 GATES_OPEN), and an OPEN task of the work order on this slot allows it (REFILL or a restock line: OPEN_UPPER; REMOVE: OPEN_ALL, OPEN_LOWER; CLEAR_JAM: OPEN_LOWER), else 409 OPERATION_NOT_IN_TASKS. FEED_ONE: both gates closed, at least one bowl; also without a task while the selling position is empty. Closing is always allowed and says what was done: CLOSE_LOWER removedCount (0 or 1) or handedToCustomer, CLOSE_ALL removedCount, CLOSE_UPPER loads per restock line. The sensor count is only compared (countMismatch). Same Idempotency-Key and body: 200 with the existing command; same key, other body: 409 IDEMPOTENCY_KEY_REUSED.
+         * @description MAINTENANCE_COMMAND_EXECUTE (Staff or Admin): workOrderId required, the caller must be the assignee (issue #132) of that IN_PROGRESS work order of this machine (missing: 400 WORK_ORDER_REQUIRED; another caller: 403 NOT_ASSIGNEE for another caller who can see the work order (an Administrator reassigns it to themself to take over), 404 for one who cannot; other machine: 409 WORK_ORDER_OTHER_MACHINE; not IN_PROGRESS: 409 WORK_ORDER_NOT_IN_PROGRESS). The machine is in MAINTENANCE and online, without an unfinished maintenance or running dispense command. OPEN_LOWER, CLOSE_LOWER, OPEN_ALL, CLOSE_ALL and FEED_ONE need firmware 0.5.0 (409 FIRMWARE_UNSUPPORTED). Opening: the gates it moves are closed, no bowl of the column is RESERVED, no other column has its lower gate open (409 GATES_OPEN: the columns share the bowl-count sensor at the chute), and an OPEN task of the work order on this slot allows it (REFILL or a restock line: OPEN_UPPER; REMOVE: OPEN_ALL, OPEN_LOWER; CLEAR_JAM: OPEN_LOWER), else 409 OPERATION_NOT_IN_TASKS. FEED_ONE: both gates closed, at least one bowl; also without a task while the selling position is empty. Closing is always allowed and says what was done: CLOSE_LOWER removedCount (0 or 1) or handedToCustomer, CLOSE_ALL removedCount, CLOSE_UPPER loads per restock line. The sensor count is only compared (countMismatch). Same Idempotency-Key and body: 200 with the existing command; same key, other body: 409 IDEMPOTENCY_KEY_REUSED.
          */
         post: operations["createMaintenanceCommand"];
         delete?: never;
@@ -2916,6 +2916,126 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Exchange a refresh token for a new access and refresh token
+         * @description Issue #141. Public; the refresh token is the credential (send no Authorization header). Each refresh token works once: the answer carries the next one of the same session, whose end (refreshExpiresAt) does not move, so the user signs in again after 7 days. 401 INVALID_REFRESH_TOKEN: unknown token, account disabled or locked (the session is ended), or a token already used or revoked: then the whole session is ended (a stolen token was replayed) and the newest token stops working too. 401 REFRESH_TOKEN_EXPIRED: the session ended.
+         */
+        post: operations["refreshToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End the login session of a refresh token
+         * @description Issue #141. Public; the refresh token is the credential. Every refresh token of its session stops working. 204 also for an unknown or already ended token. The access token keeps working until it expires (at most JWT_EXPIRATION_SECONDS); the client drops it.
+         */
+        post: operations["logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/change-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change the signed-in user's own password
+         * @description Issue #141. Any signed-in user (Admin or Staff). 400 fieldErrors: currentPassword (wrong; the session stays valid), confirmNewPassword (different from newPassword), newPassword (same as the current one, or against the policy: PASSWORD_MIN_LENGTH, default 12, to 72 UTF-8 bytes). Five wrong current passwords within 15 minutes: 429 TOO_MANY_ATTEMPTS until the window passes. On success every refresh token of the user is revoked, access tokens issued before the change are refused at once (401), and a new pair for this device is returned. Audited as PASSWORD_CHANGED, without password data.
+         */
+        post: operations["changePassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/reset-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set a new password through a reset link
+         * @description Issue #143. Public; the token travels in the body. 204: the password is changed, the link is used, every session of the user ends (refresh tokens revoked, older access tokens refused) and the user is told by email; nobody is signed in (go to the login page). 400 INVALID_RESET_TOKEN (the link cannot be used), fieldErrors.confirmNewPassword (mismatch) or fieldErrors.newPassword (policy: PASSWORD_MIN_LENGTH, default 12, to 72 UTF-8 bytes); after a 400 for the password the link still works. 429 TOO_MANY_REQUESTS as verify. Audited as PASSWORD_RESET.
+         */
+        post: operations["resetPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/reset-password/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check a reset link before showing the form
+         * @description Issue #143. Public; the token travels in the body. 200 with expiresAt when the link can be used; 400 INVALID_RESET_TOKEN when it is unknown, expired, used, replaced by a newer link, or the account is no longer ACTIVE (one answer for every reason). 429 TOO_MANY_REQUESTS: 10 attempts (verify and reset together) from one client address within 15 minutes.
+         */
+        post: operations["verifyPasswordResetToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/forgot-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask for a password reset link by email
+         * @description Issue #143. Public. Always 202 with the same message, whether the email is registered or not. An ACTIVE account gets an email with a one-time link (PASSWORD_RESET_URL?token=..., valid 15 minutes); an earlier link of the account stops working. At most 3 links per email an hour (further requests: the same 202, nothing sent). 400: the email is malformed. 429 TOO_MANY_REQUESTS: 10 requests from one client address within 15 minutes.
+         */
+        post: operations["forgotPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3809,10 +3929,17 @@ export interface components {
             tokenType: "Bearer";
             /**
              * Format: int64
-             * @description Access token lifetime in seconds
-             * @example 3600
+             * @description Access token lifetime in seconds (issue #141: 900 by default)
+             * @example 900
              */
             expiresIn: number;
+            /** @description Issue #141: opaque refresh token (43 characters). Send it to POST /auth/refresh before the access token expires; it is rotated on every use and a reused one ends the session. Never log or share it. */
+            refreshToken: string;
+            /**
+             * Format: date-time
+             * @description Issue #141: end of the login session (absolute, login + 7 days by default); after it the user signs in again.
+             */
+            refreshExpiresAt: string;
         };
         ApiResponseLoginResponse: {
             /** Format: date-time */
@@ -3820,17 +3947,37 @@ export interface components {
             message?: string;
             data?: components["schemas"]["LoginResponse"];
         };
+        /** @description Issue #147: every error response. Show text by `code` (+ `params`), never by `message`. */
         ApiErrorResponse: {
             /** Format: date-time */
-            timestamp?: string;
-            /** Format: int32 */
-            status?: number;
-            error?: string;
-            message?: string;
-            path?: string;
-            fieldErrors?: {
-                [key: string]: string;
-            };
+            timestamp: string;
+            /**
+             * Format: int32
+             * @example 409
+             */
+            status: number;
+            /** @example Conflict */
+            error: string;
+            /** @example JAM_LOWER_GATE_ONLY */
+            code: components["schemas"]["ErrorCode"];
+            /**
+             * @description English, for logs and developers; may change. A code prefix stays in front where it was.
+             * @example JAM_LOWER_GATE_ONLY: column A1 only has a jammed-bowl task; use the lower gate
+             */
+            message: string;
+            /**
+             * @description Values for the sentence of the code; omitted when empty. Never secrets.
+             * @example {
+             *       "slotCode": "A1"
+             *     }
+             */
+            params?: {
+                [key: string]: unknown;
+            } | null;
+            /** @example /api/v1/machines/3f0c.../maintenance-commands */
+            path: string;
+            /** @description The wrong fields, each with its code; omitted when empty (was an object field → message before issue #147). */
+            fieldErrors?: components["schemas"]["FieldErrorItem"][] | null;
         };
         ApiResponseListKioskCredentialResponse: {
             /** Format: date-time */
@@ -5428,6 +5575,8 @@ export interface components {
              * @description Issue #128, optional: the batch Staff loads for this line (of its product, not expired, not off sale). Left out: the FEFO default when loading.
              */
             batchId?: string | null;
+            /** @description Issue #146, optional: true adds the EMPTY_COLUMN task for the slot (by the caller, the rules of POST /work-orders/{id}/tasks) before the capacity check, so the column can be planned up to its capacity in one step. */
+            emptyColumn?: boolean | null;
         };
         ApiResponseRestockLineResponse: {
             /** Format: date-time */
@@ -5497,6 +5646,8 @@ export interface components {
              * @description Issue #128: the batch to load; null clears the choice (FEFO default), left out keeps it. A new productId without batchId clears it.
              */
             batchId?: string | null;
+            /** @description Issue #146, optional: true adds the EMPTY_COLUMN task for the slot (as POST /work-orders/{id}/tasks) before the capacity check of a new plannedQuantity. */
+            emptyColumn?: boolean | null;
         };
         /** @description Bowls physically loaded into the line's column from one batch. */
         RestockLoadRequest: {
@@ -6793,7 +6944,7 @@ export interface components {
             countMismatch?: boolean;
             /** @description Column controls the command endpoint would accept on this column right now (empty when none). */
             allowedOperations?: ("OPEN_LOWER" | "CLOSE_LOWER" | "OPEN_UPPER" | "CLOSE_UPPER" | "OPEN_ALL" | "CLOSE_ALL" | "FEED_ONE" | "RESET" | "REMOVE_ITEM")[];
-            /** @description Why nothing is allowed now: TASK_CLOSED, WORK_ORDER_NOT_IN_PROGRESS, MACHINE_NOT_IN_MAINTENANCE, MACHINE_OFFLINE, MACHINE_COMMAND_IN_PROGRESS, FIRMWARE_UNSUPPORTED, GATES_OPEN (another column has its lower gate open), SLOT_HAS_RESERVED_ITEM; INSPECTION_REQUIRED (issue #125) also while closing is still possible. */
+            /** @description Why nothing is allowed now: TASK_CLOSED, WORK_ORDER_NOT_IN_PROGRESS, MACHINE_NOT_IN_MAINTENANCE, MACHINE_OFFLINE, MACHINE_COMMAND_IN_PROGRESS, FIRMWARE_UNSUPPORTED, GATES_OPEN (another column has its lower gate open; one lower gate at a time: the columns share the bowl-count sensor), SLOT_HAS_RESERVED_ITEM; INSPECTION_REQUIRED (issue #125) also while closing is still possible. */
             blockedReason?: string | null;
             /** @description Maintenance commands done for this task, oldest first. */
             commands?: components["schemas"]["TaskCommand"][];
@@ -7714,15 +7865,245 @@ export interface components {
             freeSpace?: number;
         };
         /**
-         * @description Issue #137: every action written to the audit log (the action column stays free text: rows from before a code was listed keep theirs). PRODUCT_*: catalog; BATCH_*: product batches; MACHINE_*, KIOSK_*: machines and kiosk pairing; INVENTORY_SETTINGS_UPDATED, PRICING_NEAR_EXPIRY_UPDATED: settings; MAINTENANCE_COMMAND_RECONCILED, MAINTENANCE_PLAN_*: machine work; WORK_ORDER_*: work order life cycle, alert links and column tasks; RESTOCK_LINE_*: restock planning; ALERT_*: manual alert handling; DISPENSE_*, PAYMENT_*: sales anomalies and refunds; CUSTOMER_REPORT_*: customer reports; REPORT_EXPORTED: sales report exports; ROLE_PERMISSIONS_CHANGED: legacy (before issue #104).
+         * @description Issue #137: every action written to the audit log (the action column stays free text: rows from before a code was listed keep theirs). PRODUCT_*: catalog; BATCH_*: product batches; MACHINE_*, KIOSK_*: machines and kiosk pairing; INVENTORY_SETTINGS_UPDATED, PRICING_NEAR_EXPIRY_UPDATED: settings; MAINTENANCE_COMMAND_RECONCILED, MAINTENANCE_PLAN_*: machine work; WORK_ORDER_*: work order life cycle, alert links and column tasks; RESTOCK_LINE_*: restock planning; ALERT_*: manual alert handling; DISPENSE_*, PAYMENT_*: sales anomalies and refunds; CUSTOMER_REPORT_*: customer reports; REPORT_EXPORTED: sales report exports; PASSWORD_CHANGED: a user changed their own password (issue #141); PASSWORD_RESET: a password set through a reset link (issue #143); ROLE_PERMISSIONS_CHANGED: legacy (before issue #104).
          * @enum {string}
          */
-        AuditAction: "PRODUCT_CREATED" | "PRODUCT_UPDATED" | "PRODUCT_STATUS_CHANGED" | "PRODUCT_IMAGE_UPDATED" | "PRODUCT_IMAGE_REMOVED" | "BATCH_CREATED" | "BATCH_SALE_BLOCKED" | "BATCH_SALE_UNBLOCKED" | "MACHINE_MAINTENANCE_AUTO" | "MACHINE_ACTIVATED_AUTO" | "MACHINE_IMAGE_UPDATED" | "MACHINE_IMAGE_REMOVED" | "MACHINE_REPORT_TOKEN_ROTATED" | "KIOSK_PAIRING_CODE_CREATED" | "KIOSK_PAIRING_CODE_CANCELLED" | "KIOSK_PAIRED" | "INVENTORY_SETTINGS_UPDATED" | "PRICING_NEAR_EXPIRY_UPDATED" | "MAINTENANCE_COMMAND_RECONCILED" | "MAINTENANCE_PLAN_CREATED" | "MAINTENANCE_PLAN_UPDATED" | "MAINTENANCE_PLAN_ACTIVATED" | "MAINTENANCE_PLAN_DEACTIVATED" | "MAINTENANCE_PLAN_CHECKLIST_UPDATED" | "MAINTENANCE_PLAN_TASKS_UPDATED" | "WORK_ORDER_CREATED" | "WORK_ORDER_UPDATED" | "WORK_ORDER_ASSIGNED" | "WORK_ORDER_UNASSIGNED" | "WORK_ORDER_ACCEPTED" | "WORK_ORDER_DECLINED" | "WORK_ORDER_CHECKED_IN" | "WORK_ORDER_CHECKED_OUT" | "WORK_ORDER_CANCELLED" | "WORK_ORDER_ALERT_LINKED" | "WORK_ORDER_ALERT_UNLINKED" | "WORK_ORDER_TASK_ADDED" | "WORK_ORDER_TASK_UPDATED" | "WORK_ORDER_TASK_DELETED" | "WORK_ORDER_TASK_DONE" | "WORK_ORDER_TASK_SKIPPED" | "WORK_ORDER_TASK_REOPENED" | "WORK_ORDER_TASK_INSPECTED" | "WORK_ORDER_TASK_RESULT" | "RESTOCK_LINE_ADDED" | "RESTOCK_LINE_UPDATED" | "RESTOCK_LINE_DELETED" | "ALERT_ACKNOWLEDGED" | "ALERT_RESOLVED" | "DISPENSE_LATE_RESULT_CONFLICT" | "DISPENSE_SUCCESS_AFTER_REFUND" | "PAYMENT_REFUNDED" | "PAYMENT_LATE" | "PAYMENT_DUPLICATE" | "PAYMENT_AMOUNT_MISMATCH" | "PAYMENT_TRANSACTION_CONFLICT" | "CUSTOMER_REPORT_REVIEWED" | "CUSTOMER_REPORT_RESOLVED" | "CUSTOMER_REPORT_REJECTED" | "CUSTOMER_REPORT_FOLLOW_UP" | "REPORT_EXPORTED" | "ROLE_PERMISSIONS_CHANGED";
+        AuditAction: "PRODUCT_CREATED" | "PRODUCT_UPDATED" | "PRODUCT_STATUS_CHANGED" | "PRODUCT_IMAGE_UPDATED" | "PRODUCT_IMAGE_REMOVED" | "BATCH_CREATED" | "BATCH_SALE_BLOCKED" | "BATCH_SALE_UNBLOCKED" | "MACHINE_MAINTENANCE_AUTO" | "MACHINE_ACTIVATED_AUTO" | "MACHINE_IMAGE_UPDATED" | "MACHINE_IMAGE_REMOVED" | "MACHINE_REPORT_TOKEN_ROTATED" | "KIOSK_PAIRING_CODE_CREATED" | "KIOSK_PAIRING_CODE_CANCELLED" | "KIOSK_PAIRED" | "INVENTORY_SETTINGS_UPDATED" | "PRICING_NEAR_EXPIRY_UPDATED" | "MAINTENANCE_COMMAND_RECONCILED" | "MAINTENANCE_PLAN_CREATED" | "MAINTENANCE_PLAN_UPDATED" | "MAINTENANCE_PLAN_ACTIVATED" | "MAINTENANCE_PLAN_DEACTIVATED" | "MAINTENANCE_PLAN_CHECKLIST_UPDATED" | "MAINTENANCE_PLAN_TASKS_UPDATED" | "WORK_ORDER_CREATED" | "WORK_ORDER_UPDATED" | "WORK_ORDER_ASSIGNED" | "WORK_ORDER_UNASSIGNED" | "WORK_ORDER_ACCEPTED" | "WORK_ORDER_DECLINED" | "WORK_ORDER_CHECKED_IN" | "WORK_ORDER_CHECKED_OUT" | "WORK_ORDER_CANCELLED" | "WORK_ORDER_ALERT_LINKED" | "WORK_ORDER_ALERT_UNLINKED" | "WORK_ORDER_TASK_ADDED" | "WORK_ORDER_TASK_UPDATED" | "WORK_ORDER_TASK_DELETED" | "WORK_ORDER_TASK_DONE" | "WORK_ORDER_TASK_SKIPPED" | "WORK_ORDER_TASK_REOPENED" | "WORK_ORDER_TASK_INSPECTED" | "WORK_ORDER_TASK_RESULT" | "RESTOCK_LINE_ADDED" | "RESTOCK_LINE_UPDATED" | "RESTOCK_LINE_DELETED" | "ALERT_ACKNOWLEDGED" | "ALERT_RESOLVED" | "DISPENSE_LATE_RESULT_CONFLICT" | "DISPENSE_SUCCESS_AFTER_REFUND" | "PAYMENT_REFUNDED" | "PAYMENT_LATE" | "PAYMENT_DUPLICATE" | "PAYMENT_AMOUNT_MISMATCH" | "PAYMENT_TRANSACTION_CONFLICT" | "CUSTOMER_REPORT_REVIEWED" | "CUSTOMER_REPORT_RESOLVED" | "CUSTOMER_REPORT_REJECTED" | "CUSTOMER_REPORT_FOLLOW_UP" | "REPORT_EXPORTED" | "PASSWORD_CHANGED" | "PASSWORD_RESET" | "ROLE_PERMISSIONS_CHANGED";
         /**
          * @description Issue #137: the kind of record an audit entry is about (entityType).
          * @enum {string}
          */
-        AuditEntityType: "Product" | "ProductBatch" | "Machine" | "WorkOrder" | "WorkOrderTask" | "RestockLine" | "Alert" | "MaintenanceCommand" | "MAINTENANCE_PLAN" | "DispenseCommand" | "Payment" | "CustomerReport" | "SalesReport" | "INVENTORY_SETTINGS" | "PRICING_SETTINGS" | "Role";
+        AuditEntityType: "Product" | "ProductBatch" | "Machine" | "WorkOrder" | "WorkOrderTask" | "RestockLine" | "Alert" | "MaintenanceCommand" | "MAINTENANCE_PLAN" | "DispenseCommand" | "Payment" | "CustomerReport" | "SalesReport" | "INVENTORY_SETTINGS" | "PRICING_SETTINGS" | "User" | "Role";
+        /** @description A refresh token from login, refresh or change-password. Never log or share it. */
+        RefreshTokenRequest: {
+            /** @description Opaque refresh token (43 characters, base64url). */
+            refreshToken: string;
+        };
+        /** @description Current password, new password and the new password again. Passwords are never stored in plain text, logged or audited. */
+        ChangePasswordRequest: {
+            /** Format: password */
+            currentPassword: string;
+            /**
+             * Format: password
+             * @description At least PASSWORD_MIN_LENGTH (default 12) characters and at most 72 UTF-8 bytes; different from the current one.
+             */
+            newPassword: string;
+            /**
+             * Format: password
+             * @description The new password again.
+             */
+            confirmNewPassword: string;
+        };
+        ResetPasswordRequest: {
+            /** @description The token from the reset link. */
+            token: string;
+            /**
+             * Format: password
+             * @description At least PASSWORD_MIN_LENGTH (default 12) characters and at most 72 UTF-8 bytes.
+             */
+            newPassword: string;
+            /**
+             * Format: password
+             * @description The new password again.
+             */
+            confirmNewPassword: string;
+        };
+        ResetTokenRequest: {
+            /** @description The token from the reset link (43 characters, base64url). */
+            token: string;
+        };
+        ApiResponseResetTokenResponse: {
+            /** Format: date-time */
+            timestamp?: string;
+            message?: string;
+            data?: components["schemas"]["ResetTokenResponse"];
+        };
+        ResetTokenResponse: {
+            /**
+             * Format: date-time
+             * @description When the link stops working.
+             */
+            expiresAt: string;
+        };
+        /** @description The account email. The answer is the same whether it is registered or not. */
+        ForgotPasswordRequest: {
+            /**
+             * Format: email
+             * @example staff@example.com
+             */
+            email: string;
+        };
+        /**
+         * @description Issue #147: stable machine code of an error or a field error. Codes are a contract: renaming one is a breaking change. Show text by code and params, never by message.
+         *
+         *     - `BAD_REQUEST`: 400 with no more specific code.
+         *     - `UNAUTHORIZED`: 401: authentication required or the access token is invalid or expired.
+         *     - `FORBIDDEN`: 403: the caller lacks the permission.
+         *     - `NOT_FOUND`: 404: the resource does not exist or is not visible to the caller.
+         *     - `METHOD_NOT_ALLOWED`: 405: the HTTP method is not supported on this path.
+         *     - `NOT_ACCEPTABLE`: 406: no acceptable response type.
+         *     - `CONFLICT`: 409 with no more specific code, also a database foreign-key or check rule.
+         *     - `GONE`: 410: the link was valid once and has expired.
+         *     - `PAYLOAD_TOO_LARGE`: 413: the request body is too large.
+         *     - `UNSUPPORTED_MEDIA_TYPE`: 415: the request content type is not supported.
+         *     - `TOO_MANY_REQUESTS`: 429: too many requests; see Retry-After (params.retryAfterSeconds).
+         *     - `INTERNAL_ERROR`: 500: unexpected error; details stay in the server log.
+         *     - `PAYMENT_PROVIDER_ERROR`: 502: the payment provider is unavailable or rejected the request.
+         *     - `STORAGE_UNAVAILABLE`: 503 with no more specific code.
+         *     - `VALIDATION_FAILED`: Top-level code of a 400 whose fieldErrors list the wrong fields.
+         *     - `MALFORMED_BODY`: The request body is missing or is not readable JSON.
+         *     - `UNKNOWN_FIELD`: The body has a property the operation does not accept (params.field).
+         *     - `REQUIRED`: Field: a value is required.
+         *     - `TOO_LONG`: Field: longer than params.max (characters or items).
+         *     - `TOO_SHORT`: Field: shorter than params.min (characters or items).
+         *     - `MIN`: Field: smaller than params.min.
+         *     - `MAX`: Field: larger than params.max.
+         *     - `POSITIVE`: Field: must be positive (or zero where allowed).
+         *     - `EMAIL`: Field: not a valid email address.
+         *     - `PATTERN`: Field: does not match the expected format.
+         *     - `DECIMAL_PLACES`: Field: too many digits (params.integer, params.fraction).
+         *     - `INVALID_VALUE`: Field: not a valid value (params.allowed for enums).
+         *     - `INVALID_ID`: Field: not a valid UUID.
+         *     - `DUPLICATE`: Field: the value is already in use (e.g. sku, batchCode, email).
+         *     - `PASSWORD_POLICY`: Field: the password breaks the policy (params.minLength, params.maxBytes).
+         *     - `INVALID_CREDENTIALS`: Login failed: wrong email or password, or the account is unavailable.
+         *     - `INVALID_REFRESH_TOKEN`: The refresh token is unknown, used or revoked.
+         *     - `REFRESH_TOKEN_EXPIRED`: The session ended; sign in again.
+         *     - `INVALID_RESET_TOKEN`: The password reset link is invalid, used or expired.
+         *     - `TOO_MANY_ATTEMPTS`: Too many wrong current passwords; see Retry-After.
+         *     - `SELF_STATUS_CHANGE`: An administrator cannot disable or lock their own account.
+         *     - `LAST_ADMIN`: The last active administrator cannot be disabled or locked.
+         *     - `CURRENT_PASSWORD_WRONG`: Field currentPassword: the current password is wrong.
+         *     - `PASSWORD_MISMATCH`: Field confirmNewPassword: the two new passwords differ.
+         *     - `PASSWORD_UNCHANGED`: Field newPassword: the new password equals the current one.
+         *     - `PRODUCT_NOT_FOUND`: The product does not exist.
+         *     - `PRODUCT_INACTIVE`: The product is not ACTIVE.
+         *     - `EXPIRY_BEFORE_MANUFACTURE`: The batch expires before (or when) it was prepared.
+         *     - `BATCH_EXPIRED`: The batch is expired (params.expiresAt) or expires within the reservation hold.
+         *     - `BATCH_ALREADY_BLOCKED`: The batch is already off sale.
+         *     - `BATCH_NOT_BLOCKED`: The batch is on sale; there is nothing to unblock.
+         *     - `BATCH_SALE_BLOCKED`: The batch is off sale.
+         *     - `BATCH_PRODUCT_MISMATCH`: The batch is of another product than the line.
+         *     - `BATCH_NOT_LINE_BATCH`: The line is loaded from its chosen batch only.
+         *     - `BATCH_REQUIRED`: No batch of the product can be loaded; choose one.
+         *     - `BATCH_QUANTITY_EXCEEDED`: More bowls than the batch has left (params.remaining).
+         *     - `EXPIRY_INVERSION`: The batch expires earlier than bowls already in the column; acknowledge to load it.
+         *     - `MACHINE_INACTIVE`: The machine is INACTIVE.
+         *     - `MACHINE_OFFLINE`: The machine is not online.
+         *     - `MACHINE_NOT_IN_MAINTENANCE`: The operation needs the machine in MAINTENANCE.
+         *     - `MACHINE_HAS_ACTIVE_ORDERS`: A customer order is still open on the machine.
+         *     - `MACHINE_COMMAND_IN_PROGRESS`: Another maintenance command of the machine is not finished.
+         *     - `FIRMWARE_UNSUPPORTED`: The machine firmware is too old for the operation.
+         *     - `THRESHOLD_ORDER`: The minimum must be below the maximum (params.min, params.max).
+         *     - `CREDENTIAL_PREFIX_RETRY`: No free kiosk credential prefix was found; try again.
+         *     - `SLOT_INACTIVE`: The slot is INACTIVE.
+         *     - `SLOT_EMPTY`: The column holds no bowl.
+         *     - `HEAD_NOT_READY`: A column has bowls but none in the selling position (params name the columns).
+         *     - `SLOT_HAS_RESERVED_ITEM`: A bowl of the column is reserved for an order.
+         *     - `SLOT_HOLDS_ANOTHER_PRODUCT`: The column still holds bowls of another product.
+         *     - `SLOT_CAPACITY_EXCEEDED`: More bowls than the slot holds (params.capacity, params.physical, params.requested).
+         *     - `INVALID_PAIRING_CODE`: The kiosk pairing code is wrong or expired.
+         *     - `PAIRING_CODE_CLOSED`: The pairing code was used or revoked.
+         *     - `KIOSK_ORDER_IN_PROGRESS`: The machine already has an order waiting for payment (params.orderId, params.status).
+         *     - `IMAGE_TOO_LARGE`: The image file is too large (params.maxBytes).
+         *     - `IMAGE_TOO_MANY_PIXELS`: The image has too many pixels (params.maxPixels).
+         *     - `IMAGE_TYPE_UNSUPPORTED`: The file is not a supported image (params.allowed).
+         *     - `MEDIA_STORAGE_UNAVAILABLE`: Media storage is unavailable; the request was rolled back. Retry later.
+         *     - `EXCEEDS_FREE_SPACE`: Planned bowls do not fit next to the bowls that stay (params.free, params.capacity, params.staying).
+         *     - `LINE_EXCEEDS_FREE_SPACE`: A restock line needs the space the emptying frees (params.slotCode, params.free).
+         *     - `DUPLICATE_LINE`: The work order already plans that product for that slot.
+         *     - `LINE_ALREADY_LOADED`: Bowls were loaded against the line.
+         *     - `NOTHING_TO_RESTOCK`: No slot of the machine needs restocking.
+         *     - `RESTOCK_WITHOUT_LINES`: Plan at least one restock line before starting.
+         *     - `RESTOCK_VARIANCE_REASON_REQUIRED`: A line loaded differently from the plan needs a reason.
+         *     - `REMOVAL_RESULT_REQUIRED`: Record the bowls taken out of the column before loading (params.taskId).
+         *     - `CONCURRENT_UPDATE`: Someone else changed the data meanwhile; reload and try again.
+         *     - `ASSIGNEE_INVALID`: The assignee must be an ACTIVE user holding WORK_ORDER_EXECUTE (field assigneeId).
+         *     - `ASSIGNEE_CANNOT_OPERATE`: The assignee cannot operate the columns the work order needs.
+         *     - `NOT_ASSIGNEE`: Only the assignee can do this.
+         *     - `INVALID_WORK_ORDER_TRANSITION`: The work order status does not allow the action.
+         *     - `WORK_ORDER_IN_PROGRESS`: A work order of the machine is IN_PROGRESS.
+         *     - `WORK_ORDER_NOT_IN_PROGRESS`: The work order is not IN_PROGRESS.
+         *     - `WORK_ORDER_NOT_FINISHED`: The work log is available once the work order is DONE or CANCELLED.
+         *     - `WORK_ORDER_OTHER_MACHINE`: The work order belongs to another machine.
+         *     - `WORK_ORDER_REQUIRED`: Column operations are done under an IN_PROGRESS work order of the machine.
+         *     - `STOP_MACHINE_REQUIRED`: The work order has column tasks; the machine must stop sales.
+         *     - `TASKS_INCOMPLETE`: Finish or skip every task first.
+         *     - `TASK_CONDITION_NOT_MET`: The task cannot be finished yet (e.g. gates open).
+         *     - `TASK_DUPLICATE`: The work order already has a task of that type on that slot.
+         *     - `TASK_IN_USE`: Bowls were removed or commands sent for the task; skip it instead.
+         *     - `TASK_NOT_OPEN`: The task is not OPEN.
+         *     - `TASK_NOT_REOPENABLE`: Only a SKIPPED task or one marked DONE by hand can be reopened.
+         *     - `TASK_TYPE_RETIRED`: Tasks of this type cannot be reopened.
+         *     - `RESULT_REQUIRED`: Record the task result (bowls taken out) first.
+         *     - `RESULT_NOT_NEEDED`: The task type takes no result.
+         *     - `INSPECTION_REQUIRED`: Record the damaged bowls of the column first.
+         *     - `INSPECTION_NOT_NEEDED`: Only a REMOVE_DAMAGED task of damaged bowls is inspected.
+         *     - `USE_TASK_RESULT`: The column's task is finished through its result; close the gate without counts.
+         *     - `EVIDENCE_INCOMPLETE`: Required photos or checklist items are missing.
+         *     - `EVIDENCE_LIMIT_REACHED`: The work order holds the maximum number of attachments.
+         *     - `CHECK_PHOTO_KEPT`: Check-in and check-out photos stay with the work order.
+         *     - `CHECK_IN_PHOTO_REQUIRED`: Field photo: the check-in needs a photo taken at the machine.
+         *     - `CHECK_OUT_PHOTO_REQUIRED`: Field photos: the check-out needs at least one photo taken at the machine.
+         *     - `HAND_OVER_NOT_ALLOWED`: The work order cannot be handed over now.
+         *     - `ORDER_SCOPE_RESTRICTED`: Staff lists only the orders of their work.
+         *     - `DEFAULT_ASSIGNEE_REQUIRED`: Choose the Staff member who receives the plan's work orders.
+         *     - `DEFAULT_ASSIGNEE_NOT_VALID`: The plan's default assignee lacks the needed permission.
+         *     - `MAINTENANCE_PLAN_INACTIVE`: The maintenance plan is inactive.
+         *     - `PLAN_HAS_OPEN_WORK_ORDER`: The plan's previous work order is not finished.
+         *     - `OCCURRENCE_ALREADY_GENERATED`: The occurrence already has a work order that is not CANCELLED.
+         *     - `STALE_VERSION`: The data was changed meanwhile; reload and try again.
+         *     - `OPERATION_NOT_IN_TASKS`: The column has no open task or restock line in the work order for the operation.
+         *     - `OPERATION_RETIRED`: The operation was replaced by newer ones.
+         *     - `GATES_OPEN`: Close the open gates first (params.GATES_OPEN lists them); one lower gate at a time.
+         *     - `GATE_ALREADY_OPEN`: The operation needs the gates it moves closed.
+         *     - `COLUMN_OPEN`: Close the gates of the column first.
+         *     - `JAM_LOWER_GATE_ONLY`: The column only has a jammed-bowl task; use the lower gate.
+         *     - `REMOVED_COUNT_EXCEEDS_STOCK`: More bowls than the column holds.
+         *     - `EFFECT_NOT_POSSIBLE`: The command's effect can no longer be applied.
+         *     - `NOT_RECONCILABLE`: Only a NEEDS_RECONCILIATION command can be reconciled.
+         *     - `IDEMPOTENCY_KEY_REUSED`: The Idempotency-Key was already used for a different request.
+         *     - `DISPENSE_IN_PROGRESS`: The order is being dispensed.
+         *     - `REFUND_REQUIRED`: The order failed to dispense and is paid; refund it first.
+         *     - `ALERT_ALREADY_HANDLED`: The alert is handled by another work order.
+         *     - `ALERT_RESOLVED`: The alert is already resolved.
+         *     - `PAYMENT_ALREADY_REFUNDED`: The payment was already refunded.
+         *     - `PAYMENT_NOT_REFUNDABLE`: The payment cannot be refunded.
+         *     - `REFUND_REASON_MISMATCH`: The refund reason does not match the case.
+         *     - `REFUND_TRANSFER_REF_USED`: The bank transfer reference was already used.
+         *     - `REPORT_ALREADY_CLOSED`: The report is already closed.
+         *     - `REPORT_HAS_NO_BATCH`: The report has no batch.
+         *     - `REPORT_HAS_NO_ORDER`: The report has no order.
+         *     - `REPORT_IS_FOLLOW_UP`: The report is a follow-up of another report.
+         *     - `REPORT_LINK_NOT_CONFIGURED`: The public report link is not configured.
+         *     - `REPORT_NOT_NEW`: The report is no longer NEW.
+         *     - `REPORT_TYPE_NOT_ALLOWED`: The report type is not allowed for this form.
+         * @enum {string}
+         */
+        ErrorCode: "BAD_REQUEST" | "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "NOT_ACCEPTABLE" | "CONFLICT" | "GONE" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "TOO_MANY_REQUESTS" | "INTERNAL_ERROR" | "PAYMENT_PROVIDER_ERROR" | "STORAGE_UNAVAILABLE" | "VALIDATION_FAILED" | "MALFORMED_BODY" | "UNKNOWN_FIELD" | "REQUIRED" | "TOO_LONG" | "TOO_SHORT" | "MIN" | "MAX" | "POSITIVE" | "EMAIL" | "PATTERN" | "DECIMAL_PLACES" | "INVALID_VALUE" | "INVALID_ID" | "DUPLICATE" | "PASSWORD_POLICY" | "INVALID_CREDENTIALS" | "INVALID_REFRESH_TOKEN" | "REFRESH_TOKEN_EXPIRED" | "INVALID_RESET_TOKEN" | "TOO_MANY_ATTEMPTS" | "SELF_STATUS_CHANGE" | "LAST_ADMIN" | "CURRENT_PASSWORD_WRONG" | "PASSWORD_MISMATCH" | "PASSWORD_UNCHANGED" | "PRODUCT_NOT_FOUND" | "PRODUCT_INACTIVE" | "EXPIRY_BEFORE_MANUFACTURE" | "BATCH_EXPIRED" | "BATCH_ALREADY_BLOCKED" | "BATCH_NOT_BLOCKED" | "BATCH_SALE_BLOCKED" | "BATCH_PRODUCT_MISMATCH" | "BATCH_NOT_LINE_BATCH" | "BATCH_REQUIRED" | "BATCH_QUANTITY_EXCEEDED" | "EXPIRY_INVERSION" | "MACHINE_INACTIVE" | "MACHINE_OFFLINE" | "MACHINE_NOT_IN_MAINTENANCE" | "MACHINE_HAS_ACTIVE_ORDERS" | "MACHINE_COMMAND_IN_PROGRESS" | "FIRMWARE_UNSUPPORTED" | "THRESHOLD_ORDER" | "CREDENTIAL_PREFIX_RETRY" | "SLOT_INACTIVE" | "SLOT_EMPTY" | "HEAD_NOT_READY" | "SLOT_HAS_RESERVED_ITEM" | "SLOT_HOLDS_ANOTHER_PRODUCT" | "SLOT_CAPACITY_EXCEEDED" | "INVALID_PAIRING_CODE" | "PAIRING_CODE_CLOSED" | "KIOSK_ORDER_IN_PROGRESS" | "IMAGE_TOO_LARGE" | "IMAGE_TOO_MANY_PIXELS" | "IMAGE_TYPE_UNSUPPORTED" | "MEDIA_STORAGE_UNAVAILABLE" | "EXCEEDS_FREE_SPACE" | "LINE_EXCEEDS_FREE_SPACE" | "DUPLICATE_LINE" | "LINE_ALREADY_LOADED" | "NOTHING_TO_RESTOCK" | "RESTOCK_WITHOUT_LINES" | "RESTOCK_VARIANCE_REASON_REQUIRED" | "REMOVAL_RESULT_REQUIRED" | "CONCURRENT_UPDATE" | "ASSIGNEE_INVALID" | "ASSIGNEE_CANNOT_OPERATE" | "NOT_ASSIGNEE" | "INVALID_WORK_ORDER_TRANSITION" | "WORK_ORDER_IN_PROGRESS" | "WORK_ORDER_NOT_IN_PROGRESS" | "WORK_ORDER_NOT_FINISHED" | "WORK_ORDER_OTHER_MACHINE" | "WORK_ORDER_REQUIRED" | "STOP_MACHINE_REQUIRED" | "TASKS_INCOMPLETE" | "TASK_CONDITION_NOT_MET" | "TASK_DUPLICATE" | "TASK_IN_USE" | "TASK_NOT_OPEN" | "TASK_NOT_REOPENABLE" | "TASK_TYPE_RETIRED" | "RESULT_REQUIRED" | "RESULT_NOT_NEEDED" | "INSPECTION_REQUIRED" | "INSPECTION_NOT_NEEDED" | "USE_TASK_RESULT" | "EVIDENCE_INCOMPLETE" | "EVIDENCE_LIMIT_REACHED" | "CHECK_PHOTO_KEPT" | "CHECK_IN_PHOTO_REQUIRED" | "CHECK_OUT_PHOTO_REQUIRED" | "HAND_OVER_NOT_ALLOWED" | "ORDER_SCOPE_RESTRICTED" | "DEFAULT_ASSIGNEE_REQUIRED" | "DEFAULT_ASSIGNEE_NOT_VALID" | "MAINTENANCE_PLAN_INACTIVE" | "PLAN_HAS_OPEN_WORK_ORDER" | "OCCURRENCE_ALREADY_GENERATED" | "STALE_VERSION" | "OPERATION_NOT_IN_TASKS" | "OPERATION_RETIRED" | "GATES_OPEN" | "GATE_ALREADY_OPEN" | "COLUMN_OPEN" | "JAM_LOWER_GATE_ONLY" | "REMOVED_COUNT_EXCEEDS_STOCK" | "EFFECT_NOT_POSSIBLE" | "NOT_RECONCILABLE" | "IDEMPOTENCY_KEY_REUSED" | "DISPENSE_IN_PROGRESS" | "REFUND_REQUIRED" | "ALERT_ALREADY_HANDLED" | "ALERT_RESOLVED" | "PAYMENT_ALREADY_REFUNDED" | "PAYMENT_NOT_REFUNDABLE" | "REFUND_REASON_MISMATCH" | "REFUND_TRANSFER_REF_USED" | "REPORT_ALREADY_CLOSED" | "REPORT_HAS_NO_BATCH" | "REPORT_HAS_NO_ORDER" | "REPORT_IS_FOLLOW_UP" | "REPORT_LINK_NOT_CONFIGURED" | "REPORT_NOT_NEW" | "REPORT_TYPE_NOT_ALLOWED";
+        /** @description Issue #147: one wrong request field. `code` is stable (see ErrorCode); `message` is English for logs. */
+        FieldErrorItem: {
+            /**
+             * @description The request field (body property, query or path parameter, multipart part; nested as a.b or a[0].b).
+             * @example plannedQuantity
+             */
+            field: string;
+            /** @example EXCEEDS_FREE_SPACE */
+            code: components["schemas"]["ErrorCode"];
+            /**
+             * @description Values for the sentence (e.g. max, min, allowed); omitted when empty.
+             * @example {
+             *       "free": 3,
+             *       "capacity": 8,
+             *       "staying": 5
+             *     }
+             */
+            params?: {
+                [key: string]: unknown;
+            } | null;
+            /** @example plannedQuantity exceeds the free space */
+            message: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -7760,11 +8141,15 @@ export interface operations {
                      * @example {
                      *       "message": "Inventory transactions retrieved",
                      *       "data": {
+                     *         "totalElements": 1,
                      *         "totalPages": 1,
                      *         "page": 0,
                      *         "size": 20,
                      *         "content": [
                      *           {
+                     *             "machineId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a03",
+                     *             "referenceId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a07",
+                     *             "statusAfter": "AVAILABLE",
                      *             "performedBy": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a01",
                      *             "createdAt": "2026-10-10T02:00:00Z",
                      *             "slotId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a04",
@@ -7772,13 +8157,9 @@ export interface operations {
                      *             "id": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a08",
                      *             "batchCode": "MANGO-20261010-01",
                      *             "type": "LOAD",
-                     *             "batchId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a05",
-                     *             "machineId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a03",
-                     *             "referenceId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a07",
-                     *             "statusAfter": "AVAILABLE"
+                     *             "batchId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a05"
                      *           }
-                     *         ],
-                     *         "totalElements": 1
+                     *         ]
                      *       },
                      *       "timestamp": "2026-10-10T02:00:00Z"
                      *     }
@@ -7794,11 +8175,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Request body is missing or malformed",
                      *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "status": 400,
                      *       "error": "Bad Request",
-                     *       "path": "/api/v1/inventory/transactions",
-                     *       "status": 400
+                     *       "code": "MALFORMED_BODY",
+                     *       "message": "Request body is missing or malformed",
+                     *       "path": "/api/v1/inventory/transactions"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -7813,11 +8195,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Authentication required or access token invalid",
                      *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "status": 401,
                      *       "error": "Unauthorized",
-                     *       "path": "/api/v1/inventory/transactions",
-                     *       "status": 401
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
+                     *       "path": "/api/v1/inventory/transactions"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -7831,11 +8214,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Access denied",
                      *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "status": 403,
                      *       "error": "Forbidden",
-                     *       "path": "/api/v1/inventory/transactions",
-                     *       "status": 403
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
+                     *       "path": "/api/v1/inventory/transactions"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -7849,11 +8233,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Inventory item not found",
                      *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "status": 404,
                      *       "error": "Not Found",
-                     *       "path": "/api/v1/inventory/transactions",
-                     *       "status": 404
+                     *       "code": "NOT_FOUND",
+                     *       "message": "Inventory item not found",
+                     *       "path": "/api/v1/inventory/transactions"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -7867,11 +8252,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "An unexpected error occurred",
                      *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "status": 500,
                      *       "error": "Internal Server Error",
-                     *       "path": "/api/v1/inventory/transactions",
-                     *       "status": 500
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
+                     *       "path": "/api/v1/inventory/transactions"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -7902,6 +8288,9 @@ export interface operations {
                      * @example {
                      *       "message": "Inventory item retrieved",
                      *       "data": {
+                     *         "status": "AVAILABLE",
+                     *         "slotId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a04",
+                     *         "slotCode": "A",
                      *         "loadedAt": "2026-10-10T02:00:00Z",
                      *         "batchId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a05",
                      *         "machineId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a03",
@@ -7912,10 +8301,7 @@ export interface operations {
                      *         "updatedAt": "2026-10-10T02:00:00Z",
                      *         "productId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a02",
                      *         "id": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a06",
-                     *         "createdAt": "2026-10-10T02:00:00Z",
-                     *         "status": "AVAILABLE",
-                     *         "slotId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a04",
-                     *         "slotCode": "A"
+                     *         "createdAt": "2026-10-10T02:00:00Z"
                      *       },
                      *       "timestamp": "2026-10-10T02:00:00Z"
                      *     }
@@ -7931,11 +8317,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Request body is missing or malformed",
                      *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "status": 400,
                      *       "error": "Bad Request",
-                     *       "path": "/api/v1/inventory/{id}",
-                     *       "status": 400
+                     *       "code": "MALFORMED_BODY",
+                     *       "message": "Request body is missing or malformed",
+                     *       "path": "/api/v1/inventory/{id}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -7950,11 +8337,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Authentication required or access token invalid",
                      *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "status": 401,
                      *       "error": "Unauthorized",
-                     *       "path": "/api/v1/inventory/{id}",
-                     *       "status": 401
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
+                     *       "path": "/api/v1/inventory/{id}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -7968,11 +8356,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Access denied",
                      *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "status": 403,
                      *       "error": "Forbidden",
-                     *       "path": "/api/v1/inventory/{id}",
-                     *       "status": 403
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
+                     *       "path": "/api/v1/inventory/{id}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -7986,11 +8375,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Inventory item not found",
                      *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "status": 404,
                      *       "error": "Not Found",
-                     *       "path": "/api/v1/inventory/{id}",
-                     *       "status": 404
+                     *       "code": "NOT_FOUND",
+                     *       "message": "Inventory item not found",
+                     *       "path": "/api/v1/inventory/{id}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -8004,11 +8394,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "An unexpected error occurred",
                      *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "status": 500,
                      *       "error": "Internal Server Error",
-                     *       "path": "/api/v1/inventory/{id}",
-                     *       "status": 500
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
+                     *       "path": "/api/v1/inventory/{id}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -8053,11 +8444,15 @@ export interface operations {
                      * @example {
                      *       "message": "Inventory retrieved",
                      *       "data": {
+                     *         "totalElements": 1,
                      *         "totalPages": 1,
                      *         "page": 0,
                      *         "size": 20,
                      *         "content": [
                      *           {
+                     *             "status": "AVAILABLE",
+                     *             "slotId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a04",
+                     *             "slotCode": "A",
                      *             "loadedAt": "2026-10-10T02:00:00Z",
                      *             "batchId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a05",
                      *             "machineId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a03",
@@ -8068,13 +8463,9 @@ export interface operations {
                      *             "updatedAt": "2026-10-10T02:00:00Z",
                      *             "productId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a02",
                      *             "id": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a06",
-                     *             "createdAt": "2026-10-10T02:00:00Z",
-                     *             "status": "AVAILABLE",
-                     *             "slotId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a04",
-                     *             "slotCode": "A"
+                     *             "createdAt": "2026-10-10T02:00:00Z"
                      *           }
-                     *         ],
-                     *         "totalElements": 1
+                     *         ]
                      *       },
                      *       "timestamp": "2026-10-10T02:00:00Z"
                      *     }
@@ -8090,11 +8481,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Request body is missing or malformed",
                      *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "status": 400,
                      *       "error": "Bad Request",
-                     *       "path": "/api/v1/inventory",
-                     *       "status": 400
+                     *       "code": "MALFORMED_BODY",
+                     *       "message": "Request body is missing or malformed",
+                     *       "path": "/api/v1/inventory"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -8109,11 +8501,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Authentication required or access token invalid",
                      *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "status": 401,
                      *       "error": "Unauthorized",
-                     *       "path": "/api/v1/inventory",
-                     *       "status": 401
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
+                     *       "path": "/api/v1/inventory"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -8127,11 +8520,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Access denied",
                      *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "status": 403,
                      *       "error": "Forbidden",
-                     *       "path": "/api/v1/inventory",
-                     *       "status": 403
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
+                     *       "path": "/api/v1/inventory"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -8145,11 +8539,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Inventory item not found",
                      *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "status": 404,
                      *       "error": "Not Found",
-                     *       "path": "/api/v1/inventory",
-                     *       "status": 404
+                     *       "code": "NOT_FOUND",
+                     *       "message": "Inventory item not found",
+                     *       "path": "/api/v1/inventory"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -8163,11 +8558,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "An unexpected error occurred",
                      *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "status": 500,
                      *       "error": "Internal Server Error",
-                     *       "path": "/api/v1/inventory",
-                     *       "status": 500
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
+                     *       "path": "/api/v1/inventory"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -8203,11 +8599,15 @@ export interface operations {
                      * @example {
                      *       "message": "Machine inventory retrieved",
                      *       "data": {
+                     *         "totalElements": 1,
                      *         "totalPages": 1,
                      *         "page": 0,
                      *         "size": 20,
                      *         "content": [
                      *           {
+                     *             "status": "AVAILABLE",
+                     *             "slotId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a04",
+                     *             "slotCode": "A",
                      *             "loadedAt": "2026-10-10T02:00:00Z",
                      *             "batchId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a05",
                      *             "machineId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a03",
@@ -8218,13 +8618,9 @@ export interface operations {
                      *             "updatedAt": "2026-10-10T02:00:00Z",
                      *             "productId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a02",
                      *             "id": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a06",
-                     *             "createdAt": "2026-10-10T02:00:00Z",
-                     *             "status": "AVAILABLE",
-                     *             "slotId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a04",
-                     *             "slotCode": "A"
+                     *             "createdAt": "2026-10-10T02:00:00Z"
                      *           }
-                     *         ],
-                     *         "totalElements": 1
+                     *         ]
                      *       },
                      *       "timestamp": "2026-10-10T02:00:00Z"
                      *     }
@@ -8240,11 +8636,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Request body is missing or malformed",
                      *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "status": 400,
                      *       "error": "Bad Request",
-                     *       "path": "/api/v1/machines/{machineId}/inventory",
-                     *       "status": 400
+                     *       "code": "MALFORMED_BODY",
+                     *       "message": "Request body is missing or malformed",
+                     *       "path": "/api/v1/machines/{machineId}/inventory"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -8259,11 +8656,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Authentication required or access token invalid",
                      *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "status": 401,
                      *       "error": "Unauthorized",
-                     *       "path": "/api/v1/machines/{machineId}/inventory",
-                     *       "status": 401
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
+                     *       "path": "/api/v1/machines/{machineId}/inventory"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -8277,11 +8675,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Access denied",
                      *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "status": 403,
                      *       "error": "Forbidden",
-                     *       "path": "/api/v1/machines/{machineId}/inventory",
-                     *       "status": 403
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
+                     *       "path": "/api/v1/machines/{machineId}/inventory"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -8295,11 +8694,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Inventory item not found",
                      *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "status": 404,
                      *       "error": "Not Found",
-                     *       "path": "/api/v1/machines/{machineId}/inventory",
-                     *       "status": 404
+                     *       "code": "NOT_FOUND",
+                     *       "message": "Inventory item not found",
+                     *       "path": "/api/v1/machines/{machineId}/inventory"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -8313,11 +8713,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "An unexpected error occurred",
                      *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "status": 500,
                      *       "error": "Internal Server Error",
-                     *       "path": "/api/v1/machines/{machineId}/inventory",
-                     *       "status": 500
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
+                     *       "path": "/api/v1/machines/{machineId}/inventory"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -8348,6 +8749,7 @@ export interface operations {
                      * @example {
                      *       "message": "Inventory summary retrieved",
                      *       "data": {
+                     *         "sellableCount": 1,
                      *         "capacity": 6,
                      *         "reservedCount": 0,
                      *         "machineId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a03",
@@ -8356,8 +8758,7 @@ export interface operations {
                      *         "occupiedCount": 1,
                      *         "availableCount": 1,
                      *         "asOf": "2026-10-10T02:00:00Z",
-                     *         "slotId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a04",
-                     *         "sellableCount": 1
+                     *         "slotId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a04"
                      *       },
                      *       "timestamp": "2026-10-10T02:00:00Z"
                      *     }
@@ -8373,11 +8774,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Request body is missing or malformed",
                      *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "status": 400,
                      *       "error": "Bad Request",
-                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}/inventory/summary",
-                     *       "status": 400
+                     *       "code": "MALFORMED_BODY",
+                     *       "message": "Request body is missing or malformed",
+                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}/inventory/summary"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -8392,11 +8794,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Authentication required or access token invalid",
                      *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "status": 401,
                      *       "error": "Unauthorized",
-                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}/inventory/summary",
-                     *       "status": 401
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
+                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}/inventory/summary"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -8410,11 +8813,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Access denied",
                      *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "status": 403,
                      *       "error": "Forbidden",
-                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}/inventory/summary",
-                     *       "status": 403
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
+                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}/inventory/summary"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -8428,11 +8832,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Inventory item not found",
                      *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "status": 404,
                      *       "error": "Not Found",
-                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}/inventory/summary",
-                     *       "status": 404
+                     *       "code": "NOT_FOUND",
+                     *       "message": "Inventory item not found",
+                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}/inventory/summary"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -8446,11 +8851,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "An unexpected error occurred",
                      *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "status": 500,
                      *       "error": "Internal Server Error",
-                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}/inventory/summary",
-                     *       "status": 500
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
+                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}/inventory/summary"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -8486,11 +8892,15 @@ export interface operations {
                      * @example {
                      *       "message": "Slot inventory retrieved",
                      *       "data": {
+                     *         "totalElements": 1,
                      *         "totalPages": 1,
                      *         "page": 0,
                      *         "size": 20,
                      *         "content": [
                      *           {
+                     *             "status": "AVAILABLE",
+                     *             "slotId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a04",
+                     *             "slotCode": "A",
                      *             "loadedAt": "2026-10-10T02:00:00Z",
                      *             "batchId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a05",
                      *             "machineId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a03",
@@ -8501,13 +8911,9 @@ export interface operations {
                      *             "updatedAt": "2026-10-10T02:00:00Z",
                      *             "productId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a02",
                      *             "id": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a06",
-                     *             "createdAt": "2026-10-10T02:00:00Z",
-                     *             "status": "AVAILABLE",
-                     *             "slotId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a04",
-                     *             "slotCode": "A"
+                     *             "createdAt": "2026-10-10T02:00:00Z"
                      *           }
-                     *         ],
-                     *         "totalElements": 1
+                     *         ]
                      *       },
                      *       "timestamp": "2026-10-10T02:00:00Z"
                      *     }
@@ -8523,11 +8929,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Request body is missing or malformed",
                      *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "status": 400,
                      *       "error": "Bad Request",
-                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}/inventory",
-                     *       "status": 400
+                     *       "code": "MALFORMED_BODY",
+                     *       "message": "Request body is missing or malformed",
+                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}/inventory"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -8542,11 +8949,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Authentication required or access token invalid",
                      *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "status": 401,
                      *       "error": "Unauthorized",
-                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}/inventory",
-                     *       "status": 401
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
+                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}/inventory"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -8560,11 +8968,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Access denied",
                      *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "status": 403,
                      *       "error": "Forbidden",
-                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}/inventory",
-                     *       "status": 403
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
+                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}/inventory"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -8578,11 +8987,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Inventory item not found",
                      *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "status": 404,
                      *       "error": "Not Found",
-                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}/inventory",
-                     *       "status": 404
+                     *       "code": "NOT_FOUND",
+                     *       "message": "Inventory item not found",
+                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}/inventory"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -8596,11 +9006,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "An unexpected error occurred",
                      *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "status": 500,
                      *       "error": "Internal Server Error",
-                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}/inventory",
-                     *       "status": 500
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
+                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}/inventory"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -8619,8 +9030,8 @@ export interface operations {
             content: {
                 /**
                  * @example {
-                 *       "batchId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a05",
                  *       "slotId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a04",
+                 *       "batchId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a05",
                  *       "quantity": 1
                  *     }
                  */
@@ -8637,29 +9048,29 @@ export interface operations {
                 content: {
                     /**
                      * @example {
+                     *       "message": "Inventory loaded",
                      *       "data": {
-                     *         "operationId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a07",
                      *         "items": [
                      *           {
-                     *             "productId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a02",
-                     *             "updatedAt": "2026-10-10T02:00:00Z",
-                     *             "productName": "Mango Fruit Box",
-                     *             "expiresAt": "2026-10-12T01:00:00Z",
-                     *             "expired": false,
-                     *             "batchCode": "MANGO-20261010-01",
-                     *             "machineId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a03",
-                     *             "batchId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a05",
-                     *             "loadedAt": "2026-10-10T02:00:00Z",
-                     *             "slotCode": "A",
-                     *             "slotId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a04",
                      *             "status": "AVAILABLE",
-                     *             "createdAt": "2026-10-10T02:00:00Z",
-                     *             "id": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a06"
+                     *             "slotId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a04",
+                     *             "slotCode": "A",
+                     *             "loadedAt": "2026-10-10T02:00:00Z",
+                     *             "batchId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a05",
+                     *             "machineId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a03",
+                     *             "batchCode": "MANGO-20261010-01",
+                     *             "expired": false,
+                     *             "expiresAt": "2026-10-12T01:00:00Z",
+                     *             "productName": "Mango Fruit Box",
+                     *             "updatedAt": "2026-10-10T02:00:00Z",
+                     *             "productId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a02",
+                     *             "id": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a06",
+                     *             "createdAt": "2026-10-10T02:00:00Z"
                      *           }
                      *         ],
+                     *         "operationId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a07",
                      *         "quantity": 1
                      *       },
-                     *       "message": "Inventory loaded",
                      *       "timestamp": "2026-10-10T02:00:00Z"
                      *     }
                      */
@@ -8674,10 +9085,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Bad Request",
                      *       "timestamp": "2026-10-10T02:00:00Z",
-                     *       "message": "Request body is missing or malformed",
                      *       "status": 400,
+                     *       "error": "Bad Request",
+                     *       "code": "MALFORMED_BODY",
+                     *       "message": "Request body is missing or malformed",
                      *       "path": "/api/v1/inventory/load"
                      *     }
                      */
@@ -8693,10 +9105,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Unauthorized",
                      *       "timestamp": "2026-10-10T02:00:00Z",
-                     *       "message": "Authentication required or access token invalid",
                      *       "status": 401,
+                     *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
                      *       "path": "/api/v1/inventory/load"
                      *     }
                      */
@@ -8711,10 +9124,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Forbidden",
                      *       "timestamp": "2026-10-10T02:00:00Z",
-                     *       "message": "Access denied",
                      *       "status": 403,
+                     *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
                      *       "path": "/api/v1/inventory/load"
                      *     }
                      */
@@ -8729,10 +9143,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Not Found",
                      *       "timestamp": "2026-10-10T02:00:00Z",
-                     *       "message": "Inventory item not found",
                      *       "status": 404,
+                     *       "error": "Not Found",
+                     *       "code": "NOT_FOUND",
+                     *       "message": "Inventory item not found",
                      *       "path": "/api/v1/inventory/load"
                      *     }
                      */
@@ -8747,10 +9162,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Conflict",
                      *       "timestamp": "2026-10-10T02:00:00Z",
-                     *       "message": "Slot capacity exceeded",
                      *       "status": 409,
+                     *       "error": "Conflict",
+                     *       "code": "CONFLICT",
+                     *       "message": "Slot capacity exceeded",
                      *       "path": "/api/v1/inventory/load"
                      *     }
                      */
@@ -8765,10 +9181,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Internal Server Error",
                      *       "timestamp": "2026-10-10T02:00:00Z",
-                     *       "message": "An unexpected error occurred",
                      *       "status": 500,
+                     *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
                      *       "path": "/api/v1/inventory/load"
                      *     }
                      */
@@ -8807,25 +9224,25 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "message": "Inventory removed",
                      *       "data": {
                      *         "productId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a02",
                      *         "batchCode": "MANGO-20261010-01",
                      *         "batchId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a05",
-                     *         "productName": "Mango Fruit Box",
                      *         "expiresAt": "2026-10-12T01:00:00Z",
-                     *         "createdAt": "2026-10-10T02:00:00Z",
+                     *         "productName": "Mango Fruit Box",
                      *         "loadedAt": "2026-10-10T02:00:00Z",
-                     *         "expired": false,
+                     *         "createdAt": "2026-10-10T02:00:00Z",
                      *         "machineId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a03",
+                     *         "expired": false,
                      *         "slotId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a04",
                      *         "id": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a06",
                      *         "removedAt": "2026-10-10T02:00:00Z",
-                     *         "updatedAt": "2026-10-10T02:00:00Z",
+                     *         "status": "REMOVED",
                      *         "slotCode": "A",
-                     *         "status": "REMOVED"
+                     *         "updatedAt": "2026-10-10T02:00:00Z"
                      *       },
-                     *       "message": "Inventory removed"
+                     *       "timestamp": "2026-10-10T02:00:00Z"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiResponseInventoryItemResponse"];
@@ -8839,10 +9256,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Bad Request",
                      *       "timestamp": "2026-10-10T02:00:00Z",
-                     *       "message": "Request body is missing or malformed",
                      *       "status": 400,
+                     *       "error": "Bad Request",
+                     *       "code": "MALFORMED_BODY",
+                     *       "message": "Request body is missing or malformed",
                      *       "path": "/api/v1/inventory/{id}/remove"
                      *     }
                      */
@@ -8858,10 +9276,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Unauthorized",
                      *       "timestamp": "2026-10-10T02:00:00Z",
-                     *       "message": "Authentication required or access token invalid",
                      *       "status": 401,
+                     *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
                      *       "path": "/api/v1/inventory/{id}/remove"
                      *     }
                      */
@@ -8876,10 +9295,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Forbidden",
                      *       "timestamp": "2026-10-10T02:00:00Z",
-                     *       "message": "Access denied",
                      *       "status": 403,
+                     *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
                      *       "path": "/api/v1/inventory/{id}/remove"
                      *     }
                      */
@@ -8894,10 +9314,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Not Found",
                      *       "timestamp": "2026-10-10T02:00:00Z",
-                     *       "message": "Inventory item not found",
                      *       "status": 404,
+                     *       "error": "Not Found",
+                     *       "code": "NOT_FOUND",
+                     *       "message": "Inventory item not found",
                      *       "path": "/api/v1/inventory/{id}/remove"
                      *     }
                      */
@@ -8912,10 +9333,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Conflict",
                      *       "timestamp": "2026-10-10T02:00:00Z",
-                     *       "message": "Only AVAILABLE or EXPIRED items may be removed; other states require reconciliation",
                      *       "status": 409,
+                     *       "error": "Conflict",
+                     *       "code": "CONFLICT",
+                     *       "message": "Only AVAILABLE or EXPIRED items may be removed; other states require reconciliation",
                      *       "path": "/api/v1/inventory/{id}/remove"
                      *     }
                      */
@@ -8930,10 +9352,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Internal Server Error",
                      *       "timestamp": "2026-10-10T02:00:00Z",
-                     *       "message": "An unexpected error occurred",
                      *       "status": 500,
+                     *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
                      *       "path": "/api/v1/inventory/{id}/remove"
                      *     }
                      */
@@ -8993,11 +9416,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/product-batches/{id}",
-                     *       "status": 400,
-                     *       "message": "Request body is missing or malformed",
                      *       "timestamp": "2026-10-10T02:00:00Z",
-                     *       "error": "Bad Request"
+                     *       "status": 400,
+                     *       "error": "Bad Request",
+                     *       "code": "MALFORMED_BODY",
+                     *       "message": "Request body is missing or malformed",
+                     *       "path": "/api/v1/product-batches/{id}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -9012,11 +9436,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/product-batches/{id}",
-                     *       "status": 401,
-                     *       "message": "Authentication required or access token invalid",
                      *       "timestamp": "2026-10-10T02:00:00Z",
-                     *       "error": "Unauthorized"
+                     *       "status": 401,
+                     *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
+                     *       "path": "/api/v1/product-batches/{id}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -9030,11 +9455,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/product-batches/{id}",
-                     *       "status": 403,
-                     *       "message": "Access denied",
                      *       "timestamp": "2026-10-10T02:00:00Z",
-                     *       "error": "Forbidden"
+                     *       "status": 403,
+                     *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
+                     *       "path": "/api/v1/product-batches/{id}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -9048,11 +9474,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/product-batches/{id}",
-                     *       "status": 404,
-                     *       "message": "Product batch not found",
                      *       "timestamp": "2026-10-10T02:00:00Z",
-                     *       "error": "Not Found"
+                     *       "status": 404,
+                     *       "error": "Not Found",
+                     *       "code": "NOT_FOUND",
+                     *       "message": "Product batch not found",
+                     *       "path": "/api/v1/product-batches/{id}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -9066,11 +9493,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/product-batches/{id}",
-                     *       "status": 500,
-                     *       "message": "An unexpected error occurred",
                      *       "timestamp": "2026-10-10T02:00:00Z",
-                     *       "error": "Internal Server Error"
+                     *       "status": 500,
+                     *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
+                     *       "path": "/api/v1/product-batches/{id}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -9143,11 +9571,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/product-batches",
-                     *       "status": 400,
-                     *       "message": "Request body is missing or malformed",
                      *       "timestamp": "2026-10-10T02:00:00Z",
-                     *       "error": "Bad Request"
+                     *       "status": 400,
+                     *       "error": "Bad Request",
+                     *       "code": "MALFORMED_BODY",
+                     *       "message": "Request body is missing or malformed",
+                     *       "path": "/api/v1/product-batches"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -9162,11 +9591,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/product-batches",
-                     *       "status": 401,
-                     *       "message": "Authentication required or access token invalid",
                      *       "timestamp": "2026-10-10T02:00:00Z",
-                     *       "error": "Unauthorized"
+                     *       "status": 401,
+                     *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
+                     *       "path": "/api/v1/product-batches"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -9180,11 +9610,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/product-batches",
-                     *       "status": 403,
-                     *       "message": "Access denied",
                      *       "timestamp": "2026-10-10T02:00:00Z",
-                     *       "error": "Forbidden"
+                     *       "status": 403,
+                     *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
+                     *       "path": "/api/v1/product-batches"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -9198,11 +9629,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/product-batches",
-                     *       "status": 500,
-                     *       "message": "An unexpected error occurred",
                      *       "timestamp": "2026-10-10T02:00:00Z",
-                     *       "error": "Internal Server Error"
+                     *       "status": 500,
+                     *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
+                     *       "path": "/api/v1/product-batches"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -9273,11 +9705,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/product-batches",
-                     *       "status": 400,
-                     *       "message": "Request body is missing or malformed",
                      *       "timestamp": "2026-10-10T02:00:00Z",
-                     *       "error": "Bad Request"
+                     *       "status": 400,
+                     *       "error": "Bad Request",
+                     *       "code": "MALFORMED_BODY",
+                     *       "message": "Request body is missing or malformed",
+                     *       "path": "/api/v1/product-batches"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -9292,11 +9725,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/product-batches",
-                     *       "status": 401,
-                     *       "message": "Authentication required or access token invalid",
                      *       "timestamp": "2026-10-10T02:00:00Z",
-                     *       "error": "Unauthorized"
+                     *       "status": 401,
+                     *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
+                     *       "path": "/api/v1/product-batches"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -9310,11 +9744,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/product-batches",
-                     *       "status": 403,
-                     *       "message": "Access denied",
                      *       "timestamp": "2026-10-10T02:00:00Z",
-                     *       "error": "Forbidden"
+                     *       "status": 403,
+                     *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
+                     *       "path": "/api/v1/product-batches"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -9328,11 +9763,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/product-batches",
-                     *       "status": 404,
-                     *       "message": "Product not found",
                      *       "timestamp": "2026-10-10T02:00:00Z",
-                     *       "error": "Not Found"
+                     *       "status": 404,
+                     *       "error": "Not Found",
+                     *       "code": "PRODUCT_NOT_FOUND",
+                     *       "message": "Product not found",
+                     *       "path": "/api/v1/product-batches"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -9346,11 +9782,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/product-batches",
-                     *       "status": 409,
-                     *       "message": "Batch code is already in use",
                      *       "timestamp": "2026-10-10T02:00:00Z",
-                     *       "error": "Conflict"
+                     *       "status": 409,
+                     *       "error": "Conflict",
+                     *       "code": "DUPLICATE",
+                     *       "message": "Batch code is already in use",
+                     *       "path": "/api/v1/product-batches"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -9364,11 +9801,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/product-batches",
-                     *       "status": 500,
-                     *       "message": "An unexpected error occurred",
                      *       "timestamp": "2026-10-10T02:00:00Z",
-                     *       "error": "Internal Server Error"
+                     *       "status": 500,
+                     *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
+                     *       "path": "/api/v1/product-batches"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -9399,17 +9837,17 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "timestamp": "2026-10-10T00:00:00Z",
+                     *       "message": "Machine slot retrieved",
                      *       "data": {
                      *         "createdAt": "2026-10-10T00:00:00Z",
                      *         "machineId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a03",
                      *         "id": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a04",
-                     *         "capacity": 6,
                      *         "updatedAt": "2026-10-10T00:00:00Z",
-                     *         "status": "ACTIVE",
-                     *         "slotCode": "A"
+                     *         "capacity": 6,
+                     *         "slotCode": "A",
+                     *         "status": "ACTIVE"
                      *       },
-                     *       "message": "Machine slot retrieved"
+                     *       "timestamp": "2026-10-10T00:00:00Z"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiResponseMachineSlotResponse"];
@@ -9423,11 +9861,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 400,
-                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}",
-                     *       "error": "Bad Request",
                      *       "timestamp": "2026-10-10T00:00:00Z",
-                     *       "message": "Request body is missing or malformed"
+                     *       "status": 400,
+                     *       "error": "Bad Request",
+                     *       "code": "MALFORMED_BODY",
+                     *       "message": "Request body is missing or malformed",
+                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -9442,11 +9881,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 401,
-                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}",
-                     *       "error": "Unauthorized",
                      *       "timestamp": "2026-10-10T00:00:00Z",
-                     *       "message": "Authentication required or access token invalid"
+                     *       "status": 401,
+                     *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
+                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -9460,11 +9900,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 403,
-                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}",
-                     *       "error": "Forbidden",
                      *       "timestamp": "2026-10-10T00:00:00Z",
-                     *       "message": "Access denied"
+                     *       "status": 403,
+                     *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
+                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -9478,11 +9919,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 404,
-                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}",
-                     *       "error": "Not Found",
                      *       "timestamp": "2026-10-10T00:00:00Z",
-                     *       "message": "Slot not found in specified machine"
+                     *       "status": 404,
+                     *       "error": "Not Found",
+                     *       "code": "NOT_FOUND",
+                     *       "message": "Slot not found in specified machine",
+                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -9496,11 +9938,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 500,
-                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}",
-                     *       "error": "Internal Server Error",
                      *       "timestamp": "2026-10-10T00:00:00Z",
-                     *       "message": "An unexpected error occurred"
+                     *       "status": 500,
+                     *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
+                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -9524,9 +9967,9 @@ export interface operations {
             content: {
                 /**
                  * @example {
-                 *       "lowStockThreshold": 3,
+                 *       "refillTarget": 8,
                  *       "capacity": 8,
-                 *       "refillTarget": 8
+                 *       "lowStockThreshold": 3
                  *     }
                  */
                 "application/json": components["schemas"]["UpdateMachineSlotRequest"];
@@ -9542,7 +9985,7 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "timestamp": "2026-10-10T00:00:00Z",
+                     *       "message": "Machine slot updated",
                      *       "data": {
                      *         "createdAt": "2026-10-10T00:00:00Z",
                      *         "machineId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a03",
@@ -9551,12 +9994,12 @@ export interface operations {
                      *         "id": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a04",
                      *         "effectiveRefillTarget": 8,
                      *         "effectiveLowStockThreshold": 3,
-                     *         "capacity": 8,
                      *         "updatedAt": "2026-10-10T00:00:00Z",
-                     *         "status": "ACTIVE",
-                     *         "slotCode": "A"
+                     *         "capacity": 8,
+                     *         "slotCode": "A",
+                     *         "status": "ACTIVE"
                      *       },
-                     *       "message": "Machine slot updated"
+                     *       "timestamp": "2026-10-10T00:00:00Z"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiResponseMachineSlotResponse"];
@@ -9570,11 +10013,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 400,
-                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}",
-                     *       "error": "Bad Request",
                      *       "timestamp": "2026-10-10T00:00:00Z",
-                     *       "message": "Request body is missing or malformed"
+                     *       "status": 400,
+                     *       "error": "Bad Request",
+                     *       "code": "MALFORMED_BODY",
+                     *       "message": "Request body is missing or malformed",
+                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -9589,11 +10033,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 401,
-                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}",
-                     *       "error": "Unauthorized",
                      *       "timestamp": "2026-10-10T00:00:00Z",
-                     *       "message": "Authentication required or access token invalid"
+                     *       "status": 401,
+                     *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
+                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -9607,11 +10052,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 403,
-                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}",
-                     *       "error": "Forbidden",
                      *       "timestamp": "2026-10-10T00:00:00Z",
-                     *       "message": "Access denied"
+                     *       "status": 403,
+                     *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
+                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -9625,11 +10071,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 404,
-                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}",
-                     *       "error": "Not Found",
                      *       "timestamp": "2026-10-10T00:00:00Z",
-                     *       "message": "Slot not found in specified machine"
+                     *       "status": 404,
+                     *       "error": "Not Found",
+                     *       "code": "NOT_FOUND",
+                     *       "message": "Slot not found in specified machine",
+                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -9643,11 +10090,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 500,
-                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}",
-                     *       "error": "Internal Server Error",
                      *       "timestamp": "2026-10-10T00:00:00Z",
-                     *       "message": "An unexpected error occurred"
+                     *       "status": 500,
+                     *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
+                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -9717,10 +10165,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 400,
-                     *       "message": "Request body is missing or malformed",
                      *       "timestamp": "2026-10-10T00:00:00Z",
+                     *       "status": 400,
                      *       "error": "Bad Request",
+                     *       "code": "MALFORMED_BODY",
+                     *       "message": "Request body is missing or malformed",
                      *       "path": "/api/v1/machines/{machineId}/slots"
                      *     }
                      */
@@ -9736,10 +10185,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 401,
-                     *       "message": "Authentication required or access token invalid",
                      *       "timestamp": "2026-10-10T00:00:00Z",
+                     *       "status": 401,
                      *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
                      *       "path": "/api/v1/machines/{machineId}/slots"
                      *     }
                      */
@@ -9754,10 +10204,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 403,
-                     *       "message": "Access denied",
                      *       "timestamp": "2026-10-10T00:00:00Z",
+                     *       "status": 403,
                      *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
                      *       "path": "/api/v1/machines/{machineId}/slots"
                      *     }
                      */
@@ -9772,10 +10223,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 404,
-                     *       "message": "Slot not found in specified machine",
                      *       "timestamp": "2026-10-10T00:00:00Z",
+                     *       "status": 404,
                      *       "error": "Not Found",
+                     *       "code": "NOT_FOUND",
+                     *       "message": "Slot not found in specified machine",
                      *       "path": "/api/v1/machines/{machineId}/slots"
                      *     }
                      */
@@ -9790,10 +10242,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 500,
-                     *       "message": "An unexpected error occurred",
                      *       "timestamp": "2026-10-10T00:00:00Z",
+                     *       "status": 500,
                      *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
                      *       "path": "/api/v1/machines/{machineId}/slots"
                      *     }
                      */
@@ -9859,10 +10312,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 400,
-                     *       "message": "Request body is missing or malformed",
                      *       "timestamp": "2026-10-10T00:00:00Z",
+                     *       "status": 400,
                      *       "error": "Bad Request",
+                     *       "code": "MALFORMED_BODY",
+                     *       "message": "Request body is missing or malformed",
                      *       "path": "/api/v1/machines/{machineId}/slots"
                      *     }
                      */
@@ -9878,10 +10332,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 401,
-                     *       "message": "Authentication required or access token invalid",
                      *       "timestamp": "2026-10-10T00:00:00Z",
+                     *       "status": 401,
                      *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
                      *       "path": "/api/v1/machines/{machineId}/slots"
                      *     }
                      */
@@ -9896,10 +10351,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 403,
-                     *       "message": "Access denied",
                      *       "timestamp": "2026-10-10T00:00:00Z",
+                     *       "status": 403,
                      *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
                      *       "path": "/api/v1/machines/{machineId}/slots"
                      *     }
                      */
@@ -9914,10 +10370,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 404,
-                     *       "message": "Slot not found in specified machine",
                      *       "timestamp": "2026-10-10T00:00:00Z",
+                     *       "status": 404,
                      *       "error": "Not Found",
+                     *       "code": "NOT_FOUND",
+                     *       "message": "Slot not found in specified machine",
                      *       "path": "/api/v1/machines/{machineId}/slots"
                      *     }
                      */
@@ -9932,10 +10389,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 409,
-                     *       "message": "Slot code is already in use for this machine",
                      *       "timestamp": "2026-10-10T00:00:00Z",
+                     *       "status": 409,
                      *       "error": "Conflict",
+                     *       "code": "DUPLICATE",
+                     *       "message": "Slot code is already in use for this machine",
                      *       "path": "/api/v1/machines/{machineId}/slots"
                      *     }
                      */
@@ -9950,10 +10408,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 500,
-                     *       "message": "An unexpected error occurred",
                      *       "timestamp": "2026-10-10T00:00:00Z",
+                     *       "status": 500,
                      *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
                      *       "path": "/api/v1/machines/{machineId}/slots"
                      *     }
                      */
@@ -9999,10 +10458,10 @@ export interface operations {
                      *         "createdAt": "2026-10-10T00:00:00Z",
                      *         "machineId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a03",
                      *         "id": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a04",
+                     *         "updatedAt": "2026-10-10T00:00:00Z",
                      *         "capacity": 6,
                      *         "slotCode": "A",
-                     *         "status": "INACTIVE",
-                     *         "updatedAt": "2026-10-10T00:00:00Z"
+                     *         "status": "INACTIVE"
                      *       },
                      *       "timestamp": "2026-10-10T00:00:00Z"
                      *     }
@@ -10018,11 +10477,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Request body is missing or malformed",
                      *       "timestamp": "2026-10-10T00:00:00Z",
+                     *       "status": 400,
                      *       "error": "Bad Request",
-                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}/status",
-                     *       "status": 400
+                     *       "code": "MALFORMED_BODY",
+                     *       "message": "Request body is missing or malformed",
+                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}/status"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -10037,11 +10497,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Authentication required or access token invalid",
                      *       "timestamp": "2026-10-10T00:00:00Z",
+                     *       "status": 401,
                      *       "error": "Unauthorized",
-                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}/status",
-                     *       "status": 401
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
+                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}/status"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -10055,11 +10516,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Access denied",
                      *       "timestamp": "2026-10-10T00:00:00Z",
+                     *       "status": 403,
                      *       "error": "Forbidden",
-                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}/status",
-                     *       "status": 403
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
+                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}/status"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -10073,11 +10535,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Slot not found in specified machine",
                      *       "timestamp": "2026-10-10T00:00:00Z",
+                     *       "status": 404,
                      *       "error": "Not Found",
-                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}/status",
-                     *       "status": 404
+                     *       "code": "NOT_FOUND",
+                     *       "message": "Slot not found in specified machine",
+                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}/status"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -10091,11 +10554,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "An unexpected error occurred",
                      *       "timestamp": "2026-10-10T00:00:00Z",
+                     *       "status": 500,
                      *       "error": "Internal Server Error",
-                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}/status",
-                     *       "status": 500
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
+                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}/status"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -10124,7 +10588,7 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "timestamp": "2026-10-10T00:00:00Z",
+                     *       "message": "Machine retrieved",
                      *       "data": {
                      *         "maxTemperature": 8,
                      *         "lastSeenAt": null,
@@ -10147,7 +10611,7 @@ export interface operations {
                      *         "thumbnailUrl": null,
                      *         "updatedAt": "2026-10-10T00:00:00Z"
                      *       },
-                     *       "message": "Machine retrieved"
+                     *       "timestamp": "2026-10-10T00:00:00Z"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiResponseMachineResponse"];
@@ -10161,11 +10625,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 400,
-                     *       "path": "/api/v1/machines/{id}",
-                     *       "error": "Bad Request",
                      *       "timestamp": "2026-10-10T00:00:00Z",
-                     *       "message": "Request body is missing or malformed"
+                     *       "status": 400,
+                     *       "error": "Bad Request",
+                     *       "code": "MALFORMED_BODY",
+                     *       "message": "Request body is missing or malformed",
+                     *       "path": "/api/v1/machines/{id}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -10180,11 +10645,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 401,
-                     *       "path": "/api/v1/machines/{id}",
-                     *       "error": "Unauthorized",
                      *       "timestamp": "2026-10-10T00:00:00Z",
-                     *       "message": "Authentication required or access token invalid"
+                     *       "status": 401,
+                     *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
+                     *       "path": "/api/v1/machines/{id}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -10198,11 +10664,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 403,
-                     *       "path": "/api/v1/machines/{id}",
-                     *       "error": "Forbidden",
                      *       "timestamp": "2026-10-10T00:00:00Z",
-                     *       "message": "Access denied"
+                     *       "status": 403,
+                     *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
+                     *       "path": "/api/v1/machines/{id}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -10216,11 +10683,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 404,
-                     *       "path": "/api/v1/machines/{id}",
-                     *       "error": "Not Found",
                      *       "timestamp": "2026-10-10T00:00:00Z",
-                     *       "message": "Machine not found"
+                     *       "status": 404,
+                     *       "error": "Not Found",
+                     *       "code": "NOT_FOUND",
+                     *       "message": "Machine not found",
+                     *       "path": "/api/v1/machines/{id}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -10234,11 +10702,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 500,
-                     *       "path": "/api/v1/machines/{id}",
-                     *       "error": "Internal Server Error",
                      *       "timestamp": "2026-10-10T00:00:00Z",
-                     *       "message": "An unexpected error occurred"
+                     *       "status": 500,
+                     *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
+                     *       "path": "/api/v1/machines/{id}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -10280,7 +10749,7 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "timestamp": "2026-10-10T00:00:00Z",
+                     *       "message": "Machine updated",
                      *       "data": {
                      *         "maxTemperature": 8,
                      *         "lastSeenAt": null,
@@ -10303,7 +10772,7 @@ export interface operations {
                      *         "thumbnailUrl": null,
                      *         "updatedAt": "2026-10-10T00:00:00Z"
                      *       },
-                     *       "message": "Machine updated"
+                     *       "timestamp": "2026-10-10T00:00:00Z"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiResponseMachineResponse"];
@@ -10317,11 +10786,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 400,
-                     *       "path": "/api/v1/machines/{id}",
-                     *       "error": "Bad Request",
                      *       "timestamp": "2026-10-10T00:00:00Z",
-                     *       "message": "Request body is missing or malformed"
+                     *       "status": 400,
+                     *       "error": "Bad Request",
+                     *       "code": "MALFORMED_BODY",
+                     *       "message": "Request body is missing or malformed",
+                     *       "path": "/api/v1/machines/{id}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -10336,11 +10806,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 401,
-                     *       "path": "/api/v1/machines/{id}",
-                     *       "error": "Unauthorized",
                      *       "timestamp": "2026-10-10T00:00:00Z",
-                     *       "message": "Authentication required or access token invalid"
+                     *       "status": 401,
+                     *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
+                     *       "path": "/api/v1/machines/{id}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -10354,11 +10825,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 403,
-                     *       "path": "/api/v1/machines/{id}",
-                     *       "error": "Forbidden",
                      *       "timestamp": "2026-10-10T00:00:00Z",
-                     *       "message": "Access denied"
+                     *       "status": 403,
+                     *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
+                     *       "path": "/api/v1/machines/{id}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -10372,11 +10844,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 404,
-                     *       "path": "/api/v1/machines/{id}",
-                     *       "error": "Not Found",
                      *       "timestamp": "2026-10-10T00:00:00Z",
-                     *       "message": "Machine not found"
+                     *       "status": 404,
+                     *       "error": "Not Found",
+                     *       "code": "NOT_FOUND",
+                     *       "message": "Machine not found",
+                     *       "path": "/api/v1/machines/{id}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -10390,11 +10863,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 500,
-                     *       "path": "/api/v1/machines/{id}",
-                     *       "error": "Internal Server Error",
                      *       "timestamp": "2026-10-10T00:00:00Z",
-                     *       "message": "An unexpected error occurred"
+                     *       "status": 500,
+                     *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
+                     *       "path": "/api/v1/machines/{id}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -10433,9 +10907,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "timestamp": "2026-10-10T00:00:00Z",
+                     *       "message": "Machines retrieved",
                      *       "data": {
                      *         "totalElements": 1,
+                     *         "totalPages": 1,
+                     *         "page": 0,
+                     *         "size": 20,
                      *         "content": [
                      *           {
                      *             "maxTemperature": 8,
@@ -10459,12 +10936,9 @@ export interface operations {
                      *             "thumbnailUrl": null,
                      *             "updatedAt": "2026-10-10T00:00:00Z"
                      *           }
-                     *         ],
-                     *         "size": 20,
-                     *         "page": 0,
-                     *         "totalPages": 1
+                     *         ]
                      *       },
-                     *       "message": "Machines retrieved"
+                     *       "timestamp": "2026-10-10T00:00:00Z"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiResponseMachinePageResponse"];
@@ -10478,11 +10952,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 400,
-                     *       "path": "/api/v1/machines",
-                     *       "error": "Bad Request",
                      *       "timestamp": "2026-10-10T00:00:00Z",
-                     *       "message": "Request body is missing or malformed"
+                     *       "status": 400,
+                     *       "error": "Bad Request",
+                     *       "code": "MALFORMED_BODY",
+                     *       "message": "Request body is missing or malformed",
+                     *       "path": "/api/v1/machines"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -10497,11 +10972,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 401,
-                     *       "path": "/api/v1/machines",
-                     *       "error": "Unauthorized",
                      *       "timestamp": "2026-10-10T00:00:00Z",
-                     *       "message": "Authentication required or access token invalid"
+                     *       "status": 401,
+                     *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
+                     *       "path": "/api/v1/machines"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -10515,11 +10991,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 403,
-                     *       "path": "/api/v1/machines",
-                     *       "error": "Forbidden",
                      *       "timestamp": "2026-10-10T00:00:00Z",
-                     *       "message": "Access denied"
+                     *       "status": 403,
+                     *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
+                     *       "path": "/api/v1/machines"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -10533,11 +11010,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 500,
-                     *       "path": "/api/v1/machines",
-                     *       "error": "Internal Server Error",
                      *       "timestamp": "2026-10-10T00:00:00Z",
-                     *       "message": "An unexpected error occurred"
+                     *       "status": 500,
+                     *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
+                     *       "path": "/api/v1/machines"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -10578,7 +11056,7 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "timestamp": "2026-10-10T00:00:00Z",
+                     *       "message": "Machine created",
                      *       "data": {
                      *         "maxTemperature": 8,
                      *         "lastSeenAt": null,
@@ -10601,7 +11079,7 @@ export interface operations {
                      *         "thumbnailUrl": null,
                      *         "updatedAt": "2026-10-10T00:00:00Z"
                      *       },
-                     *       "message": "Machine created"
+                     *       "timestamp": "2026-10-10T00:00:00Z"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiResponseMachineResponse"];
@@ -10615,11 +11093,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 400,
-                     *       "path": "/api/v1/machines",
-                     *       "error": "Bad Request",
                      *       "timestamp": "2026-10-10T00:00:00Z",
-                     *       "message": "Request body is missing or malformed"
+                     *       "status": 400,
+                     *       "error": "Bad Request",
+                     *       "code": "MALFORMED_BODY",
+                     *       "message": "Request body is missing or malformed",
+                     *       "path": "/api/v1/machines"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -10634,11 +11113,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 401,
-                     *       "path": "/api/v1/machines",
-                     *       "error": "Unauthorized",
                      *       "timestamp": "2026-10-10T00:00:00Z",
-                     *       "message": "Authentication required or access token invalid"
+                     *       "status": 401,
+                     *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
+                     *       "path": "/api/v1/machines"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -10652,11 +11132,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 403,
-                     *       "path": "/api/v1/machines",
-                     *       "error": "Forbidden",
                      *       "timestamp": "2026-10-10T00:00:00Z",
-                     *       "message": "Access denied"
+                     *       "status": 403,
+                     *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
+                     *       "path": "/api/v1/machines"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -10670,11 +11151,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 409,
-                     *       "path": "/api/v1/machines",
-                     *       "error": "Conflict",
                      *       "timestamp": "2026-10-10T00:00:00Z",
-                     *       "message": "Machine code is already in use"
+                     *       "status": 409,
+                     *       "error": "Conflict",
+                     *       "code": "DUPLICATE",
+                     *       "message": "Machine code is already in use",
+                     *       "path": "/api/v1/machines"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -10688,11 +11170,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 500,
-                     *       "path": "/api/v1/machines",
-                     *       "error": "Internal Server Error",
                      *       "timestamp": "2026-10-10T00:00:00Z",
-                     *       "message": "An unexpected error occurred"
+                     *       "status": 500,
+                     *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
+                     *       "path": "/api/v1/machines"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -10767,11 +11250,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Request body is missing or malformed",
                      *       "timestamp": "2026-10-10T00:00:00Z",
+                     *       "status": 400,
                      *       "error": "Bad Request",
-                     *       "path": "/api/v1/machines/{id}/status",
-                     *       "status": 400
+                     *       "code": "MALFORMED_BODY",
+                     *       "message": "Request body is missing or malformed",
+                     *       "path": "/api/v1/machines/{id}/status"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -10786,11 +11270,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Authentication required or access token invalid",
                      *       "timestamp": "2026-10-10T00:00:00Z",
+                     *       "status": 401,
                      *       "error": "Unauthorized",
-                     *       "path": "/api/v1/machines/{id}/status",
-                     *       "status": 401
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
+                     *       "path": "/api/v1/machines/{id}/status"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -10804,11 +11289,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Access denied",
                      *       "timestamp": "2026-10-10T00:00:00Z",
+                     *       "status": 403,
                      *       "error": "Forbidden",
-                     *       "path": "/api/v1/machines/{id}/status",
-                     *       "status": 403
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
+                     *       "path": "/api/v1/machines/{id}/status"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -10822,11 +11308,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Machine not found",
                      *       "timestamp": "2026-10-10T00:00:00Z",
+                     *       "status": 404,
                      *       "error": "Not Found",
-                     *       "path": "/api/v1/machines/{id}/status",
-                     *       "status": 404
+                     *       "code": "NOT_FOUND",
+                     *       "message": "Machine not found",
+                     *       "path": "/api/v1/machines/{id}/status"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -10840,11 +11327,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Machine code is already in use",
                      *       "timestamp": "2026-10-10T00:00:00Z",
+                     *       "status": 409,
                      *       "error": "Conflict",
-                     *       "path": "/api/v1/machines/{id}/status",
-                     *       "status": 409
+                     *       "code": "DUPLICATE",
+                     *       "message": "Machine code is already in use",
+                     *       "path": "/api/v1/machines/{id}/status"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -10858,11 +11346,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "An unexpected error occurred",
                      *       "timestamp": "2026-10-10T00:00:00Z",
+                     *       "status": 500,
                      *       "error": "Internal Server Error",
-                     *       "path": "/api/v1/machines/{id}/status",
-                     *       "status": 500
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
+                     *       "path": "/api/v1/machines/{id}/status"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -10919,14 +11408,19 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "fieldErrors": {
-                     *         "email": "must be a well-formed email address"
-                     *       },
+                     *       "timestamp": "2026-10-03T00:00:00Z",
                      *       "status": 400,
-                     *       "message": "Request validation failed",
                      *       "error": "Validation Failed",
+                     *       "code": "VALIDATION_FAILED",
+                     *       "message": "Request validation failed",
                      *       "path": "/api/v1/auth/login",
-                     *       "timestamp": "2026-10-03T00:00:00Z"
+                     *       "fieldErrors": [
+                     *         {
+                     *           "field": "email",
+                     *           "code": "EMAIL",
+                     *           "message": "must be a well-formed email address"
+                     *         }
+                     *       ]
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -10941,11 +11435,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/auth/login",
-                     *       "status": 401,
-                     *       "message": "Invalid email or password",
                      *       "timestamp": "2026-10-03T00:00:00Z",
-                     *       "error": "Unauthorized"
+                     *       "status": 401,
+                     *       "error": "Unauthorized",
+                     *       "code": "INVALID_CREDENTIALS",
+                     *       "message": "Invalid email or password",
+                     *       "path": "/api/v1/auth/login"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -10989,28 +11484,28 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "timestamp": "2026-10-06T00:00:00Z",
                      *       "message": "Users retrieved",
                      *       "data": {
+                     *         "totalElements": 1,
+                     *         "totalPages": 1,
+                     *         "page": 0,
+                     *         "size": 20,
                      *         "content": [
                      *           {
+                     *             "createdAt": "2026-10-06T00:00:00Z",
+                     *             "updatedAt": "2026-10-06T00:00:00Z",
+                     *             "status": "ACTIVE",
+                     *             "fullName": "Nguyen Van A",
                      *             "id": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a01",
                      *             "email": "staff@example.com",
-                     *             "fullName": "Nguyen Van A",
-                     *             "phone": "0901234567",
-                     *             "status": "ACTIVE",
                      *             "roles": [
                      *               "STAFF"
                      *             ],
-                     *             "createdAt": "2026-10-06T00:00:00Z",
-                     *             "updatedAt": "2026-10-06T00:00:00Z"
+                     *             "phone": "0901234567"
                      *           }
-                     *         ],
-                     *         "page": 0,
-                     *         "size": 20,
-                     *         "totalElements": 1,
-                     *         "totalPages": 1
-                     *       }
+                     *         ]
+                     *       },
+                     *       "timestamp": "2026-10-06T00:00:00Z"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiResponseUserPageResponse"];
@@ -11027,6 +11522,7 @@ export interface operations {
                      *       "timestamp": "2026-10-06T00:00:00Z",
                      *       "status": 400,
                      *       "error": "Bad Request",
+                     *       "code": "MALFORMED_BODY",
                      *       "message": "Request body is missing or malformed",
                      *       "path": "/api/v1/users"
                      *     }
@@ -11046,6 +11542,7 @@ export interface operations {
                      *       "timestamp": "2026-10-06T00:00:00Z",
                      *       "status": 401,
                      *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
                      *       "message": "Authentication required or access token invalid",
                      *       "path": "/api/v1/users"
                      *     }
@@ -11064,6 +11561,7 @@ export interface operations {
                      *       "timestamp": "2026-10-06T00:00:00Z",
                      *       "status": 403,
                      *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
                      *       "message": "Access denied",
                      *       "path": "/api/v1/users"
                      *     }
@@ -11082,6 +11580,7 @@ export interface operations {
                      *       "timestamp": "2026-10-06T00:00:00Z",
                      *       "status": 500,
                      *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
                      *       "message": "An unexpected error occurred",
                      *       "path": "/api/v1/users"
                      *     }
@@ -11102,9 +11601,9 @@ export interface operations {
             content: {
                 /**
                  * @example {
-                 *       "email": "staff@example.com",
-                 *       "password": "<new-staff-password>",
                  *       "fullName": "Nguyen Van A",
+                 *       "password": "<new-staff-password>",
+                 *       "email": "staff@example.com",
                  *       "phone": "0901234567"
                  *     }
                  */
@@ -11123,20 +11622,20 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "timestamp": "2026-10-06T00:00:00Z",
                      *       "message": "STAFF account created",
                      *       "data": {
+                     *         "createdAt": "2026-10-06T00:00:00Z",
+                     *         "updatedAt": "2026-10-06T00:00:00Z",
+                     *         "status": "ACTIVE",
+                     *         "fullName": "Nguyen Van A",
                      *         "id": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a01",
                      *         "email": "staff@example.com",
-                     *         "fullName": "Nguyen Van A",
-                     *         "phone": "0901234567",
-                     *         "status": "ACTIVE",
                      *         "roles": [
                      *           "STAFF"
                      *         ],
-                     *         "createdAt": "2026-10-06T00:00:00Z",
-                     *         "updatedAt": "2026-10-06T00:00:00Z"
-                     *       }
+                     *         "phone": "0901234567"
+                     *       },
+                     *       "timestamp": "2026-10-06T00:00:00Z"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiResponseUserResponse"];
@@ -11153,6 +11652,7 @@ export interface operations {
                      *       "timestamp": "2026-10-06T00:00:00Z",
                      *       "status": 400,
                      *       "error": "Bad Request",
+                     *       "code": "MALFORMED_BODY",
                      *       "message": "Request body is missing or malformed",
                      *       "path": "/api/v1/users"
                      *     }
@@ -11172,6 +11672,7 @@ export interface operations {
                      *       "timestamp": "2026-10-06T00:00:00Z",
                      *       "status": 401,
                      *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
                      *       "message": "Authentication required or access token invalid",
                      *       "path": "/api/v1/users"
                      *     }
@@ -11190,6 +11691,7 @@ export interface operations {
                      *       "timestamp": "2026-10-06T00:00:00Z",
                      *       "status": 403,
                      *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
                      *       "message": "Access denied",
                      *       "path": "/api/v1/users"
                      *     }
@@ -11208,6 +11710,7 @@ export interface operations {
                      *       "timestamp": "2026-10-06T00:00:00Z",
                      *       "status": 409,
                      *       "error": "Conflict",
+                     *       "code": "DUPLICATE",
                      *       "message": "Email is already in use",
                      *       "path": "/api/v1/users"
                      *     }
@@ -11226,6 +11729,7 @@ export interface operations {
                      *       "timestamp": "2026-10-06T00:00:00Z",
                      *       "status": 500,
                      *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
                      *       "message": "An unexpected error occurred",
                      *       "path": "/api/v1/users"
                      *     }
@@ -11256,20 +11760,20 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "timestamp": "2026-10-06T00:00:00Z",
                      *       "message": "User retrieved",
                      *       "data": {
+                     *         "createdAt": "2026-10-06T00:00:00Z",
+                     *         "updatedAt": "2026-10-06T00:00:00Z",
+                     *         "status": "ACTIVE",
+                     *         "fullName": "Nguyen Van A",
                      *         "id": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a01",
                      *         "email": "staff@example.com",
-                     *         "fullName": "Nguyen Van A",
-                     *         "phone": "0901234567",
-                     *         "status": "ACTIVE",
                      *         "roles": [
                      *           "STAFF"
                      *         ],
-                     *         "createdAt": "2026-10-06T00:00:00Z",
-                     *         "updatedAt": "2026-10-06T00:00:00Z"
-                     *       }
+                     *         "phone": "0901234567"
+                     *       },
+                     *       "timestamp": "2026-10-06T00:00:00Z"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiResponseUserResponse"];
@@ -11286,6 +11790,7 @@ export interface operations {
                      *       "timestamp": "2026-10-06T00:00:00Z",
                      *       "status": 400,
                      *       "error": "Bad Request",
+                     *       "code": "MALFORMED_BODY",
                      *       "message": "Request body is missing or malformed",
                      *       "path": "/api/v1/users/{id}"
                      *     }
@@ -11305,6 +11810,7 @@ export interface operations {
                      *       "timestamp": "2026-10-06T00:00:00Z",
                      *       "status": 401,
                      *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
                      *       "message": "Authentication required or access token invalid",
                      *       "path": "/api/v1/users/{id}"
                      *     }
@@ -11323,6 +11829,7 @@ export interface operations {
                      *       "timestamp": "2026-10-06T00:00:00Z",
                      *       "status": 403,
                      *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
                      *       "message": "Access denied",
                      *       "path": "/api/v1/users/{id}"
                      *     }
@@ -11341,6 +11848,7 @@ export interface operations {
                      *       "timestamp": "2026-10-06T00:00:00Z",
                      *       "status": 404,
                      *       "error": "Not Found",
+                     *       "code": "NOT_FOUND",
                      *       "message": "User not found",
                      *       "path": "/api/v1/users/{id}"
                      *     }
@@ -11359,6 +11867,7 @@ export interface operations {
                      *       "timestamp": "2026-10-06T00:00:00Z",
                      *       "status": 500,
                      *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
                      *       "message": "An unexpected error occurred",
                      *       "path": "/api/v1/users/{id}"
                      *     }
@@ -11399,20 +11908,20 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "timestamp": "2026-10-06T00:00:00Z",
                      *       "message": "User updated",
                      *       "data": {
-                     *         "id": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a01",
-                     *         "email": "staff@example.com",
-                     *         "fullName": "Nguyen Van B",
+                     *         "createdAt": "2026-10-06T00:00:00Z",
                      *         "phone": "0912345678",
-                     *         "status": "ACTIVE",
                      *         "roles": [
                      *           "STAFF"
                      *         ],
-                     *         "createdAt": "2026-10-06T00:00:00Z",
-                     *         "updatedAt": "2026-10-06T00:00:00Z"
-                     *       }
+                     *         "fullName": "Nguyen Van B",
+                     *         "id": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a01",
+                     *         "email": "staff@example.com",
+                     *         "updatedAt": "2026-10-06T00:00:00Z",
+                     *         "status": "ACTIVE"
+                     *       },
+                     *       "timestamp": "2026-10-06T00:00:00Z"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiResponseUserResponse"];
@@ -11429,6 +11938,7 @@ export interface operations {
                      *       "timestamp": "2026-10-06T00:00:00Z",
                      *       "status": 400,
                      *       "error": "Bad Request",
+                     *       "code": "MALFORMED_BODY",
                      *       "message": "Request body is missing or malformed",
                      *       "path": "/api/v1/users/{id}"
                      *     }
@@ -11448,6 +11958,7 @@ export interface operations {
                      *       "timestamp": "2026-10-06T00:00:00Z",
                      *       "status": 401,
                      *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
                      *       "message": "Authentication required or access token invalid",
                      *       "path": "/api/v1/users/{id}"
                      *     }
@@ -11466,6 +11977,7 @@ export interface operations {
                      *       "timestamp": "2026-10-06T00:00:00Z",
                      *       "status": 403,
                      *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
                      *       "message": "Access denied",
                      *       "path": "/api/v1/users/{id}"
                      *     }
@@ -11484,6 +11996,7 @@ export interface operations {
                      *       "timestamp": "2026-10-06T00:00:00Z",
                      *       "status": 404,
                      *       "error": "Not Found",
+                     *       "code": "NOT_FOUND",
                      *       "message": "User not found",
                      *       "path": "/api/v1/users/{id}"
                      *     }
@@ -11502,6 +12015,7 @@ export interface operations {
                      *       "timestamp": "2026-10-06T00:00:00Z",
                      *       "status": 500,
                      *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
                      *       "message": "An unexpected error occurred",
                      *       "path": "/api/v1/users/{id}"
                      *     }
@@ -11541,20 +12055,20 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "timestamp": "2026-10-06T00:00:00Z",
                      *       "message": "User status updated",
                      *       "data": {
-                     *         "id": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a01",
-                     *         "email": "staff@example.com",
-                     *         "fullName": "Nguyen Van A",
+                     *         "createdAt": "2026-10-06T00:00:00Z",
                      *         "phone": "0901234567",
-                     *         "status": "INACTIVE",
                      *         "roles": [
                      *           "STAFF"
                      *         ],
-                     *         "createdAt": "2026-10-06T00:00:00Z",
-                     *         "updatedAt": "2026-10-06T00:00:00Z"
-                     *       }
+                     *         "fullName": "Nguyen Van A",
+                     *         "id": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a01",
+                     *         "email": "staff@example.com",
+                     *         "updatedAt": "2026-10-06T00:00:00Z",
+                     *         "status": "INACTIVE"
+                     *       },
+                     *       "timestamp": "2026-10-06T00:00:00Z"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiResponseUserResponse"];
@@ -11571,6 +12085,7 @@ export interface operations {
                      *       "timestamp": "2026-10-06T00:00:00Z",
                      *       "status": 400,
                      *       "error": "Bad Request",
+                     *       "code": "MALFORMED_BODY",
                      *       "message": "Request body is missing or malformed",
                      *       "path": "/api/v1/users/{id}/status"
                      *     }
@@ -11590,6 +12105,7 @@ export interface operations {
                      *       "timestamp": "2026-10-06T00:00:00Z",
                      *       "status": 401,
                      *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
                      *       "message": "Authentication required or access token invalid",
                      *       "path": "/api/v1/users/{id}/status"
                      *     }
@@ -11608,6 +12124,7 @@ export interface operations {
                      *       "timestamp": "2026-10-06T00:00:00Z",
                      *       "status": 403,
                      *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
                      *       "message": "Access denied",
                      *       "path": "/api/v1/users/{id}/status"
                      *     }
@@ -11626,6 +12143,7 @@ export interface operations {
                      *       "timestamp": "2026-10-06T00:00:00Z",
                      *       "status": 404,
                      *       "error": "Not Found",
+                     *       "code": "NOT_FOUND",
                      *       "message": "User not found",
                      *       "path": "/api/v1/users/{id}/status"
                      *     }
@@ -11644,6 +12162,7 @@ export interface operations {
                      *       "timestamp": "2026-10-06T00:00:00Z",
                      *       "status": 409,
                      *       "error": "Conflict",
+                     *       "code": "SELF_STATUS_CHANGE",
                      *       "message": "You cannot disable or lock your own account",
                      *       "path": "/api/v1/users/{id}/status"
                      *     }
@@ -11662,6 +12181,7 @@ export interface operations {
                      *       "timestamp": "2026-10-06T00:00:00Z",
                      *       "status": 500,
                      *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
                      *       "message": "An unexpected error occurred",
                      *       "path": "/api/v1/users/{id}/status"
                      *     }
@@ -11692,6 +12212,7 @@ export interface operations {
                 content: {
                     /**
                      * @example {
+                     *       "message": "Product retrieved",
                      *       "data": {
                      *         "createdAt": "2026-10-06T00:00:00Z",
                      *         "price": 35000,
@@ -11704,7 +12225,6 @@ export interface operations {
                      *         "status": "ACTIVE",
                      *         "thumbnailUrl": null
                      *       },
-                     *       "message": "Product retrieved",
                      *       "timestamp": "2026-10-06T00:00:00Z"
                      *     }
                      */
@@ -11719,10 +12239,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Bad Request",
                      *       "timestamp": "2026-10-06T00:00:00Z",
-                     *       "message": "Request body is missing or malformed",
                      *       "status": 400,
+                     *       "error": "Bad Request",
+                     *       "code": "MALFORMED_BODY",
+                     *       "message": "Request body is missing or malformed",
                      *       "path": "/api/v1/products/{id}"
                      *     }
                      */
@@ -11738,10 +12259,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Unauthorized",
                      *       "timestamp": "2026-10-06T00:00:00Z",
-                     *       "message": "Authentication required or access token invalid",
                      *       "status": 401,
+                     *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
                      *       "path": "/api/v1/products/{id}"
                      *     }
                      */
@@ -11756,10 +12278,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Forbidden",
                      *       "timestamp": "2026-10-06T00:00:00Z",
-                     *       "message": "Access denied",
                      *       "status": 403,
+                     *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
                      *       "path": "/api/v1/products/{id}"
                      *     }
                      */
@@ -11774,10 +12297,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Not Found",
                      *       "timestamp": "2026-10-06T00:00:00Z",
-                     *       "message": "Product not found",
                      *       "status": 404,
+                     *       "error": "Not Found",
+                     *       "code": "PRODUCT_NOT_FOUND",
+                     *       "message": "Product not found",
                      *       "path": "/api/v1/products/{id}"
                      *     }
                      */
@@ -11792,10 +12316,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Internal Server Error",
                      *       "timestamp": "2026-10-06T00:00:00Z",
-                     *       "message": "An unexpected error occurred",
                      *       "status": 500,
+                     *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
                      *       "path": "/api/v1/products/{id}"
                      *     }
                      */
@@ -11837,6 +12362,7 @@ export interface operations {
                 content: {
                     /**
                      * @example {
+                     *       "message": "Product updated",
                      *       "data": {
                      *         "createdAt": "2026-10-06T00:00:00Z",
                      *         "price": 35000,
@@ -11849,7 +12375,6 @@ export interface operations {
                      *         "status": "ACTIVE",
                      *         "thumbnailUrl": null
                      *       },
-                     *       "message": "Product updated",
                      *       "timestamp": "2026-10-06T00:00:00Z"
                      *     }
                      */
@@ -11864,10 +12389,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Bad Request",
                      *       "timestamp": "2026-10-06T00:00:00Z",
-                     *       "message": "Request body is missing or malformed",
                      *       "status": 400,
+                     *       "error": "Bad Request",
+                     *       "code": "MALFORMED_BODY",
+                     *       "message": "Request body is missing or malformed",
                      *       "path": "/api/v1/products/{id}"
                      *     }
                      */
@@ -11883,10 +12409,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Unauthorized",
                      *       "timestamp": "2026-10-06T00:00:00Z",
-                     *       "message": "Authentication required or access token invalid",
                      *       "status": 401,
+                     *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
                      *       "path": "/api/v1/products/{id}"
                      *     }
                      */
@@ -11901,10 +12428,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Forbidden",
                      *       "timestamp": "2026-10-06T00:00:00Z",
-                     *       "message": "Access denied",
                      *       "status": 403,
+                     *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
                      *       "path": "/api/v1/products/{id}"
                      *     }
                      */
@@ -11919,10 +12447,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Not Found",
                      *       "timestamp": "2026-10-06T00:00:00Z",
-                     *       "message": "Product not found",
                      *       "status": 404,
+                     *       "error": "Not Found",
+                     *       "code": "PRODUCT_NOT_FOUND",
+                     *       "message": "Product not found",
                      *       "path": "/api/v1/products/{id}"
                      *     }
                      */
@@ -11937,10 +12466,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Internal Server Error",
                      *       "timestamp": "2026-10-06T00:00:00Z",
-                     *       "message": "An unexpected error occurred",
                      *       "status": 500,
+                     *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
                      *       "path": "/api/v1/products/{id}"
                      *     }
                      */
@@ -11979,6 +12509,7 @@ export interface operations {
                 content: {
                     /**
                      * @example {
+                     *       "message": "Product status updated",
                      *       "data": {
                      *         "createdAt": "2026-10-06T00:00:00Z",
                      *         "price": 35000,
@@ -11991,7 +12522,6 @@ export interface operations {
                      *         "status": "INACTIVE",
                      *         "thumbnailUrl": null
                      *       },
-                     *       "message": "Product status updated",
                      *       "timestamp": "2026-10-06T00:00:00Z"
                      *     }
                      */
@@ -12006,10 +12536,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Bad Request",
                      *       "timestamp": "2026-10-06T00:00:00Z",
-                     *       "message": "Request body is missing or malformed",
                      *       "status": 400,
+                     *       "error": "Bad Request",
+                     *       "code": "MALFORMED_BODY",
+                     *       "message": "Request body is missing or malformed",
                      *       "path": "/api/v1/products/{id}/status"
                      *     }
                      */
@@ -12025,10 +12556,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Unauthorized",
                      *       "timestamp": "2026-10-06T00:00:00Z",
-                     *       "message": "Authentication required or access token invalid",
                      *       "status": 401,
+                     *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
                      *       "path": "/api/v1/products/{id}/status"
                      *     }
                      */
@@ -12043,10 +12575,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Forbidden",
                      *       "timestamp": "2026-10-06T00:00:00Z",
-                     *       "message": "Access denied",
                      *       "status": 403,
+                     *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
                      *       "path": "/api/v1/products/{id}/status"
                      *     }
                      */
@@ -12061,10 +12594,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Not Found",
                      *       "timestamp": "2026-10-06T00:00:00Z",
-                     *       "message": "Product not found",
                      *       "status": 404,
+                     *       "error": "Not Found",
+                     *       "code": "PRODUCT_NOT_FOUND",
+                     *       "message": "Product not found",
                      *       "path": "/api/v1/products/{id}/status"
                      *     }
                      */
@@ -12079,10 +12613,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Internal Server Error",
                      *       "timestamp": "2026-10-06T00:00:00Z",
-                     *       "message": "An unexpected error occurred",
                      *       "status": 500,
+                     *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
                      *       "path": "/api/v1/products/{id}/status"
                      *     }
                      */
@@ -12120,27 +12655,27 @@ export interface operations {
                 content: {
                     /**
                      * @example {
+                     *       "message": "Products retrieved",
                      *       "data": {
-                     *         "size": 20,
-                     *         "page": 0,
-                     *         "totalPages": 1,
                      *         "totalElements": 1,
+                     *         "totalPages": 1,
+                     *         "page": 0,
+                     *         "size": 20,
                      *         "content": [
                      *           {
-                     *             "sku": "MANGO-BOX-001",
-                     *             "id": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a02",
-                     *             "imageUrl": "https://example.com/products/mango.jpg",
-                     *             "price": 35000,
-                     *             "name": "Mango Fruit Box",
-                     *             "updatedAt": "2026-10-06T00:00:00Z",
-                     *             "createdAt": "2026-10-06T00:00:00Z",
                      *             "description": "Fresh prepared mango",
+                     *             "createdAt": "2026-10-06T00:00:00Z",
+                     *             "updatedAt": "2026-10-06T00:00:00Z",
+                     *             "name": "Mango Fruit Box",
+                     *             "price": 35000,
+                     *             "imageUrl": "https://example.com/products/mango.jpg",
+                     *             "id": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a02",
+                     *             "sku": "MANGO-BOX-001",
                      *             "status": "ACTIVE",
                      *             "thumbnailUrl": null
                      *           }
                      *         ]
                      *       },
-                     *       "message": "Products retrieved",
                      *       "timestamp": "2026-10-06T00:00:00Z"
                      *     }
                      */
@@ -12155,10 +12690,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Bad Request",
                      *       "timestamp": "2026-10-06T00:00:00Z",
-                     *       "message": "Request body is missing or malformed",
                      *       "status": 400,
+                     *       "error": "Bad Request",
+                     *       "code": "MALFORMED_BODY",
+                     *       "message": "Request body is missing or malformed",
                      *       "path": "/api/v1/products"
                      *     }
                      */
@@ -12174,10 +12710,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Unauthorized",
                      *       "timestamp": "2026-10-06T00:00:00Z",
-                     *       "message": "Authentication required or access token invalid",
                      *       "status": 401,
+                     *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
                      *       "path": "/api/v1/products"
                      *     }
                      */
@@ -12192,10 +12729,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Forbidden",
                      *       "timestamp": "2026-10-06T00:00:00Z",
-                     *       "message": "Access denied",
                      *       "status": 403,
+                     *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
                      *       "path": "/api/v1/products"
                      *     }
                      */
@@ -12210,10 +12748,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Internal Server Error",
                      *       "timestamp": "2026-10-06T00:00:00Z",
-                     *       "message": "An unexpected error occurred",
                      *       "status": 500,
+                     *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
                      *       "path": "/api/v1/products"
                      *     }
                      */
@@ -12255,6 +12794,7 @@ export interface operations {
                 content: {
                     /**
                      * @example {
+                     *       "message": "Product created",
                      *       "data": {
                      *         "createdAt": "2026-10-06T00:00:00Z",
                      *         "price": 35000,
@@ -12267,7 +12807,6 @@ export interface operations {
                      *         "status": "ACTIVE",
                      *         "thumbnailUrl": null
                      *       },
-                     *       "message": "Product created",
                      *       "timestamp": "2026-10-06T00:00:00Z"
                      *     }
                      */
@@ -12282,10 +12821,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Bad Request",
                      *       "timestamp": "2026-10-06T00:00:00Z",
-                     *       "message": "Request body is missing or malformed",
                      *       "status": 400,
+                     *       "error": "Bad Request",
+                     *       "code": "MALFORMED_BODY",
+                     *       "message": "Request body is missing or malformed",
                      *       "path": "/api/v1/products"
                      *     }
                      */
@@ -12301,10 +12841,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Unauthorized",
                      *       "timestamp": "2026-10-06T00:00:00Z",
-                     *       "message": "Authentication required or access token invalid",
                      *       "status": 401,
+                     *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
                      *       "path": "/api/v1/products"
                      *     }
                      */
@@ -12319,10 +12860,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Forbidden",
                      *       "timestamp": "2026-10-06T00:00:00Z",
-                     *       "message": "Access denied",
                      *       "status": 403,
+                     *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
                      *       "path": "/api/v1/products"
                      *     }
                      */
@@ -12337,10 +12879,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Conflict",
                      *       "timestamp": "2026-10-06T00:00:00Z",
-                     *       "message": "SKU is already in use",
                      *       "status": 409,
+                     *       "error": "Conflict",
+                     *       "code": "DUPLICATE",
+                     *       "message": "SKU is already in use",
                      *       "path": "/api/v1/products"
                      *     }
                      */
@@ -12355,10 +12898,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Internal Server Error",
                      *       "timestamp": "2026-10-06T00:00:00Z",
-                     *       "message": "An unexpected error occurred",
                      *       "status": 500,
+                     *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
                      *       "path": "/api/v1/products"
                      *     }
                      */
@@ -12389,7 +12933,6 @@ export interface operations {
                     /**
                      * @example {
                      *       "message": "Success",
-                     *       "timestamp": "2026-10-15T04:00:00Z",
                      *       "data": [
                      *         {
                      *           "credentialId": "4f6c0000-0000-4000-8000-000000000001",
@@ -12400,7 +12943,8 @@ export interface operations {
                      *           "revokedAt": "2026-10-15T05:00:00Z",
                      *           "revokedBy": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a01"
                      *         }
-                     *       ]
+                     *       ],
+                     *       "timestamp": "2026-10-15T04:00:00Z"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiResponseListKioskCredentialResponse"];
@@ -12415,11 +12959,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Authentication required or access token invalid",
+                     *       "timestamp": "2026-10-15T04:00:00Z",
                      *       "status": 401,
-                     *       "path": "/api/v1/machines/{machineId}/kiosk-credentials",
                      *       "error": "Unauthorized",
-                     *       "timestamp": "2026-10-15T04:00:00Z"
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
+                     *       "path": "/api/v1/machines/{machineId}/kiosk-credentials"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -12433,11 +12978,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Access denied",
+                     *       "timestamp": "2026-10-15T04:00:00Z",
                      *       "status": 403,
-                     *       "path": "/api/v1/machines/{machineId}/kiosk-credentials",
                      *       "error": "Forbidden",
-                     *       "timestamp": "2026-10-15T04:00:00Z"
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
+                     *       "path": "/api/v1/machines/{machineId}/kiosk-credentials"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -12451,11 +12997,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Order not found",
+                     *       "timestamp": "2026-10-15T04:00:00Z",
                      *       "status": 404,
-                     *       "path": "/api/v1/machines/{machineId}/kiosk-credentials",
                      *       "error": "Not Found",
-                     *       "timestamp": "2026-10-15T04:00:00Z"
+                     *       "code": "NOT_FOUND",
+                     *       "message": "Order not found",
+                     *       "path": "/api/v1/machines/{machineId}/kiosk-credentials"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -12469,11 +13016,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "An unexpected error occurred",
+                     *       "timestamp": "2026-10-15T04:00:00Z",
                      *       "status": 500,
-                     *       "path": "/api/v1/machines/{machineId}/kiosk-credentials",
                      *       "error": "Internal Server Error",
-                     *       "timestamp": "2026-10-15T04:00:00Z"
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
+                     *       "path": "/api/v1/machines/{machineId}/kiosk-credentials"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -12503,15 +13051,15 @@ export interface operations {
                     /**
                      * @example {
                      *       "message": "Success",
-                     *       "timestamp": "2026-10-15T04:00:00Z",
                      *       "data": {
-                     *         "credentialId": "4f6c0000-0000-4000-8000-000000000001",
                      *         "apiKey": "fvk_a1b2c3d4e5f6_<shown-once>",
-                     *         "keyPrefix": "a1b2c3d4e5f6",
-                     *         "createdAt": "2026-10-15T04:00:00Z",
+                     *         "credentialId": "4f6c0000-0000-4000-8000-000000000001",
+                     *         "machineId": "9b1e0000-0000-4000-8000-000000000001",
                      *         "status": "ACTIVE",
-                     *         "machineId": "9b1e0000-0000-4000-8000-000000000001"
-                     *       }
+                     *         "createdAt": "2026-10-15T04:00:00Z",
+                     *         "keyPrefix": "a1b2c3d4e5f6"
+                     *       },
+                     *       "timestamp": "2026-10-15T04:00:00Z"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiResponseIssuedKioskCredentialResponse"];
@@ -12526,11 +13074,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Authentication required or access token invalid",
+                     *       "timestamp": "2026-10-15T04:00:00Z",
                      *       "status": 401,
-                     *       "path": "/api/v1/machines/{machineId}/kiosk-credentials",
                      *       "error": "Unauthorized",
-                     *       "timestamp": "2026-10-15T04:00:00Z"
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
+                     *       "path": "/api/v1/machines/{machineId}/kiosk-credentials"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -12544,11 +13093,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Access denied",
+                     *       "timestamp": "2026-10-15T04:00:00Z",
                      *       "status": 403,
-                     *       "path": "/api/v1/machines/{machineId}/kiosk-credentials",
                      *       "error": "Forbidden",
-                     *       "timestamp": "2026-10-15T04:00:00Z"
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
+                     *       "path": "/api/v1/machines/{machineId}/kiosk-credentials"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -12562,11 +13112,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Order not found",
+                     *       "timestamp": "2026-10-15T04:00:00Z",
                      *       "status": 404,
-                     *       "path": "/api/v1/machines/{machineId}/kiosk-credentials",
                      *       "error": "Not Found",
-                     *       "timestamp": "2026-10-15T04:00:00Z"
+                     *       "code": "NOT_FOUND",
+                     *       "message": "Order not found",
+                     *       "path": "/api/v1/machines/{machineId}/kiosk-credentials"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -12580,11 +13131,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "An unexpected error occurred",
+                     *       "timestamp": "2026-10-15T04:00:00Z",
                      *       "status": 500,
-                     *       "path": "/api/v1/machines/{machineId}/kiosk-credentials",
                      *       "error": "Internal Server Error",
-                     *       "timestamp": "2026-10-15T04:00:00Z"
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
+                     *       "path": "/api/v1/machines/{machineId}/kiosk-credentials"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -12616,7 +13168,6 @@ export interface operations {
                     /**
                      * @example {
                      *       "message": "Success",
-                     *       "timestamp": "2026-10-15T04:00:00Z",
                      *       "data": {
                      *         "credentialId": "4f6c0000-0000-4000-8000-000000000001",
                      *         "keyPrefix": "a1b2c3d4e5f6",
@@ -12625,7 +13176,8 @@ export interface operations {
                      *         "createdBy": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a01",
                      *         "revokedAt": "2026-10-15T05:00:00Z",
                      *         "revokedBy": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a01"
-                     *       }
+                     *       },
+                     *       "timestamp": "2026-10-15T04:00:00Z"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiResponseKioskCredentialResponse"];
@@ -12640,11 +13192,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Authentication required or access token invalid",
+                     *       "timestamp": "2026-10-15T04:00:00Z",
                      *       "status": 401,
-                     *       "path": "/api/v1/machines/{machineId}/kiosk-credentials/{credentialId}/revoke",
                      *       "error": "Unauthorized",
-                     *       "timestamp": "2026-10-15T04:00:00Z"
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
+                     *       "path": "/api/v1/machines/{machineId}/kiosk-credentials/{credentialId}/revoke"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -12658,11 +13211,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Access denied",
+                     *       "timestamp": "2026-10-15T04:00:00Z",
                      *       "status": 403,
-                     *       "path": "/api/v1/machines/{machineId}/kiosk-credentials/{credentialId}/revoke",
                      *       "error": "Forbidden",
-                     *       "timestamp": "2026-10-15T04:00:00Z"
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
+                     *       "path": "/api/v1/machines/{machineId}/kiosk-credentials/{credentialId}/revoke"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -12676,11 +13230,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Order not found",
+                     *       "timestamp": "2026-10-15T04:00:00Z",
                      *       "status": 404,
-                     *       "path": "/api/v1/machines/{machineId}/kiosk-credentials/{credentialId}/revoke",
                      *       "error": "Not Found",
-                     *       "timestamp": "2026-10-15T04:00:00Z"
+                     *       "code": "NOT_FOUND",
+                     *       "message": "Order not found",
+                     *       "path": "/api/v1/machines/{machineId}/kiosk-credentials/{credentialId}/revoke"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -12694,11 +13249,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "An unexpected error occurred",
+                     *       "timestamp": "2026-10-15T04:00:00Z",
                      *       "status": 500,
-                     *       "path": "/api/v1/machines/{machineId}/kiosk-credentials/{credentialId}/revoke",
                      *       "error": "Internal Server Error",
-                     *       "timestamp": "2026-10-15T04:00:00Z"
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
+                     *       "path": "/api/v1/machines/{machineId}/kiosk-credentials/{credentialId}/revoke"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -12724,13 +13280,13 @@ export interface operations {
                 content: {
                     /**
                      * @example {
+                     *       "message": "Success",
                      *       "data": {
-                     *         "machineName": "Fruit Machine - Campus A",
-                     *         "machineId": "9b1e0000-0000-4000-8000-000000000001",
                      *         "machineStatus": "ACTIVE",
+                     *         "machineId": "9b1e0000-0000-4000-8000-000000000001",
+                     *         "machineName": "Fruit Machine - Campus A",
                      *         "machineCode": "FV-HCM-001"
                      *       },
-                     *       "message": "Success",
                      *       "timestamp": "2026-10-15T04:00:00Z"
                      *     }
                      */
@@ -12746,10 +13302,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Unauthorized",
                      *       "timestamp": "2026-10-15T04:00:00Z",
-                     *       "message": "Authentication required or access token invalid",
                      *       "status": 401,
+                     *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
                      *       "path": "/api/v1/kiosk/me"
                      *     }
                      */
@@ -12764,10 +13321,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Forbidden",
                      *       "timestamp": "2026-10-15T04:00:00Z",
-                     *       "message": "Access denied",
                      *       "status": 403,
+                     *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
                      *       "path": "/api/v1/kiosk/me"
                      *     }
                      */
@@ -12782,10 +13340,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Internal Server Error",
                      *       "timestamp": "2026-10-15T04:00:00Z",
-                     *       "message": "An unexpected error occurred",
                      *       "status": 500,
+                     *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
                      *       "path": "/api/v1/kiosk/me"
                      *     }
                      */
@@ -12812,24 +13371,24 @@ export interface operations {
                 content: {
                     /**
                      * @example {
+                     *       "message": "Success",
                      *       "data": {
                      *         "machineId": "9b1e0000-0000-4000-8000-000000000001",
-                     *         "acceptingOrders": true,
+                     *         "machineCode": "FV-HCM-001",
                      *         "products": [
                      *           {
-                     *             "availableQuantity": 3,
-                     *             "imageUrl": "https://stfreshvendstg.blob.core.windows.net/catalog/products/1c2d3e4f-0000-4000-8000-000000000001/7d3e9a20-4b1c-4f5e-8a6d-1c2b3a4d5e6f.jpg",
                      *             "thumbnailUrl": "https://stfreshvendstg.blob.core.windows.net/catalog/products/1c2d3e4f-0000-4000-8000-000000000001/7d3e9a20-4b1c-4f5e-8a6d-1c2b3a4d5e6f-thumb.jpg",
-                     *             "sku": "BOWL-MIX",
-                     *             "description": "Seasonal mixed fruit",
-                     *             "name": "Mixed Fruit Bowl",
+                     *             "imageUrl": "https://stfreshvendstg.blob.core.windows.net/catalog/products/1c2d3e4f-0000-4000-8000-000000000001/7d3e9a20-4b1c-4f5e-8a6d-1c2b3a4d5e6f.jpg",
+                     *             "availableQuantity": 3,
+                     *             "price": 35000,
                      *             "productId": "1c2d3e4f-0000-4000-8000-000000000001",
-                     *             "price": 35000
+                     *             "name": "Mixed Fruit Bowl",
+                     *             "description": "Seasonal mixed fruit",
+                     *             "sku": "BOWL-MIX"
                      *           }
                      *         ],
-                     *         "machineCode": "FV-HCM-001"
+                     *         "acceptingOrders": true
                      *       },
-                     *       "message": "Success",
                      *       "timestamp": "2026-10-15T04:00:00Z"
                      *     }
                      */
@@ -12845,10 +13404,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Unauthorized",
                      *       "timestamp": "2026-10-15T04:00:00Z",
-                     *       "message": "Authentication required or access token invalid",
                      *       "status": 401,
+                     *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
                      *       "path": "/api/v1/kiosk/catalog"
                      *     }
                      */
@@ -12863,10 +13423,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Forbidden",
                      *       "timestamp": "2026-10-15T04:00:00Z",
-                     *       "message": "Access denied",
                      *       "status": 403,
+                     *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
                      *       "path": "/api/v1/kiosk/catalog"
                      *     }
                      */
@@ -12881,10 +13442,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Internal Server Error",
                      *       "timestamp": "2026-10-15T04:00:00Z",
-                     *       "message": "An unexpected error occurred",
                      *       "status": 500,
+                     *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
                      *       "path": "/api/v1/kiosk/catalog"
                      *     }
                      */
@@ -12932,6 +13494,7 @@ export interface operations {
                      * @example {
                      *       "message": "Success",
                      *       "data": {
+                     *         "totalElements": 1,
                      *         "totalPages": 1,
                      *         "page": 0,
                      *         "size": 20,
@@ -12949,8 +13512,7 @@ export interface operations {
                      *             "expiresAt": "2026-10-15T04:05:00Z",
                      *             "cancelledAt": null
                      *           }
-                     *         ],
-                     *         "totalElements": 1
+                     *         ]
                      *       },
                      *       "timestamp": "2026-10-15T04:00:00Z"
                      *     }
@@ -12966,11 +13528,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Request validation failed",
                      *       "timestamp": "2026-10-15T04:00:00Z",
+                     *       "status": 400,
                      *       "error": "Bad Request",
-                     *       "path": "/api/v1/orders",
-                     *       "status": 400
+                     *       "code": "VALIDATION_FAILED",
+                     *       "message": "Request validation failed",
+                     *       "path": "/api/v1/orders"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -12985,11 +13548,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Authentication required or access token invalid",
                      *       "timestamp": "2026-10-15T04:00:00Z",
+                     *       "status": 401,
                      *       "error": "Unauthorized",
-                     *       "path": "/api/v1/orders",
-                     *       "status": 401
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
+                     *       "path": "/api/v1/orders"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -13003,11 +13567,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Access denied",
                      *       "timestamp": "2026-10-15T04:00:00Z",
+                     *       "status": 403,
                      *       "error": "Forbidden",
-                     *       "path": "/api/v1/orders",
-                     *       "status": 403
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
+                     *       "path": "/api/v1/orders"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -13021,11 +13586,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "An unexpected error occurred",
                      *       "timestamp": "2026-10-15T04:00:00Z",
+                     *       "status": 500,
                      *       "error": "Internal Server Error",
-                     *       "path": "/api/v1/orders",
-                     *       "status": 500
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
+                     *       "path": "/api/v1/orders"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -13085,11 +13651,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/payments/{id}",
-                     *       "status": 400,
-                     *       "message": "Request validation failed",
                      *       "timestamp": "2026-10-15T04:00:00Z",
-                     *       "error": "Bad Request"
+                     *       "status": 400,
+                     *       "error": "Bad Request",
+                     *       "code": "VALIDATION_FAILED",
+                     *       "message": "Request validation failed",
+                     *       "path": "/api/v1/payments/{id}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -13104,11 +13671,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/payments/{id}",
-                     *       "status": 401,
-                     *       "message": "Authentication required or access token invalid",
                      *       "timestamp": "2026-10-15T04:00:00Z",
-                     *       "error": "Unauthorized"
+                     *       "status": 401,
+                     *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
+                     *       "path": "/api/v1/payments/{id}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -13122,11 +13690,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/payments/{id}",
-                     *       "status": 403,
-                     *       "message": "Access denied",
                      *       "timestamp": "2026-10-15T04:00:00Z",
-                     *       "error": "Forbidden"
+                     *       "status": 403,
+                     *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
+                     *       "path": "/api/v1/payments/{id}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -13140,11 +13709,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/payments/{id}",
-                     *       "status": 404,
-                     *       "message": "Payment not found",
                      *       "timestamp": "2026-10-15T04:00:00Z",
-                     *       "error": "Not Found"
+                     *       "status": 404,
+                     *       "error": "Not Found",
+                     *       "code": "NOT_FOUND",
+                     *       "message": "Payment not found",
+                     *       "path": "/api/v1/payments/{id}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -13158,11 +13728,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/payments/{id}",
-                     *       "status": 500,
-                     *       "message": "An unexpected error occurred",
                      *       "timestamp": "2026-10-15T04:00:00Z",
-                     *       "error": "Internal Server Error"
+                     *       "status": 500,
+                     *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
+                     *       "path": "/api/v1/payments/{id}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -13198,7 +13769,6 @@ export interface operations {
                     /**
                      * @example {
                      *       "message": "Success",
-                     *       "timestamp": "2026-10-15T04:00:00Z",
                      *       "data": {
                      *         "id": "e0f1a2b3-0000-4000-8000-000000000001",
                      *         "orderCode": "ORD-20261015-7K3QF9XA",
@@ -13206,12 +13776,12 @@ export interface operations {
                      *         "status": "PENDING_PAYMENT",
                      *         "items": [
                      *           {
-                     *             "quantity": 1,
-                     *             "sku": "BOWL-MIX",
-                     *             "totalPrice": 35000,
-                     *             "productName": "Mixed Fruit Bowl",
+                     *             "unitPrice": 35000,
                      *             "productId": "1c2d3e4f-0000-4000-8000-000000000001",
-                     *             "unitPrice": 35000
+                     *             "productName": "Mixed Fruit Bowl",
+                     *             "totalPrice": 35000,
+                     *             "sku": "BOWL-MIX",
+                     *             "quantity": 1
                      *           }
                      *         ],
                      *         "subtotal": 35000,
@@ -13220,7 +13790,8 @@ export interface operations {
                      *         "expiresAt": "2026-10-15T04:05:00Z",
                      *         "cancelledAt": null,
                      *         "currentPayment": null
-                     *       }
+                     *       },
+                     *       "timestamp": "2026-10-15T04:00:00Z"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiResponseKioskOrderResponse"];
@@ -13234,11 +13805,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Request validation failed",
+                     *       "timestamp": "2026-10-15T04:00:00Z",
                      *       "status": 400,
-                     *       "path": "/api/v1/kiosk/orders",
                      *       "error": "Bad Request",
-                     *       "timestamp": "2026-10-15T04:00:00Z"
+                     *       "code": "VALIDATION_FAILED",
+                     *       "message": "Request validation failed",
+                     *       "path": "/api/v1/kiosk/orders"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -13253,11 +13825,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Authentication required or access token invalid",
+                     *       "timestamp": "2026-10-15T04:00:00Z",
                      *       "status": 401,
-                     *       "path": "/api/v1/kiosk/orders",
                      *       "error": "Unauthorized",
-                     *       "timestamp": "2026-10-15T04:00:00Z"
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
+                     *       "path": "/api/v1/kiosk/orders"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -13271,11 +13844,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Access denied",
+                     *       "timestamp": "2026-10-15T04:00:00Z",
                      *       "status": 403,
-                     *       "path": "/api/v1/kiosk/orders",
                      *       "error": "Forbidden",
-                     *       "timestamp": "2026-10-15T04:00:00Z"
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
+                     *       "path": "/api/v1/kiosk/orders"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -13289,11 +13863,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Order not found",
+                     *       "timestamp": "2026-10-15T04:00:00Z",
                      *       "status": 404,
-                     *       "path": "/api/v1/kiosk/orders",
                      *       "error": "Not Found",
-                     *       "timestamp": "2026-10-15T04:00:00Z"
+                     *       "code": "NOT_FOUND",
+                     *       "message": "Order not found",
+                     *       "path": "/api/v1/kiosk/orders"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -13307,11 +13882,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Requested product is not available on this machine",
+                     *       "timestamp": "2026-10-15T04:00:00Z",
                      *       "status": 409,
-                     *       "path": "/api/v1/kiosk/orders",
                      *       "error": "Conflict",
-                     *       "timestamp": "2026-10-15T04:00:00Z"
+                     *       "code": "CONFLICT",
+                     *       "message": "Requested product is not available on this machine",
+                     *       "path": "/api/v1/kiosk/orders"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -13325,11 +13901,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "An unexpected error occurred",
+                     *       "timestamp": "2026-10-15T04:00:00Z",
                      *       "status": 429,
-                     *       "path": "/api/v1/kiosk/orders",
                      *       "error": "Internal Server Error",
-                     *       "timestamp": "2026-10-15T04:00:00Z"
+                     *       "code": "TOO_MANY_REQUESTS",
+                     *       "message": "An unexpected error occurred",
+                     *       "path": "/api/v1/kiosk/orders"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -13343,11 +13920,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "An unexpected error occurred",
+                     *       "timestamp": "2026-10-15T04:00:00Z",
                      *       "status": 500,
-                     *       "path": "/api/v1/kiosk/orders",
                      *       "error": "Internal Server Error",
-                     *       "timestamp": "2026-10-15T04:00:00Z"
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
+                     *       "path": "/api/v1/kiosk/orders"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -13414,10 +13992,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 401,
-                     *       "message": "Authentication required or access token invalid",
                      *       "timestamp": "2026-10-15T04:00:00Z",
+                     *       "status": 401,
                      *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
                      *       "path": "/api/v1/kiosk/orders/{orderId}"
                      *     }
                      */
@@ -13432,10 +14011,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 403,
-                     *       "message": "Access denied",
                      *       "timestamp": "2026-10-15T04:00:00Z",
+                     *       "status": 403,
                      *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
                      *       "path": "/api/v1/kiosk/orders/{orderId}"
                      *     }
                      */
@@ -13450,10 +14030,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 404,
-                     *       "message": "Order not found",
                      *       "timestamp": "2026-10-15T04:00:00Z",
+                     *       "status": 404,
                      *       "error": "Not Found",
+                     *       "code": "NOT_FOUND",
+                     *       "message": "Order not found",
                      *       "path": "/api/v1/kiosk/orders/{orderId}"
                      *     }
                      */
@@ -13468,10 +14049,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 500,
-                     *       "message": "An unexpected error occurred",
                      *       "timestamp": "2026-10-15T04:00:00Z",
+                     *       "status": 500,
                      *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
                      *       "path": "/api/v1/kiosk/orders/{orderId}"
                      *     }
                      */
@@ -13539,10 +14121,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 401,
-                     *       "message": "Authentication required or access token invalid",
                      *       "timestamp": "2026-10-15T04:00:00Z",
+                     *       "status": 401,
                      *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
                      *       "path": "/api/v1/kiosk/orders/{orderId}/cancel"
                      *     }
                      */
@@ -13557,10 +14140,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 403,
-                     *       "message": "Access denied",
                      *       "timestamp": "2026-10-15T04:00:00Z",
+                     *       "status": 403,
                      *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
                      *       "path": "/api/v1/kiosk/orders/{orderId}/cancel"
                      *     }
                      */
@@ -13575,10 +14159,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 404,
-                     *       "message": "Order not found",
                      *       "timestamp": "2026-10-15T04:00:00Z",
+                     *       "status": 404,
                      *       "error": "Not Found",
+                     *       "code": "NOT_FOUND",
+                     *       "message": "Order not found",
                      *       "path": "/api/v1/kiosk/orders/{orderId}/cancel"
                      *     }
                      */
@@ -13593,10 +14178,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 409,
-                     *       "message": "Requested product is not available on this machine",
                      *       "timestamp": "2026-10-15T04:00:00Z",
+                     *       "status": 409,
                      *       "error": "Conflict",
+                     *       "code": "CONFLICT",
+                     *       "message": "Requested product is not available on this machine",
                      *       "path": "/api/v1/kiosk/orders/{orderId}/cancel"
                      *     }
                      */
@@ -13611,10 +14197,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 500,
-                     *       "message": "An unexpected error occurred",
                      *       "timestamp": "2026-10-15T04:00:00Z",
+                     *       "status": 500,
                      *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
                      *       "path": "/api/v1/kiosk/orders/{orderId}/cancel"
                      *     }
                      */
@@ -13708,11 +14295,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Request validation failed",
                      *       "timestamp": "2026-10-15T04:00:00Z",
+                     *       "status": 400,
                      *       "error": "Bad Request",
-                     *       "path": "/api/v1/orders/{id}",
-                     *       "status": 400
+                     *       "code": "VALIDATION_FAILED",
+                     *       "message": "Request validation failed",
+                     *       "path": "/api/v1/orders/{id}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -13727,11 +14315,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Authentication required or access token invalid",
                      *       "timestamp": "2026-10-15T04:00:00Z",
+                     *       "status": 401,
                      *       "error": "Unauthorized",
-                     *       "path": "/api/v1/orders/{id}",
-                     *       "status": 401
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
+                     *       "path": "/api/v1/orders/{id}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -13745,11 +14334,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Access denied",
                      *       "timestamp": "2026-10-15T04:00:00Z",
+                     *       "status": 403,
                      *       "error": "Forbidden",
-                     *       "path": "/api/v1/orders/{id}",
-                     *       "status": 403
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
+                     *       "path": "/api/v1/orders/{id}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -13763,11 +14353,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Order not found",
                      *       "timestamp": "2026-10-15T04:00:00Z",
+                     *       "status": 404,
                      *       "error": "Not Found",
-                     *       "path": "/api/v1/orders/{id}",
-                     *       "status": 404
+                     *       "code": "NOT_FOUND",
+                     *       "message": "Order not found",
+                     *       "path": "/api/v1/orders/{id}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -13781,11 +14372,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "An unexpected error occurred",
                      *       "timestamp": "2026-10-15T04:00:00Z",
+                     *       "status": 500,
                      *       "error": "Internal Server Error",
-                     *       "path": "/api/v1/orders/{id}",
-                     *       "status": 500
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
+                     *       "path": "/api/v1/orders/{id}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -13864,10 +14456,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 401,
-                     *       "message": "Authentication required or access token invalid",
                      *       "timestamp": "2026-10-15T04:00:00Z",
+                     *       "status": 401,
                      *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
                      *       "path": "/api/v1/kiosk/orders/{orderId}/payments"
                      *     }
                      */
@@ -13882,10 +14475,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 403,
-                     *       "message": "Access denied",
                      *       "timestamp": "2026-10-15T04:00:00Z",
+                     *       "status": 403,
                      *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
                      *       "path": "/api/v1/kiosk/orders/{orderId}/payments"
                      *     }
                      */
@@ -13900,10 +14494,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 404,
-                     *       "message": "Payment not found",
                      *       "timestamp": "2026-10-15T04:00:00Z",
+                     *       "status": 404,
                      *       "error": "Not Found",
+                     *       "code": "NOT_FOUND",
+                     *       "message": "Payment not found",
                      *       "path": "/api/v1/kiosk/orders/{orderId}/payments"
                      *     }
                      */
@@ -13918,10 +14513,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 409,
-                     *       "message": "Maximum payment attempts reached for this order",
                      *       "timestamp": "2026-10-15T04:00:00Z",
+                     *       "status": 409,
                      *       "error": "Conflict",
+                     *       "code": "CONFLICT",
+                     *       "message": "Maximum payment attempts reached for this order",
                      *       "path": "/api/v1/kiosk/orders/{orderId}/payments"
                      *     }
                      */
@@ -13936,10 +14532,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 500,
-                     *       "message": "An unexpected error occurred",
                      *       "timestamp": "2026-10-15T04:00:00Z",
+                     *       "status": 500,
                      *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
                      *       "path": "/api/v1/kiosk/orders/{orderId}/payments"
                      *     }
                      */
@@ -13954,10 +14551,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 502,
-                     *       "message": "Payment provider is currently unavailable",
                      *       "timestamp": "2026-10-15T04:00:00Z",
+                     *       "status": 502,
                      *       "error": "Bad Gateway",
+                     *       "code": "PAYMENT_PROVIDER_ERROR",
+                     *       "message": "Payment provider is currently unavailable",
                      *       "path": "/api/v1/kiosk/orders/{orderId}/payments"
                      *     }
                      */
@@ -14039,10 +14637,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Unauthorized",
                      *       "timestamp": "2026-10-16T04:00:00Z",
-                     *       "message": "Webhook could not be verified",
                      *       "status": 401,
+                     *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Webhook could not be verified",
                      *       "path": "/api/v1/webhooks/payments/{provider}"
                      *     }
                      */
@@ -14057,10 +14656,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Not Found",
                      *       "timestamp": "2026-10-16T04:00:00Z",
-                     *       "message": "Payment provider not found",
                      *       "status": 404,
+                     *       "error": "Not Found",
+                     *       "code": "NOT_FOUND",
+                     *       "message": "Payment provider not found",
                      *       "path": "/api/v1/webhooks/payments/{provider}"
                      *     }
                      */
@@ -14075,10 +14675,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Payload Too Large",
                      *       "timestamp": "2026-10-16T04:00:00Z",
-                     *       "message": "Webhook body is too large",
                      *       "status": 413,
+                     *       "error": "Payload Too Large",
+                     *       "code": "PAYLOAD_TOO_LARGE",
+                     *       "message": "Webhook body is too large",
                      *       "path": "/api/v1/webhooks/payments/{provider}"
                      *     }
                      */
@@ -14093,10 +14694,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Unsupported Media Type",
                      *       "timestamp": "2026-10-16T04:00:00Z",
-                     *       "message": "Unsupported Media Type",
                      *       "status": 415,
+                     *       "error": "Unsupported Media Type",
+                     *       "code": "UNSUPPORTED_MEDIA_TYPE",
+                     *       "message": "Unsupported Media Type",
                      *       "path": "/api/v1/webhooks/payments/{provider}"
                      *     }
                      */
@@ -14111,10 +14713,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Internal Server Error",
                      *       "timestamp": "2026-10-16T04:00:00Z",
-                     *       "message": "An unexpected error occurred",
                      *       "status": 500,
+                     *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
                      *       "path": "/api/v1/webhooks/payments/{provider}"
                      *     }
                      */
@@ -14158,11 +14761,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
+                     *       "message": "Success",
                      *       "data": {
-                     *         "size": 20,
-                     *         "page": 0,
-                     *         "totalPages": 1,
                      *         "totalElements": 1,
+                     *         "totalPages": 1,
+                     *         "page": 0,
+                     *         "size": 20,
                      *         "content": [
                      *           {
                      *             "id": "7a1c0000-0000-4000-8000-000000000001",
@@ -14174,7 +14778,6 @@ export interface operations {
                      *           }
                      *         ]
                      *       },
-                     *       "message": "Success",
                      *       "timestamp": "2026-10-16T04:00:00Z"
                      *     }
                      */
@@ -14189,10 +14792,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Bad Request",
                      *       "timestamp": "2026-10-16T04:00:00Z",
-                     *       "message": "Request validation failed",
                      *       "status": 400,
+                     *       "error": "Bad Request",
+                     *       "code": "VALIDATION_FAILED",
+                     *       "message": "Request validation failed",
                      *       "path": "/api/v1/payment-webhook-logs"
                      *     }
                      */
@@ -14208,10 +14812,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Unauthorized",
                      *       "timestamp": "2026-10-16T04:00:00Z",
-                     *       "message": "Authentication required or access token invalid",
                      *       "status": 401,
+                     *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
                      *       "path": "/api/v1/payment-webhook-logs"
                      *     }
                      */
@@ -14226,10 +14831,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Forbidden",
                      *       "timestamp": "2026-10-16T04:00:00Z",
-                     *       "message": "Access denied",
                      *       "status": 403,
+                     *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
                      *       "path": "/api/v1/payment-webhook-logs"
                      *     }
                      */
@@ -14244,10 +14850,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Internal Server Error",
                      *       "timestamp": "2026-10-16T04:00:00Z",
-                     *       "message": "An unexpected error occurred",
                      *       "status": 500,
+                     *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
                      *       "path": "/api/v1/payment-webhook-logs"
                      *     }
                      */
@@ -14277,6 +14884,7 @@ export interface operations {
                 content: {
                     /**
                      * @example {
+                     *       "message": "Success",
                      *       "data": {
                      *         "id": "7a1c0000-0000-4000-8000-000000000001",
                      *         "provider": "PAYOS",
@@ -14310,7 +14918,6 @@ export interface operations {
                      *         },
                      *         "rawBody": null
                      *       },
-                     *       "message": "Success",
                      *       "timestamp": "2026-10-16T04:00:00Z"
                      *     }
                      */
@@ -14325,10 +14932,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Bad Request",
                      *       "timestamp": "2026-10-16T04:00:00Z",
-                     *       "message": "Request validation failed",
                      *       "status": 400,
+                     *       "error": "Bad Request",
+                     *       "code": "VALIDATION_FAILED",
+                     *       "message": "Request validation failed",
                      *       "path": "/api/v1/payment-webhook-logs/{id}"
                      *     }
                      */
@@ -14344,10 +14952,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Unauthorized",
                      *       "timestamp": "2026-10-16T04:00:00Z",
-                     *       "message": "Authentication required or access token invalid",
                      *       "status": 401,
+                     *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
                      *       "path": "/api/v1/payment-webhook-logs/{id}"
                      *     }
                      */
@@ -14362,10 +14971,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Forbidden",
                      *       "timestamp": "2026-10-16T04:00:00Z",
-                     *       "message": "Access denied",
                      *       "status": 403,
+                     *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
                      *       "path": "/api/v1/payment-webhook-logs/{id}"
                      *     }
                      */
@@ -14380,10 +14990,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Not Found",
                      *       "timestamp": "2026-10-16T04:00:00Z",
-                     *       "message": "Payment provider not found",
                      *       "status": 404,
+                     *       "error": "Not Found",
+                     *       "code": "NOT_FOUND",
+                     *       "message": "Payment provider not found",
                      *       "path": "/api/v1/payment-webhook-logs/{id}"
                      *     }
                      */
@@ -14398,10 +15009,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Internal Server Error",
                      *       "timestamp": "2026-10-16T04:00:00Z",
-                     *       "message": "An unexpected error occurred",
                      *       "status": 500,
+                     *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
                      *       "path": "/api/v1/payment-webhook-logs/{id}"
                      *     }
                      */
@@ -14449,11 +15061,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
+                     *       "message": "Success",
                      *       "data": {
-                     *         "size": 20,
-                     *         "page": 0,
-                     *         "totalPages": 1,
                      *         "totalElements": 1,
+                     *         "totalPages": 1,
+                     *         "page": 0,
+                     *         "size": 20,
                      *         "content": [
                      *           {
                      *             "id": "5d6e0000-0000-4000-8000-000000000001",
@@ -14471,7 +15084,6 @@ export interface operations {
                      *           }
                      *         ]
                      *       },
-                     *       "message": "Success",
                      *       "timestamp": "2026-10-15T04:00:00Z"
                      *     }
                      */
@@ -14486,10 +15098,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Bad Request",
                      *       "timestamp": "2026-10-15T04:00:00Z",
-                     *       "message": "Request validation failed",
                      *       "status": 400,
+                     *       "error": "Bad Request",
+                     *       "code": "VALIDATION_FAILED",
+                     *       "message": "Request validation failed",
                      *       "path": "/api/v1/payments"
                      *     }
                      */
@@ -14505,10 +15118,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Unauthorized",
                      *       "timestamp": "2026-10-15T04:00:00Z",
-                     *       "message": "Authentication required or access token invalid",
                      *       "status": 401,
+                     *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
                      *       "path": "/api/v1/payments"
                      *     }
                      */
@@ -14523,10 +15137,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Forbidden",
                      *       "timestamp": "2026-10-15T04:00:00Z",
-                     *       "message": "Access denied",
                      *       "status": 403,
+                     *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
                      *       "path": "/api/v1/payments"
                      *     }
                      */
@@ -14541,10 +15156,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Internal Server Error",
                      *       "timestamp": "2026-10-15T04:00:00Z",
-                     *       "message": "An unexpected error occurred",
                      *       "status": 500,
+                     *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
                      *       "path": "/api/v1/payments"
                      *     }
                      */
@@ -14589,24 +15205,24 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "timestamp": "2026-11-10T13:05:12Z",
                      *       "message": "Telemetry retrieved",
                      *       "data": {
-                     *         "content": [
-                     *           {
-                     *             "recordedAt": "2026-11-10T13:05:00Z",
-                     *             "temperature": 4.7
-                     *           },
-                     *           {
-                     *             "recordedAt": "2026-11-10T13:04:00Z",
-                     *             "temperature": 4.6
-                     *           }
-                     *         ],
                      *         "totalElements": 2,
                      *         "totalPages": 1,
                      *         "page": 0,
-                     *         "size": 100
-                     *       }
+                     *         "size": 100,
+                     *         "content": [
+                     *           {
+                     *             "temperature": 4.7,
+                     *             "recordedAt": "2026-11-10T13:05:00Z"
+                     *           },
+                     *           {
+                     *             "temperature": 4.6,
+                     *             "recordedAt": "2026-11-10T13:04:00Z"
+                     *           }
+                     *         ]
+                     *       },
+                     *       "timestamp": "2026-11-10T13:05:12Z"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiResponseTelemetryPageResponse"];
@@ -14620,11 +15236,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/machines/{machineId}/telemetry",
-                     *       "status": 400,
-                     *       "message": "The time range must not exceed 31 days",
                      *       "timestamp": "2026-11-10T13:05:12Z",
-                     *       "error": "Bad Request"
+                     *       "status": 400,
+                     *       "error": "Bad Request",
+                     *       "code": "BAD_REQUEST",
+                     *       "message": "The time range must not exceed 31 days",
+                     *       "path": "/api/v1/machines/{machineId}/telemetry"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -14639,11 +15256,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/machines/{machineId}/telemetry",
-                     *       "status": 401,
-                     *       "message": "Authentication required or access token invalid",
                      *       "timestamp": "2026-11-10T13:05:12Z",
-                     *       "error": "Unauthorized"
+                     *       "status": 401,
+                     *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
+                     *       "path": "/api/v1/machines/{machineId}/telemetry"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -14657,11 +15275,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/machines/{machineId}/telemetry",
-                     *       "status": 403,
-                     *       "message": "Access denied",
                      *       "timestamp": "2026-11-10T13:05:12Z",
-                     *       "error": "Forbidden"
+                     *       "status": 403,
+                     *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
+                     *       "path": "/api/v1/machines/{machineId}/telemetry"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -14675,11 +15294,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/machines/{machineId}/telemetry",
-                     *       "status": 404,
-                     *       "message": "Machine not found",
                      *       "timestamp": "2026-11-10T13:05:12Z",
-                     *       "error": "Not Found"
+                     *       "status": 404,
+                     *       "error": "Not Found",
+                     *       "code": "NOT_FOUND",
+                     *       "message": "Machine not found",
+                     *       "path": "/api/v1/machines/{machineId}/telemetry"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -14693,11 +15313,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/machines/{machineId}/telemetry",
-                     *       "status": 500,
-                     *       "message": "An unexpected error occurred",
                      *       "timestamp": "2026-11-10T13:05:12Z",
-                     *       "error": "Internal Server Error"
+                     *       "status": 500,
+                     *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
+                     *       "path": "/api/v1/machines/{machineId}/telemetry"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -14726,7 +15347,6 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "timestamp": "2026-11-10T13:05:12Z",
                      *       "message": "Latest telemetry retrieved",
                      *       "data": {
                      *         "machineId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a03",
@@ -14734,7 +15354,8 @@ export interface operations {
                      *         "temperature": 4.7,
                      *         "temperatureStatus": "NORMAL",
                      *         "connectivity": "ONLINE"
-                     *       }
+                     *       },
+                     *       "timestamp": "2026-11-10T13:05:12Z"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiResponseTelemetryLatestResponse"];
@@ -14748,11 +15369,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/machines/{machineId}/telemetry/latest",
-                     *       "status": 400,
-                     *       "message": "Invalid parameter",
                      *       "timestamp": "2026-11-10T13:05:12Z",
-                     *       "error": "Bad Request"
+                     *       "status": 400,
+                     *       "error": "Bad Request",
+                     *       "code": "BAD_REQUEST",
+                     *       "message": "Invalid parameter",
+                     *       "path": "/api/v1/machines/{machineId}/telemetry/latest"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -14767,11 +15389,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/machines/{machineId}/telemetry/latest",
-                     *       "status": 401,
-                     *       "message": "Authentication required or access token invalid",
                      *       "timestamp": "2026-11-10T13:05:12Z",
-                     *       "error": "Unauthorized"
+                     *       "status": 401,
+                     *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
+                     *       "path": "/api/v1/machines/{machineId}/telemetry/latest"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -14785,11 +15408,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/machines/{machineId}/telemetry/latest",
-                     *       "status": 403,
-                     *       "message": "Access denied",
                      *       "timestamp": "2026-11-10T13:05:12Z",
-                     *       "error": "Forbidden"
+                     *       "status": 403,
+                     *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
+                     *       "path": "/api/v1/machines/{machineId}/telemetry/latest"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -14803,11 +15427,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/machines/{machineId}/telemetry/latest",
-                     *       "status": 404,
-                     *       "message": "Machine not found",
                      *       "timestamp": "2026-11-10T13:05:12Z",
-                     *       "error": "Not Found"
+                     *       "status": 404,
+                     *       "error": "Not Found",
+                     *       "code": "NOT_FOUND",
+                     *       "message": "Machine not found",
+                     *       "path": "/api/v1/machines/{machineId}/telemetry/latest"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -14821,11 +15446,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/machines/{machineId}/telemetry/latest",
-                     *       "status": 500,
-                     *       "message": "An unexpected error occurred",
                      *       "timestamp": "2026-11-10T13:05:12Z",
-                     *       "error": "Internal Server Error"
+                     *       "status": 500,
+                     *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
+                     *       "path": "/api/v1/machines/{machineId}/telemetry/latest"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -14873,9 +15499,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "timestamp": "2026-11-11T03:21:00Z",
+                     *       "message": "Machine events retrieved",
                      *       "data": {
                      *         "totalElements": 1,
+                     *         "totalPages": 1,
+                     *         "page": 0,
+                     *         "size": 50,
                      *         "content": [
                      *           {
                      *             "id": "0d1e2f30-4a5b-4c6d-8e9f-a0b1c2d3e4f5",
@@ -14891,12 +15520,9 @@ export interface operations {
                      *             },
                      *             "createdAt": "2026-11-11T03:20:01Z"
                      *           }
-                     *         ],
-                     *         "size": 50,
-                     *         "page": 0,
-                     *         "totalPages": 1
+                     *         ]
                      *       },
-                     *       "message": "Machine events retrieved"
+                     *       "timestamp": "2026-11-11T03:21:00Z"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiResponseMachineEventPageResponse"];
@@ -14910,11 +15536,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 400,
-                     *       "path": "/api/v1/machines/{machineId}/events",
-                     *       "error": "Bad Request",
                      *       "timestamp": "2026-11-11T03:21:00Z",
-                     *       "message": "to must be after from"
+                     *       "status": 400,
+                     *       "error": "Bad Request",
+                     *       "code": "BAD_REQUEST",
+                     *       "message": "to must be after from",
+                     *       "path": "/api/v1/machines/{machineId}/events"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -14929,11 +15556,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 401,
-                     *       "path": "/api/v1/machines/{machineId}/events",
-                     *       "error": "Unauthorized",
                      *       "timestamp": "2026-11-11T03:21:00Z",
-                     *       "message": "Authentication required or access token invalid"
+                     *       "status": 401,
+                     *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
+                     *       "path": "/api/v1/machines/{machineId}/events"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -14947,11 +15575,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 403,
-                     *       "path": "/api/v1/machines/{machineId}/events",
-                     *       "error": "Forbidden",
                      *       "timestamp": "2026-11-11T03:21:00Z",
-                     *       "message": "Access denied"
+                     *       "status": 403,
+                     *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
+                     *       "path": "/api/v1/machines/{machineId}/events"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -14965,11 +15594,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 404,
-                     *       "path": "/api/v1/machines/{machineId}/events",
-                     *       "error": "Not Found",
                      *       "timestamp": "2026-11-11T03:21:00Z",
-                     *       "message": "Machine not found"
+                     *       "status": 404,
+                     *       "error": "Not Found",
+                     *       "code": "NOT_FOUND",
+                     *       "message": "Machine not found",
+                     *       "path": "/api/v1/machines/{machineId}/events"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -14983,11 +15613,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 500,
-                     *       "path": "/api/v1/machines/{machineId}/events",
-                     *       "error": "Internal Server Error",
                      *       "timestamp": "2026-11-11T03:21:00Z",
-                     *       "message": "An unexpected error occurred"
+                     *       "status": 500,
+                     *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
+                     *       "path": "/api/v1/machines/{machineId}/events"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -15036,8 +15667,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "timestamp": "2026-11-11T03:21:00Z",
+                     *       "message": "Audit log retrieved",
                      *       "data": {
+                     *         "totalElements": 1,
+                     *         "totalPages": 1,
+                     *         "page": 0,
+                     *         "size": 50,
                      *         "content": [
                      *           {
                      *             "id": "7b0f3c2e-55a1-4f0e-9c1d-2a6b8e4f0c11",
@@ -15051,19 +15686,15 @@ export interface operations {
                      *               "status": "ACTIVE"
                      *             },
                      *             "newValue": {
-                     *               "status": "MAINTENANCE",
-                     *               "reason": "NO_BOWL_DETECTED"
+                     *               "reason": "NO_BOWL_DETECTED",
+                     *               "status": "MAINTENANCE"
                      *             },
                      *             "ipAddress": null,
                      *             "createdAt": "2026-11-11T03:20:01Z"
                      *           }
-                     *         ],
-                     *         "size": 50,
-                     *         "page": 0,
-                     *         "totalPages": 1,
-                     *         "totalElements": 1
+                     *         ]
                      *       },
-                     *       "message": "Audit log retrieved"
+                     *       "timestamp": "2026-11-11T03:21:00Z"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiResponseAuditLogPageResponse"];
@@ -15077,11 +15708,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/audit-logs",
-                     *       "error": "Bad Request",
                      *       "timestamp": "2026-11-11T03:21:00Z",
+                     *       "status": 400,
+                     *       "error": "Bad Request",
+                     *       "code": "BAD_REQUEST",
                      *       "message": "to must be after from",
-                     *       "status": 400
+                     *       "path": "/api/v1/audit-logs"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -15096,11 +15728,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/audit-logs",
-                     *       "error": "Unauthorized",
                      *       "timestamp": "2026-11-11T03:21:00Z",
+                     *       "status": 401,
+                     *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
                      *       "message": "Authentication required or access token invalid",
-                     *       "status": 401
+                     *       "path": "/api/v1/audit-logs"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -15114,11 +15747,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/audit-logs",
-                     *       "error": "Forbidden",
                      *       "timestamp": "2026-11-11T03:21:00Z",
+                     *       "status": 403,
+                     *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
                      *       "message": "Access denied",
-                     *       "status": 403
+                     *       "path": "/api/v1/audit-logs"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -15132,11 +15766,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/audit-logs",
-                     *       "error": "Internal Server Error",
                      *       "timestamp": "2026-11-11T03:21:00Z",
+                     *       "status": 500,
+                     *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
                      *       "message": "An unexpected error occurred",
-                     *       "status": 500
+                     *       "path": "/api/v1/audit-logs"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -15165,7 +15800,7 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "timestamp": "2026-11-11T03:21:00Z",
+                     *       "message": "Audit log entry retrieved",
                      *       "data": {
                      *         "id": "7b0f3c2e-55a1-4f0e-9c1d-2a6b8e4f0c11",
                      *         "action": "MACHINE_MAINTENANCE_AUTO",
@@ -15184,7 +15819,7 @@ export interface operations {
                      *         "ipAddress": null,
                      *         "createdAt": "2026-11-11T03:20:01Z"
                      *       },
-                     *       "message": "Audit log entry retrieved"
+                     *       "timestamp": "2026-11-11T03:21:00Z"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiResponseAuditLogResponse"];
@@ -15198,11 +15833,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 400,
-                     *       "path": "/api/v1/audit-logs/{id}",
-                     *       "error": "Bad Request",
                      *       "timestamp": "2026-11-11T03:21:00Z",
-                     *       "message": "to must be after from"
+                     *       "status": 400,
+                     *       "error": "Bad Request",
+                     *       "code": "BAD_REQUEST",
+                     *       "message": "to must be after from",
+                     *       "path": "/api/v1/audit-logs/{id}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -15217,11 +15853,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 401,
-                     *       "path": "/api/v1/audit-logs/{id}",
-                     *       "error": "Unauthorized",
                      *       "timestamp": "2026-11-11T03:21:00Z",
-                     *       "message": "Authentication required or access token invalid"
+                     *       "status": 401,
+                     *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
+                     *       "path": "/api/v1/audit-logs/{id}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -15235,11 +15872,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 403,
-                     *       "path": "/api/v1/audit-logs/{id}",
-                     *       "error": "Forbidden",
                      *       "timestamp": "2026-11-11T03:21:00Z",
-                     *       "message": "Access denied"
+                     *       "status": 403,
+                     *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
+                     *       "path": "/api/v1/audit-logs/{id}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -15253,11 +15891,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 404,
-                     *       "path": "/api/v1/audit-logs/{id}",
-                     *       "error": "Not Found",
                      *       "timestamp": "2026-11-11T03:21:00Z",
-                     *       "message": "Audit log entry not found"
+                     *       "status": 404,
+                     *       "error": "Not Found",
+                     *       "code": "NOT_FOUND",
+                     *       "message": "Audit log entry not found",
+                     *       "path": "/api/v1/audit-logs/{id}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -15271,11 +15910,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 500,
-                     *       "path": "/api/v1/audit-logs/{id}",
-                     *       "error": "Internal Server Error",
                      *       "timestamp": "2026-11-11T03:21:00Z",
-                     *       "message": "An unexpected error occurred"
+                     *       "status": 500,
+                     *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
+                     *       "path": "/api/v1/audit-logs/{id}"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -18585,8 +19225,8 @@ export interface operations {
                      *         "refund": {
                      *           "refundedAt": "2026-10-15T06:00:00Z",
                      *           "refundedBy": {
-                     *             "id": "a0000000-0000-4000-8000-000000000001",
-                     *             "fullName": "Admin Nguyen"
+                     *             "fullName": "Admin Nguyen",
+                     *             "id": "a0000000-0000-4000-8000-000000000001"
                      *           },
                      *           "reason": "DISPENSE_FAILED",
                      *           "transferReference": "FT26317123456789",
@@ -18607,11 +19247,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/payments/{paymentId}/refund",
-                     *       "status": 400,
-                     *       "message": "Request validation failed",
                      *       "timestamp": "2026-10-15T04:00:00Z",
-                     *       "error": "Bad Request"
+                     *       "status": 400,
+                     *       "error": "Bad Request",
+                     *       "code": "VALIDATION_FAILED",
+                     *       "message": "Request validation failed",
+                     *       "path": "/api/v1/payments/{paymentId}/refund"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -18626,11 +19267,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/payments/{paymentId}/refund",
-                     *       "status": 401,
-                     *       "message": "Authentication required or access token invalid",
                      *       "timestamp": "2026-10-15T04:00:00Z",
-                     *       "error": "Unauthorized"
+                     *       "status": 401,
+                     *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
+                     *       "path": "/api/v1/payments/{paymentId}/refund"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -18644,11 +19286,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/payments/{paymentId}/refund",
-                     *       "status": 403,
-                     *       "message": "Access denied",
                      *       "timestamp": "2026-10-15T04:00:00Z",
-                     *       "error": "Forbidden"
+                     *       "status": 403,
+                     *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
+                     *       "path": "/api/v1/payments/{paymentId}/refund"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -18662,11 +19305,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/payments/{paymentId}/refund",
-                     *       "status": 404,
-                     *       "message": "Payment not found",
                      *       "timestamp": "2026-10-15T04:00:00Z",
-                     *       "error": "Not Found"
+                     *       "status": 404,
+                     *       "error": "Not Found",
+                     *       "code": "NOT_FOUND",
+                     *       "message": "Payment not found",
+                     *       "path": "/api/v1/payments/{paymentId}/refund"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -18680,11 +19324,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/payments/{paymentId}/refund",
-                     *       "status": 409,
-                     *       "message": "PAYMENT_ALREADY_REFUNDED: this payment was already refunded",
                      *       "timestamp": "2026-10-15T04:00:00Z",
-                     *       "error": "Conflict"
+                     *       "status": 409,
+                     *       "error": "Conflict",
+                     *       "code": "PAYMENT_ALREADY_REFUNDED",
+                     *       "message": "PAYMENT_ALREADY_REFUNDED: this payment was already refunded",
+                     *       "path": "/api/v1/payments/{paymentId}/refund"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -18698,11 +19343,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/payments/{paymentId}/refund",
-                     *       "status": 500,
-                     *       "message": "An unexpected error occurred",
                      *       "timestamp": "2026-10-15T04:00:00Z",
-                     *       "error": "Internal Server Error"
+                     *       "status": 500,
+                     *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
+                     *       "path": "/api/v1/payments/{paymentId}/refund"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -18756,8 +19402,8 @@ export interface operations {
                      *             "paidAt": "2026-10-15T04:01:00Z",
                      *             "refundedAt": "2026-10-15T06:00:00Z",
                      *             "refundedBy": {
-                     *               "id": "a0000000-0000-4000-8000-000000000001",
-                     *               "fullName": "Admin Nguyen"
+                     *               "fullName": "Admin Nguyen",
+                     *               "id": "a0000000-0000-4000-8000-000000000001"
                      *             },
                      *             "reason": "DISPENSE_FAILED",
                      *             "transferReference": "FT26317123456789",
@@ -18785,11 +19431,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/refunds",
-                     *       "status": 400,
-                     *       "message": "Request validation failed",
                      *       "timestamp": "2026-10-15T07:00:00Z",
-                     *       "error": "Bad Request"
+                     *       "status": 400,
+                     *       "error": "Bad Request",
+                     *       "code": "VALIDATION_FAILED",
+                     *       "message": "Request validation failed",
+                     *       "path": "/api/v1/refunds"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -18804,11 +19451,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/refunds",
-                     *       "status": 401,
-                     *       "message": "Authentication required or access token invalid",
                      *       "timestamp": "2026-10-15T07:00:00Z",
-                     *       "error": "Unauthorized"
+                     *       "status": 401,
+                     *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
+                     *       "path": "/api/v1/refunds"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -18822,11 +19470,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/refunds",
-                     *       "status": 403,
-                     *       "message": "Access denied",
                      *       "timestamp": "2026-10-15T07:00:00Z",
-                     *       "error": "Forbidden"
+                     *       "status": 403,
+                     *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
+                     *       "path": "/api/v1/refunds"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -18840,11 +19489,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/refunds",
-                     *       "status": 500,
-                     *       "message": "An unexpected error occurred",
                      *       "timestamp": "2026-10-15T07:00:00Z",
-                     *       "error": "Internal Server Error"
+                     *       "status": 500,
+                     *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
+                     *       "path": "/api/v1/refunds"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -18929,11 +19579,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/refunds/candidates",
-                     *       "status": 400,
-                     *       "message": "Request validation failed",
                      *       "timestamp": "2026-10-15T07:00:00Z",
-                     *       "error": "Bad Request"
+                     *       "status": 400,
+                     *       "error": "Bad Request",
+                     *       "code": "VALIDATION_FAILED",
+                     *       "message": "Request validation failed",
+                     *       "path": "/api/v1/refunds/candidates"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -18948,11 +19599,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/refunds/candidates",
-                     *       "status": 401,
-                     *       "message": "Authentication required or access token invalid",
                      *       "timestamp": "2026-10-15T07:00:00Z",
-                     *       "error": "Unauthorized"
+                     *       "status": 401,
+                     *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
+                     *       "path": "/api/v1/refunds/candidates"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -18966,11 +19618,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/refunds/candidates",
-                     *       "status": 403,
-                     *       "message": "Access denied",
                      *       "timestamp": "2026-10-15T07:00:00Z",
-                     *       "error": "Forbidden"
+                     *       "status": 403,
+                     *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
+                     *       "path": "/api/v1/refunds/candidates"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -18984,11 +19637,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/refunds/candidates",
-                     *       "status": 500,
-                     *       "message": "An unexpected error occurred",
                      *       "timestamp": "2026-10-15T07:00:00Z",
-                     *       "error": "Internal Server Error"
+                     *       "status": 500,
+                     *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
+                     *       "path": "/api/v1/refunds/candidates"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -19080,11 +19734,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/refunds/summary",
-                     *       "status": 400,
-                     *       "message": "Request validation failed",
                      *       "timestamp": "2026-10-15T07:00:00Z",
-                     *       "error": "Bad Request"
+                     *       "status": 400,
+                     *       "error": "Bad Request",
+                     *       "code": "VALIDATION_FAILED",
+                     *       "message": "Request validation failed",
+                     *       "path": "/api/v1/refunds/summary"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -19099,11 +19754,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/refunds/summary",
-                     *       "status": 401,
-                     *       "message": "Authentication required or access token invalid",
                      *       "timestamp": "2026-10-15T07:00:00Z",
-                     *       "error": "Unauthorized"
+                     *       "status": 401,
+                     *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
+                     *       "path": "/api/v1/refunds/summary"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -19117,11 +19773,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/refunds/summary",
-                     *       "status": 403,
-                     *       "message": "Access denied",
                      *       "timestamp": "2026-10-15T07:00:00Z",
-                     *       "error": "Forbidden"
+                     *       "status": 403,
+                     *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
+                     *       "path": "/api/v1/refunds/summary"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -19135,11 +19792,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/refunds/summary",
-                     *       "status": 500,
-                     *       "message": "An unexpected error occurred",
                      *       "timestamp": "2026-10-15T07:00:00Z",
-                     *       "error": "Internal Server Error"
+                     *       "status": 500,
+                     *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
+                     *       "path": "/api/v1/refunds/summary"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -19294,6 +19952,7 @@ export interface operations {
                 content: {
                     /**
                      * @example {
+                     *       "message": "Success",
                      *       "data": {
                      *         "id": "e0f1a2b3-0000-4000-8000-000000000001",
                      *         "orderCode": "ORD-20261015-7K3QF9XA",
@@ -19311,11 +19970,11 @@ export interface operations {
                      *         "items": [
                      *           {
                      *             "unitPrice": 35000,
-                     *             "quantity": 1,
-                     *             "sku": "BOWL-MIX",
-                     *             "totalPrice": 35000,
-                     *             "productName": "Mixed Fruit Bowl",
                      *             "productId": "1c2d3e4f-0000-4000-8000-000000000001",
+                     *             "productName": "Mixed Fruit Bowl",
+                     *             "totalPrice": 35000,
+                     *             "sku": "BOWL-MIX",
+                     *             "quantity": 1,
                      *             "id": "01100000-0000-4000-8000-000000000001",
                      *             "allocations": [
                      *               {
@@ -19343,7 +20002,6 @@ export interface operations {
                      *         ],
                      *         "refunds": []
                      *       },
-                     *       "message": "Success",
                      *       "timestamp": "2026-10-15T04:00:00Z"
                      *     }
                      */
@@ -19359,10 +20017,11 @@ export interface operations {
                     /**
                      * @example {
                      *       "timestamp": "2026-10-15T04:00:00Z",
-                     *       "message": "Request validation failed",
                      *       "status": 400,
-                     *       "path": "/api/v1/kiosk/incident-report-link",
-                     *       "error": "Bad Request"
+                     *       "error": "Bad Request",
+                     *       "code": "VALIDATION_FAILED",
+                     *       "message": "Request validation failed",
+                     *       "path": "/api/v1/kiosk/incident-report-link"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -19378,10 +20037,11 @@ export interface operations {
                     /**
                      * @example {
                      *       "timestamp": "2026-10-15T04:00:00Z",
-                     *       "message": "Authentication required or access token invalid",
                      *       "status": 401,
-                     *       "path": "/api/v1/kiosk/incident-report-link",
-                     *       "error": "Unauthorized"
+                     *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
+                     *       "path": "/api/v1/kiosk/incident-report-link"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -19396,10 +20056,11 @@ export interface operations {
                     /**
                      * @example {
                      *       "timestamp": "2026-10-15T04:00:00Z",
-                     *       "message": "Access denied",
                      *       "status": 403,
-                     *       "path": "/api/v1/kiosk/incident-report-link",
-                     *       "error": "Forbidden"
+                     *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
+                     *       "path": "/api/v1/kiosk/incident-report-link"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -19414,10 +20075,11 @@ export interface operations {
                     /**
                      * @example {
                      *       "timestamp": "2026-10-15T04:00:00Z",
-                     *       "message": "Order not found",
                      *       "status": 404,
-                     *       "path": "/api/v1/kiosk/incident-report-link",
-                     *       "error": "Not Found"
+                     *       "error": "Not Found",
+                     *       "code": "NOT_FOUND",
+                     *       "message": "Order not found",
+                     *       "path": "/api/v1/kiosk/incident-report-link"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -19432,10 +20094,11 @@ export interface operations {
                     /**
                      * @example {
                      *       "timestamp": "2026-10-15T04:00:00Z",
-                     *       "message": "Requested product is not available on this machine",
                      *       "status": 409,
-                     *       "path": "/api/v1/kiosk/incident-report-link",
-                     *       "error": "Conflict"
+                     *       "error": "Conflict",
+                     *       "code": "CONFLICT",
+                     *       "message": "Requested product is not available on this machine",
+                     *       "path": "/api/v1/kiosk/incident-report-link"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -19450,10 +20113,11 @@ export interface operations {
                     /**
                      * @example {
                      *       "timestamp": "2026-10-15T04:00:00Z",
-                     *       "message": "An unexpected error occurred",
                      *       "status": 410,
-                     *       "path": "/api/v1/kiosk/incident-report-link",
-                     *       "error": "Internal Server Error"
+                     *       "error": "Internal Server Error",
+                     *       "code": "GONE",
+                     *       "message": "An unexpected error occurred",
+                     *       "path": "/api/v1/kiosk/incident-report-link"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -19468,10 +20132,11 @@ export interface operations {
                     /**
                      * @example {
                      *       "timestamp": "2026-10-15T04:00:00Z",
-                     *       "message": "An unexpected error occurred",
                      *       "status": 500,
-                     *       "path": "/api/v1/kiosk/incident-report-link",
-                     *       "error": "Internal Server Error"
+                     *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
+                     *       "path": "/api/v1/kiosk/incident-report-link"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -20758,7 +21423,6 @@ export interface operations {
                     /**
                      * @example {
                      *       "message": "Success",
-                     *       "timestamp": "2026-10-15T04:00:00Z",
                      *       "data": {
                      *         "id": "e0f1a2b3-0000-4000-8000-000000000001",
                      *         "orderCode": "ORD-20261015-7K3QF9XA",
@@ -20775,12 +21439,12 @@ export interface operations {
                      *         "refundedAt": null,
                      *         "items": [
                      *           {
-                     *             "quantity": 1,
-                     *             "sku": "BOWL-MIX",
-                     *             "totalPrice": 35000,
-                     *             "productName": "Mixed Fruit Bowl",
-                     *             "productId": "1c2d3e4f-0000-4000-8000-000000000001",
                      *             "unitPrice": 35000,
+                     *             "productId": "1c2d3e4f-0000-4000-8000-000000000001",
+                     *             "productName": "Mixed Fruit Bowl",
+                     *             "totalPrice": 35000,
+                     *             "sku": "BOWL-MIX",
+                     *             "quantity": 1,
                      *             "id": "01100000-0000-4000-8000-000000000001",
                      *             "allocations": [
                      *               {
@@ -20807,7 +21471,8 @@ export interface operations {
                      *           }
                      *         ],
                      *         "refunds": []
-                     *       }
+                     *       },
+                     *       "timestamp": "2026-10-15T04:00:00Z"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiResponseKioskOrderResponse"];
@@ -20830,11 +21495,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Authentication required or access token invalid",
+                     *       "timestamp": "2026-10-15T04:00:00Z",
                      *       "status": 401,
-                     *       "path": "/api/v1/kiosk/orders/current",
                      *       "error": "Unauthorized",
-                     *       "timestamp": "2026-10-15T04:00:00Z"
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
+                     *       "path": "/api/v1/kiosk/orders/current"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -20848,11 +21514,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Access denied",
+                     *       "timestamp": "2026-10-15T04:00:00Z",
                      *       "status": 403,
-                     *       "path": "/api/v1/kiosk/orders/current",
                      *       "error": "Forbidden",
-                     *       "timestamp": "2026-10-15T04:00:00Z"
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
+                     *       "path": "/api/v1/kiosk/orders/current"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -20866,11 +21533,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "An unexpected error occurred",
+                     *       "timestamp": "2026-10-15T04:00:00Z",
                      *       "status": 500,
-                     *       "path": "/api/v1/kiosk/orders/current",
                      *       "error": "Internal Server Error",
-                     *       "timestamp": "2026-10-15T04:00:00Z"
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
+                     *       "path": "/api/v1/kiosk/orders/current"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -20897,7 +21565,6 @@ export interface operations {
                     /**
                      * @example {
                      *       "message": "Success",
-                     *       "timestamp": "2026-10-15T04:00:00Z",
                      *       "data": {
                      *         "id": "e0f1a2b3-0000-4000-8000-000000000001",
                      *         "orderCode": "ORD-20261015-7K3QF9XA",
@@ -20914,12 +21581,12 @@ export interface operations {
                      *         "refundedAt": null,
                      *         "items": [
                      *           {
-                     *             "quantity": 1,
-                     *             "sku": "BOWL-MIX",
-                     *             "totalPrice": 35000,
-                     *             "productName": "Mixed Fruit Bowl",
-                     *             "productId": "1c2d3e4f-0000-4000-8000-000000000001",
                      *             "unitPrice": 35000,
+                     *             "productId": "1c2d3e4f-0000-4000-8000-000000000001",
+                     *             "productName": "Mixed Fruit Bowl",
+                     *             "totalPrice": 35000,
+                     *             "sku": "BOWL-MIX",
+                     *             "quantity": 1,
                      *             "id": "01100000-0000-4000-8000-000000000001",
                      *             "allocations": [
                      *               {
@@ -20946,7 +21613,8 @@ export interface operations {
                      *           }
                      *         ],
                      *         "refunds": []
-                     *       }
+                     *       },
+                     *       "timestamp": "2026-10-15T04:00:00Z"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiResponseKioskCredentialResponse"];
@@ -20961,11 +21629,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Authentication required or access token invalid",
+                     *       "timestamp": "2026-10-15T04:00:00Z",
                      *       "status": 401,
-                     *       "path": "/api/v1/kiosk/unpair",
                      *       "error": "Unauthorized",
-                     *       "timestamp": "2026-10-15T04:00:00Z"
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
+                     *       "path": "/api/v1/kiosk/unpair"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -20979,11 +21648,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Access denied",
+                     *       "timestamp": "2026-10-15T04:00:00Z",
                      *       "status": 403,
-                     *       "path": "/api/v1/kiosk/unpair",
                      *       "error": "Forbidden",
-                     *       "timestamp": "2026-10-15T04:00:00Z"
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
+                     *       "path": "/api/v1/kiosk/unpair"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -20997,11 +21667,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "An unexpected error occurred",
+                     *       "timestamp": "2026-10-15T04:00:00Z",
                      *       "status": 500,
-                     *       "path": "/api/v1/kiosk/unpair",
                      *       "error": "Internal Server Error",
-                     *       "timestamp": "2026-10-15T04:00:00Z"
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
+                     *       "path": "/api/v1/kiosk/unpair"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -21040,6 +21711,7 @@ export interface operations {
                 content: {
                     /**
                      * @example {
+                     *       "message": "Product image updated",
                      *       "data": {
                      *         "createdAt": "2026-10-06T00:00:00Z",
                      *         "price": 35000,
@@ -21052,7 +21724,6 @@ export interface operations {
                      *         "status": "ACTIVE",
                      *         "thumbnailUrl": "https://stfreshvendstg.blob.core.windows.net/catalog/products/c6a33ea7-0c1c-4bbf-a890-3b7286d10a02/0b9c4f6e-5d1a-4c2e-9f7b-3a8e2d1c6b50-thumb.jpg"
                      *       },
-                     *       "message": "Product image updated",
                      *       "timestamp": "2026-10-06T00:00:00Z"
                      *     }
                      */
@@ -21067,10 +21738,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Bad Request",
                      *       "timestamp": "2026-10-06T00:00:00Z",
-                     *       "message": "Request body is missing or malformed",
                      *       "status": 400,
+                     *       "error": "Bad Request",
+                     *       "code": "MALFORMED_BODY",
+                     *       "message": "Request body is missing or malformed",
                      *       "path": "/api/v1/products/{id}/image"
                      *     }
                      */
@@ -21086,10 +21758,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Unauthorized",
                      *       "timestamp": "2026-10-06T00:00:00Z",
-                     *       "message": "Authentication required or access token invalid",
                      *       "status": 401,
+                     *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
                      *       "path": "/api/v1/products/{id}/image"
                      *     }
                      */
@@ -21104,10 +21777,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Forbidden",
                      *       "timestamp": "2026-10-06T00:00:00Z",
-                     *       "message": "Access denied",
                      *       "status": 403,
+                     *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
                      *       "path": "/api/v1/products/{id}/image"
                      *     }
                      */
@@ -21122,10 +21796,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Not Found",
                      *       "timestamp": "2026-10-06T00:00:00Z",
-                     *       "message": "Product not found",
                      *       "status": 404,
+                     *       "error": "Not Found",
+                     *       "code": "PRODUCT_NOT_FOUND",
+                     *       "message": "Product not found",
                      *       "path": "/api/v1/products/{id}/image"
                      *     }
                      */
@@ -21140,10 +21815,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Payload Too Large",
                      *       "timestamp": "2026-10-06T00:00:00Z",
-                     *       "message": "Payload Too Large",
                      *       "status": 413,
+                     *       "error": "Payload Too Large",
+                     *       "code": "PAYLOAD_TOO_LARGE",
+                     *       "message": "Payload Too Large",
                      *       "path": "/api/v1/products/{id}/image"
                      *     }
                      */
@@ -21158,10 +21834,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Internal Server Error",
                      *       "timestamp": "2026-10-06T00:00:00Z",
-                     *       "message": "An unexpected error occurred",
                      *       "status": 500,
+                     *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
                      *       "path": "/api/v1/products/{id}/image"
                      *     }
                      */
@@ -21176,10 +21853,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Service Unavailable",
                      *       "timestamp": "2026-10-06T00:00:00Z",
-                     *       "message": "MEDIA_STORAGE_UNAVAILABLE: media storage is currently unavailable, try again later",
                      *       "status": 503,
+                     *       "error": "Service Unavailable",
+                     *       "code": "MEDIA_STORAGE_UNAVAILABLE",
+                     *       "message": "MEDIA_STORAGE_UNAVAILABLE: media storage is currently unavailable, try again later",
                      *       "path": "/api/v1/products/{id}/image"
                      *     }
                      */
@@ -21209,6 +21887,7 @@ export interface operations {
                 content: {
                     /**
                      * @example {
+                     *       "message": "Product image removed",
                      *       "data": {
                      *         "createdAt": "2026-10-06T00:00:00Z",
                      *         "price": 35000,
@@ -21221,7 +21900,6 @@ export interface operations {
                      *         "status": "ACTIVE",
                      *         "thumbnailUrl": null
                      *       },
-                     *       "message": "Product image removed",
                      *       "timestamp": "2026-10-06T00:00:00Z"
                      *     }
                      */
@@ -21236,10 +21914,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Bad Request",
                      *       "timestamp": "2026-10-06T00:00:00Z",
-                     *       "message": "Request body is missing or malformed",
                      *       "status": 400,
+                     *       "error": "Bad Request",
+                     *       "code": "MALFORMED_BODY",
+                     *       "message": "Request body is missing or malformed",
                      *       "path": "/api/v1/products/{id}/image"
                      *     }
                      */
@@ -21255,10 +21934,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Unauthorized",
                      *       "timestamp": "2026-10-06T00:00:00Z",
-                     *       "message": "Authentication required or access token invalid",
                      *       "status": 401,
+                     *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
                      *       "path": "/api/v1/products/{id}/image"
                      *     }
                      */
@@ -21273,10 +21953,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Forbidden",
                      *       "timestamp": "2026-10-06T00:00:00Z",
-                     *       "message": "Access denied",
                      *       "status": 403,
+                     *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
                      *       "path": "/api/v1/products/{id}/image"
                      *     }
                      */
@@ -21291,10 +21972,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Not Found",
                      *       "timestamp": "2026-10-06T00:00:00Z",
-                     *       "message": "Product not found",
                      *       "status": 404,
+                     *       "error": "Not Found",
+                     *       "code": "PRODUCT_NOT_FOUND",
+                     *       "message": "Product not found",
                      *       "path": "/api/v1/products/{id}/image"
                      *     }
                      */
@@ -21309,10 +21991,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Internal Server Error",
                      *       "timestamp": "2026-10-06T00:00:00Z",
-                     *       "message": "An unexpected error occurred",
                      *       "status": 500,
+                     *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
                      *       "path": "/api/v1/products/{id}/image"
                      *     }
                      */
@@ -22679,20 +23362,20 @@ export interface operations {
                 content: {
                     /**
                      * @example {
+                     *       "message": "User retrieved",
                      *       "data": {
+                     *         "createdAt": "2026-10-06T00:00:00Z",
+                     *         "updatedAt": "2026-10-06T00:00:00Z",
+                     *         "status": "ACTIVE",
                      *         "fullName": "Nguyen Van A",
                      *         "id": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a01",
                      *         "email": "staff@example.com",
                      *         "roles": [
                      *           "STAFF"
                      *         ],
-                     *         "phone": "0901234567",
-                     *         "createdAt": "2026-10-06T00:00:00Z",
-                     *         "updatedAt": "2026-10-06T00:00:00Z",
-                     *         "status": "ACTIVE"
+                     *         "phone": "0901234567"
                      *       },
-                     *       "timestamp": "2026-10-06T00:00:00Z",
-                     *       "message": "User retrieved"
+                     *       "timestamp": "2026-10-06T00:00:00Z"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiResponseListUserOptionResponse"];
@@ -22706,11 +23389,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Request body is missing or malformed",
                      *       "timestamp": "2026-10-06T00:00:00Z",
+                     *       "status": 400,
                      *       "error": "Bad Request",
-                     *       "path": "/api/v1/users/options",
-                     *       "status": 400
+                     *       "code": "MALFORMED_BODY",
+                     *       "message": "Request body is missing or malformed",
+                     *       "path": "/api/v1/users/options"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -22725,11 +23409,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Authentication required or access token invalid",
                      *       "timestamp": "2026-10-06T00:00:00Z",
+                     *       "status": 401,
                      *       "error": "Unauthorized",
-                     *       "path": "/api/v1/users/options",
-                     *       "status": 401
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
+                     *       "path": "/api/v1/users/options"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -22743,11 +23428,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Access denied",
                      *       "timestamp": "2026-10-06T00:00:00Z",
+                     *       "status": 403,
                      *       "error": "Forbidden",
-                     *       "path": "/api/v1/users/options",
-                     *       "status": 403
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
+                     *       "path": "/api/v1/users/options"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -22761,11 +23447,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "An unexpected error occurred",
                      *       "timestamp": "2026-10-06T00:00:00Z",
+                     *       "status": 500,
                      *       "error": "Internal Server Error",
-                     *       "path": "/api/v1/users/options",
-                     *       "status": 500
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
+                     *       "path": "/api/v1/users/options"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -22796,6 +23483,7 @@ export interface operations {
                 content: {
                     /**
                      * @example {
+                     *       "message": "Product retrieved",
                      *       "data": {
                      *         "createdAt": "2026-10-06T00:00:00Z",
                      *         "price": 35000,
@@ -22804,12 +23492,11 @@ export interface operations {
                      *         "description": "Fresh prepared mango",
                      *         "id": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a02",
                      *         "sku": "MANGO-BOX-001",
-                     *         "status": "ACTIVE",
                      *         "updatedAt": "2026-10-06T00:00:00Z",
+                     *         "status": "ACTIVE",
                      *         "thumbnailUrl": null
                      *       },
-                     *       "timestamp": "2026-10-06T00:00:00Z",
-                     *       "message": "Product retrieved"
+                     *       "timestamp": "2026-10-06T00:00:00Z"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiResponseListProductOptionResponse"];
@@ -22823,11 +23510,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Request body is missing or malformed",
                      *       "timestamp": "2026-10-06T00:00:00Z",
+                     *       "status": 400,
                      *       "error": "Bad Request",
-                     *       "path": "/api/v1/products/options",
-                     *       "status": 400
+                     *       "code": "MALFORMED_BODY",
+                     *       "message": "Request body is missing or malformed",
+                     *       "path": "/api/v1/products/options"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -22842,11 +23530,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Authentication required or access token invalid",
                      *       "timestamp": "2026-10-06T00:00:00Z",
+                     *       "status": 401,
                      *       "error": "Unauthorized",
-                     *       "path": "/api/v1/products/options",
-                     *       "status": 401
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
+                     *       "path": "/api/v1/products/options"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -22860,11 +23549,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Access denied",
                      *       "timestamp": "2026-10-06T00:00:00Z",
+                     *       "status": 403,
                      *       "error": "Forbidden",
-                     *       "path": "/api/v1/products/options",
-                     *       "status": 403
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
+                     *       "path": "/api/v1/products/options"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -22878,11 +23568,12 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "An unexpected error occurred",
                      *       "timestamp": "2026-10-06T00:00:00Z",
+                     *       "status": 500,
                      *       "error": "Internal Server Error",
-                     *       "path": "/api/v1/products/options",
-                     *       "status": 500
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
+                     *       "path": "/api/v1/products/options"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -24208,32 +24899,32 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "message": "Inventory retrieved",
                      *       "data": {
+                     *         "totalElements": 1,
+                     *         "totalPages": 1,
+                     *         "page": 0,
+                     *         "size": 20,
                      *         "content": [
                      *           {
-                     *             "createdAt": "2026-10-10T02:00:00Z",
-                     *             "id": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a06",
-                     *             "productId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a02",
-                     *             "updatedAt": "2026-10-10T02:00:00Z",
-                     *             "productName": "Mango Fruit Box",
-                     *             "expiresAt": "2026-10-12T01:00:00Z",
-                     *             "expired": false,
-                     *             "batchCode": "MANGO-20261010-01",
-                     *             "machineId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a03",
-                     *             "batchId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a05",
-                     *             "loadedAt": "2026-10-10T02:00:00Z",
-                     *             "slotCode": "A",
+                     *             "status": "AVAILABLE",
                      *             "slotId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a04",
-                     *             "status": "AVAILABLE"
+                     *             "slotCode": "A",
+                     *             "loadedAt": "2026-10-10T02:00:00Z",
+                     *             "batchId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a05",
+                     *             "machineId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a03",
+                     *             "batchCode": "MANGO-20261010-01",
+                     *             "expired": false,
+                     *             "expiresAt": "2026-10-12T01:00:00Z",
+                     *             "productName": "Mango Fruit Box",
+                     *             "updatedAt": "2026-10-10T02:00:00Z",
+                     *             "productId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a02",
+                     *             "id": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a06",
+                     *             "createdAt": "2026-10-10T02:00:00Z"
                      *           }
-                     *         ],
-                     *         "size": 20,
-                     *         "page": 0,
-                     *         "totalPages": 1,
-                     *         "totalElements": 1
+                     *         ]
                      *       },
-                     *       "message": "Inventory retrieved"
+                     *       "timestamp": "2026-10-10T02:00:00Z"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiResponseBatchStockPage"];
@@ -24247,10 +24938,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Bad Request",
                      *       "timestamp": "2026-10-10T02:00:00Z",
-                     *       "message": "Request body is missing or malformed",
                      *       "status": 400,
+                     *       "error": "Bad Request",
+                     *       "code": "MALFORMED_BODY",
+                     *       "message": "Request body is missing or malformed",
                      *       "path": "/api/v1/inventory/batch-stock"
                      *     }
                      */
@@ -24266,10 +24958,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Unauthorized",
                      *       "timestamp": "2026-10-10T02:00:00Z",
-                     *       "message": "Authentication required or access token invalid",
                      *       "status": 401,
+                     *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
                      *       "path": "/api/v1/inventory/batch-stock"
                      *     }
                      */
@@ -24284,10 +24977,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Forbidden",
                      *       "timestamp": "2026-10-10T02:00:00Z",
-                     *       "message": "Access denied",
                      *       "status": 403,
+                     *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
                      *       "path": "/api/v1/inventory/batch-stock"
                      *     }
                      */
@@ -24302,10 +24996,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Not Found",
                      *       "timestamp": "2026-10-10T02:00:00Z",
-                     *       "message": "Inventory item not found",
                      *       "status": 404,
+                     *       "error": "Not Found",
+                     *       "code": "NOT_FOUND",
+                     *       "message": "Inventory item not found",
                      *       "path": "/api/v1/inventory/batch-stock"
                      *     }
                      */
@@ -24320,10 +25015,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Internal Server Error",
                      *       "timestamp": "2026-10-10T02:00:00Z",
-                     *       "message": "An unexpected error occurred",
                      *       "status": 500,
+                     *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
                      *       "path": "/api/v1/inventory/batch-stock"
                      *     }
                      */
@@ -24353,32 +25049,32 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "message": "Inventory retrieved",
                      *       "data": {
+                     *         "totalElements": 1,
+                     *         "totalPages": 1,
+                     *         "page": 0,
+                     *         "size": 20,
                      *         "content": [
                      *           {
-                     *             "createdAt": "2026-10-10T02:00:00Z",
-                     *             "id": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a06",
-                     *             "productId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a02",
-                     *             "updatedAt": "2026-10-10T02:00:00Z",
-                     *             "productName": "Mango Fruit Box",
-                     *             "expiresAt": "2026-10-12T01:00:00Z",
-                     *             "expired": false,
-                     *             "batchCode": "MANGO-20261010-01",
-                     *             "machineId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a03",
-                     *             "batchId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a05",
-                     *             "loadedAt": "2026-10-10T02:00:00Z",
-                     *             "slotCode": "A",
+                     *             "status": "AVAILABLE",
                      *             "slotId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a04",
-                     *             "status": "AVAILABLE"
+                     *             "slotCode": "A",
+                     *             "loadedAt": "2026-10-10T02:00:00Z",
+                     *             "batchId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a05",
+                     *             "machineId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a03",
+                     *             "batchCode": "MANGO-20261010-01",
+                     *             "expired": false,
+                     *             "expiresAt": "2026-10-12T01:00:00Z",
+                     *             "productName": "Mango Fruit Box",
+                     *             "updatedAt": "2026-10-10T02:00:00Z",
+                     *             "productId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a02",
+                     *             "id": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a06",
+                     *             "createdAt": "2026-10-10T02:00:00Z"
                      *           }
-                     *         ],
-                     *         "size": 20,
-                     *         "page": 0,
-                     *         "totalPages": 1,
-                     *         "totalElements": 1
+                     *         ]
                      *       },
-                     *       "message": "Inventory retrieved"
+                     *       "timestamp": "2026-10-10T02:00:00Z"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiResponseBatchStockSummary"];
@@ -24392,10 +25088,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Bad Request",
                      *       "timestamp": "2026-10-10T02:00:00Z",
-                     *       "message": "Request body is missing or malformed",
                      *       "status": 400,
+                     *       "error": "Bad Request",
+                     *       "code": "MALFORMED_BODY",
+                     *       "message": "Request body is missing or malformed",
                      *       "path": "/api/v1/inventory/batch-stock/summary"
                      *     }
                      */
@@ -24411,10 +25108,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Unauthorized",
                      *       "timestamp": "2026-10-10T02:00:00Z",
-                     *       "message": "Authentication required or access token invalid",
                      *       "status": 401,
+                     *       "error": "Unauthorized",
+                     *       "code": "UNAUTHORIZED",
+                     *       "message": "Authentication required or access token invalid",
                      *       "path": "/api/v1/inventory/batch-stock/summary"
                      *     }
                      */
@@ -24429,10 +25127,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Forbidden",
                      *       "timestamp": "2026-10-10T02:00:00Z",
-                     *       "message": "Access denied",
                      *       "status": 403,
+                     *       "error": "Forbidden",
+                     *       "code": "FORBIDDEN",
+                     *       "message": "Access denied",
                      *       "path": "/api/v1/inventory/batch-stock/summary"
                      *     }
                      */
@@ -24447,10 +25146,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Not Found",
                      *       "timestamp": "2026-10-10T02:00:00Z",
-                     *       "message": "Inventory item not found",
                      *       "status": 404,
+                     *       "error": "Not Found",
+                     *       "code": "NOT_FOUND",
+                     *       "message": "Inventory item not found",
                      *       "path": "/api/v1/inventory/batch-stock/summary"
                      *     }
                      */
@@ -24465,13 +25165,316 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "error": "Internal Server Error",
                      *       "timestamp": "2026-10-10T02:00:00Z",
-                     *       "message": "An unexpected error occurred",
                      *       "status": 500,
+                     *       "error": "Internal Server Error",
+                     *       "code": "INTERNAL_ERROR",
+                     *       "message": "An unexpected error occurred",
                      *       "path": "/api/v1/inventory/batch-stock/summary"
                      *     }
                      */
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    refreshToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefreshTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description New token pair; response is not cacheable */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseLoginResponse"];
+                };
+            };
+            /** @description Missing refresh token or unknown field */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description INVALID_REFRESH_TOKEN or REFRESH_TOKEN_EXPIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Unexpected server error; no internal details */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    logout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefreshTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description Session ended (or nothing to end) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing refresh token or unknown field */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Unexpected server error; no internal details */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    changePassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Password changed; new token pair, not cacheable */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseLoginResponse"];
+                };
+            };
+            /** @description Validation failed (fieldErrors) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Missing/invalid/expired Bearer token or unavailable account */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description TOO_MANY_ATTEMPTS (Retry-After header) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Unexpected server error; no internal details */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    resetPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Password changed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description INVALID_RESET_TOKEN or fieldErrors */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description TOO_MANY_REQUESTS (Retry-After header) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Unexpected server error; no internal details */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    verifyPasswordResetToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description The link can be used */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseResetTokenResponse"];
+                };
+            };
+            /** @description INVALID_RESET_TOKEN, missing token or unknown field */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description TOO_MANY_REQUESTS (Retry-After header) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Unexpected server error; no internal details */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    forgotPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForgotPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted (same answer for every email) */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description Malformed email or unknown field */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description TOO_MANY_REQUESTS (Retry-After header) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Unexpected server error; no internal details */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };

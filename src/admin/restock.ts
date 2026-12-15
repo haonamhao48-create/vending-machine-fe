@@ -340,8 +340,12 @@ export function linkedAttention<T extends Pick<LinkedMaintenanceCommand, 'status
 // ---- planning lines (RESTOCK_PLAN, only while nothing was loaded against a line)
 
 export const PLAN_LINE_MAX = 1000
-export interface LineValues { slotId: string; productId: string; plannedQuantity: string; [key: string]: string }
-export const NEW_LINE: LineValues = { slotId: '', productId: '', plannedQuantity: '' }
+/** `emptyColumn` ('true' or ''): L7 / BE #146, empty the column in this work order (EMPTY_COLUMN task) and plan up to its capacity. */
+export interface LineValues { slotId: string; productId: string; plannedQuantity: string; emptyColumn: string; [key: string]: string }
+export const NEW_LINE: LineValues = { slotId: '', productId: '', plannedQuantity: '', emptyColumn: '' }
+/** Label and help of the "Xả cả cột" choice of a restock line. */
+export const EMPTY_COLUMN_LABEL = 'Xả cả cột trước khi nạp'
+export const EMPTY_COLUMN_HINT = 'Thêm việc “Xả cả cột” cho ngăn này vào phiếu: nhân viên lấy hết hộp đang có ra rồi nạp, nên số hộp dự kiến được tới sức chứa của ngăn.'
 
 /**
  * #130: how many bowls a line may plan. A column emptied in the work order (its removal task OPEN or DONE) may take up
@@ -404,11 +408,14 @@ export const loadOverFreeText = (slotCode: string | undefined, free: number) => 
 export const freeSpaceOf = (line: Pick<RestockLine, 'slotStock'>) => (line.slotStock ? Number(line.slotStock.freeSpace) : undefined)
 /** Body of POST .../restock-lines. */
 export function lineInputBody(values: LineValues): RestockLineInput {
-  return { slotId: values.slotId, productId: values.productId, plannedQuantity: parseBoxCount(values.plannedQuantity) ?? 0 }
+  const body: RestockLineInput = { slotId: values.slotId, productId: values.productId, plannedQuantity: parseBoxCount(values.plannedQuantity) ?? 0 }
+  if (values.emptyColumn === 'true') body.emptyColumn = true
+  return body
 }
 /** Body of PATCH .../restock-lines/{lineId}: only what changed; undefined when nothing did. */
-export function updateLineBody(line: Pick<RestockLine, 'plannedQuantity' | 'productId'>, values: Pick<LineValues, 'plannedQuantity' | 'productId'>): UpdateRestockLineBody | undefined {
+export function updateLineBody(line: Pick<RestockLine, 'plannedQuantity' | 'productId'>, values: Pick<LineValues, 'plannedQuantity' | 'productId' | 'emptyColumn'>): UpdateRestockLineBody | undefined {
   const body: UpdateRestockLineBody = {}
+  if (values.emptyColumn === 'true') body.emptyColumn = true
   const quantity = parseBoxCount(values.plannedQuantity)
   if (quantity !== undefined && quantity !== line.plannedQuantity) body.plannedQuantity = quantity
   if (values.productId && values.productId !== line.productId) body.productId = values.productId
@@ -421,6 +428,7 @@ const PLAN_CONFLICTS: Readonly<Record<string, string>> = {
   SLOT_INACTIVE: 'Ngăn đang ngừng hoạt động nên không lập kế hoạch nạp được. Bật ngăn trước.',
   PRODUCT_INACTIVE: 'Sản phẩm đang ngừng bán nên không nạp được. Chọn sản phẩm khác.',
   INVALID_WORK_ORDER_TRANSITION: 'Phiếu đã hoàn tất hoặc đã hủy nên không đổi kế hoạch được nữa.',
+  TASK_DUPLICATE: 'Ngăn này đã có việc “Xả cả cột” trong phiếu. Bỏ chọn “Xả cả cột trước khi nạp” rồi lưu lại.',
 }
 /** Vietnamese text of a planning conflict code (also returned by POST /work-orders with restockLines). */
 export const planConflictText = (code: string | undefined) => (code ? PLAN_CONFLICTS[code] : undefined)

@@ -50,7 +50,7 @@ import {
   NEW_LINE, RESTOCK_STEPS, STEP_LABELS, bowls, describeCompleteError, describeLineLoadError, describePlanError, freeSpaceOf, loadOverFreeText, planLimitOf, planLimitText,
   removalRequiredText, removalTaskText,
   differenceText, leftToLoad, lineBatchText, lineInputBody, linkedAttention, reconcile, removedText, restockCompleteBody, typedLoad,
-  restockStep, shownStep, stepProgress, stepState, updateLineBody, validateLine, varianceField,
+  restockStep, shownStep, stepProgress, stepState, updateLineBody, validateLine, varianceField, EMPTY_COLUMN_HINT, EMPTY_COLUMN_LABEL,
 } from '../restock.ts'
 import type { LineValues, RestockStep, RestockStepKey } from '../restock.ts'
 import { CHECK_OUT_MAX_PHOTOS, TICKET_LIMITS, assigneeText, isClosed, mayExecute, ticketActionError, ticketPath } from '../tickets.ts'
@@ -623,6 +623,7 @@ function PlanPanel({ ticket, machineId, lines, slots, changed }: { ticket: WorkO
 
 function PlanLine({ ticketId, line, capacity, changed, remove }: { ticketId: string; line: RestockLine; capacity?: number; changed: () => void; remove: () => void }) {
   const [value, setValue] = useState(String(line.plannedQuantity ?? ''))
+  const [emptyColumn, setEmptyColumn] = useState(false)
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
   const loaded = (line.loadedQuantity ?? 0) > 0
@@ -631,9 +632,9 @@ function PlanLine({ ticketId, line, capacity, changed, remove }: { ticketId: str
   const removal = removalTaskText(line)
   async function save() {
     if (pending) return
-    const problems = validateLine({ slotId: line.slotId ?? '', productId: line.productId ?? '', plannedQuantity: value }, capacity, limit.freeSpace)
+    const problems = validateLine({ slotId: line.slotId ?? '', productId: line.productId ?? '', plannedQuantity: value, emptyColumn: '' }, capacity, emptyColumn ? undefined : limit.freeSpace)
     if (problems.plannedQuantity) { setError(problems.plannedQuantity); return }
-    const body = updateLineBody(line, { plannedQuantity: value, productId: line.productId ?? '' })
+    const body = updateLineBody(line, { plannedQuantity: value, productId: line.productId ?? '', emptyColumn: emptyColumn ? 'true' : '' })
     if (!body) { setError('Số hộp chưa đổi.'); return }
     setPending(true); setError('')
     try {
@@ -655,6 +656,7 @@ function PlanLine({ ticketId, line, capacity, changed, remove }: { ticketId: str
           <FormField label="Số hộp dự kiến" required error={error || undefined} hint={planLimitText(limit)}>
             <Input id={inputId} value={value} inputMode="numeric" className="h-11 text-base sm:w-32 sm:text-sm" onChange={event => { setValue(event.target.value); setError('') }} />
           </FormField>
+          {!line.removalTask && <EmptyColumnChoice checked={emptyColumn} onChange={checked => { setEmptyColumn(checked); setError('') }} />}
           <LineBatch ticketId={ticketId} line={line} changed={changed} />
           {removal && <span className="text-[13px] text-muted-foreground">{removal.text}</span>}
         </>}
@@ -663,6 +665,18 @@ function PlanLine({ ticketId, line, capacity, changed, remove }: { ticketId: str
       <Button type="button" variant="outline" className="h-11" disabled={pending} onClick={save}>{pending ? 'Đang lưu…' : 'Lưu'}</Button>
       <Button type="button" variant="ghost" className="h-11" aria-label={`Bỏ dòng ngăn ${line.slotCode} khỏi kế hoạch`} onClick={remove}>Bỏ khỏi kế hoạch</Button>
     </div>}
+  </div>
+}
+
+/** L7 (BE #146): empty the column in this work order, so the line may plan up to the column's capacity. */
+function EmptyColumnChoice({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
+  const id = useId()
+  return <div className="grid gap-1">
+    <label htmlFor={id} className="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm font-medium">
+      <input id={id} type="checkbox" checked={checked} aria-describedby={`${id}-hint`} className="size-4.5 shrink-0 cursor-pointer accent-primary" onChange={event => onChange(event.target.checked)} />
+      {EMPTY_COLUMN_LABEL}
+    </label>
+    <p id={`${id}-hint`} className="text-[13px] text-muted-foreground">{EMPTY_COLUMN_HINT}</p>
   </div>
 }
 
@@ -743,6 +757,7 @@ function AddLine({ ticketId, machineId, slots, close, changed }: { ticketId: str
         <Input value={values.plannedQuantity} inputMode="numeric" className="h-11 text-base sm:text-sm" onChange={event => form.set('plannedQuantity')(event.target.value)} />
       </FormField>
     </div>
+    <EmptyColumnChoice checked={values.emptyColumn === 'true'} onChange={checked => form.set('emptyColumn')(checked ? 'true' : '')} />
     {failure && <p role="alert" className={ERROR_BOX}>{failure}</p>}
     <div className="flex flex-wrap gap-2">
       <Button type="button" className="h-11" disabled={pending} onClick={add}>{pending ? 'Đang thêm…' : 'Thêm dòng'}</Button>

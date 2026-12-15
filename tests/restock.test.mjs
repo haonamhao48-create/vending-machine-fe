@@ -403,7 +403,31 @@ test('#130 mock: a column not emptied in the work order plans only its free spac
   assert.equal((await restockApi.updateLine(WO_RESTOCK, LINE_B1, { plannedQuantity: 10 })).plannedQuantity, 10)
 })
 
+test('L7 / BE #146: “Xả cả cột trước khi nạp” sends emptyColumn and plans up to the capacity; the mock adds the EMPTY_COLUMN task', async () => {
+  assert.deepEqual(lineInputBody({ slotId: 's', productId: 'p', plannedQuantity: '6', emptyColumn: 'true' }), { slotId: 's', productId: 'p', plannedQuantity: 6, emptyColumn: true })
+  assert.deepEqual(updateLineBody({ plannedQuantity: 2, productId: 'p' }, { plannedQuantity: '6', productId: 'p', emptyColumn: 'true' }), { emptyColumn: true, plannedQuantity: 6 })
+  assert.equal(manualRestockLines([{ slotId: 's', productId: 'p', plannedQuantity: '6', emptyColumn: 'true' }], () => 10).lines[0].emptyColumn, true)
+  const { state } = setup()
+  await signIn(state, 'admin')
+  const A1 = id('30000000', 1)
+  // 8 of 10 bowls in A1: 10 does not fit next to them, unless the column is emptied in this work order.
+  const added = await restockApi.addLine(WO_RESTOCK, { slotId: A1, productId: MIXED, plannedQuantity: 10, emptyColumn: true })
+  assert.equal(added.plannedQuantity, 10)
+  assert.equal(added.removalTask?.type, 'EMPTY_COLUMN')
+  assert.equal((await workOrderTasksApi.list(WO_RESTOCK)).filter(task => task.slotId === A1 && task.type === 'EMPTY_COLUMN').length, 1)
+  // A second line asking for it again: TASK_DUPLICATE, explained.
+  const duplicate = await restockApi.addLine(WO_RESTOCK, { slotId: A1, productId: WATERMELON, plannedQuantity: 1, emptyColumn: true }).catch(error => error)
+  assert.equal(duplicate.status, 409)
+  assert.match(describePlanError(duplicate).error.message, /đã có việc “Xả cả cột”/)
+})
+
 test('#130 load above the free space: the count step explains it before sending', () => {
   assert.equal(loadOverFreeText('A', 5), 'Ngăn A chỉ còn 5 hộp chỗ trống: nhập tối đa 5. Nếu thực tế ngăn còn chỗ, kiểm tra lại số hộp đã ghi khi xả ngăn.')
   assert.match(loadOverFreeText(undefined, 0), /^Ngăn đã đầy theo hệ thống/)
+})
+
+test('L7 / BE #146: skipping the emptying a restock line needs explains which line to lower (LINE_EXCEEDS_FREE_SPACE)', async () => {
+  const { describeTaskError } = await import('../src/admin/work-order-tasks.ts')
+  const error = new ApiError(409, 'LINE_EXCEEDS_FREE_SPACE: giảm số nạp', {}, undefined, { code: 'LINE_EXCEEDS_FREE_SPACE', params: { slotCode: 'A1', free: 2 } })
+  assert.equal(describeTaskError(error).message, 'Dòng nạp của ngăn A1 cần chỗ trống do việc xả cột tạo ra. Giảm số hộp dự kiến của dòng đó xuống 2 hộp rồi mới bỏ việc xả cột.')
 })

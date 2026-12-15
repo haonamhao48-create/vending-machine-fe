@@ -252,6 +252,8 @@ test('"Cổng mở quá 15 phút" goes once to the worker, then the gates close 
   const alerts = async () => (await notificationsApi.mine({ page: 0, size: 50 })).content.filter(row => row.type === 'COLUMN_OPEN_TOO_LONG')
   assert.equal((await alerts()).length, 0)
   state.clock += GATE_OPEN_LIMIT_MS
+  // BE #141: the access token lasts 15 minutes; the app refreshes it, this test signs in again.
+  await signIn(state, 'staff')
   await maintenanceCommandsApi.list({ machineId: MACHINE_1, page: 0, size: 1 })
   assert.equal((await alerts()).length, 1)
   state.clock += 60_000

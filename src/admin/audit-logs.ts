@@ -16,6 +16,9 @@ export const AUDIT_FILTER_KEYS = ['action', 'entityType', 'entityId', 'userId', 
 /** Actions written by the backend (audit_logs.action), in Vietnamese. */
 export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   ROLE_PERMISSIONS_CHANGED: 'Đổi quyền của vai trò',
+  // BE #141, #143 (16/12/2026): a user changed their password, or set a new one from the reset link.
+  PASSWORD_CHANGED: 'Đổi mật khẩu',
+  PASSWORD_RESET: 'Đặt lại mật khẩu qua email',
   // BE #137 (15/12/2026): products, batches, work orders, column tasks, restock lines and alerts.
   PRODUCT_CREATED: 'Tạo sản phẩm',
   PRODUCT_UPDATED: 'Sửa sản phẩm',
@@ -86,7 +89,7 @@ export const AUDIT_ENTITY_LABELS: Readonly<Record<string, string>> = {
   MaintenanceCommand: 'Lệnh bảo trì', MAINTENANCE_PLAN: 'Lịch bảo trì', PRICING_SETTINGS: 'Cài đặt giảm giá',
   SalesReport: 'Báo cáo doanh thu', CustomerReport: 'Phản ánh của khách',
   ProductBatch: 'Lô hàng', WorkOrder: 'Phiếu công việc', WorkOrderTask: 'Việc theo ngăn', RestockLine: 'Dòng nạp hàng',
-  Alert: 'Cảnh báo', INVENTORY_SETTINGS: 'Cài đặt tồn kho',
+  Alert: 'Cảnh báo', INVENTORY_SETTINGS: 'Cài đặt tồn kho', User: 'Tài khoản',
 }
 
 export const auditActionLabel = (action: string | undefined) => (action && AUDIT_ACTION_LABELS[action]) || action || '—'

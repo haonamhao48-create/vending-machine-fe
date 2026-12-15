@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, Home, Leaf, LogOut, Menu, Monitor, Moon, PanelLeft, Search, Sun } from 'lucide-react'
+import { ChevronDown, ChevronRight, Home, KeyRound, Leaf, LogOut, Menu, Monitor, Moon, PanelLeft, Search, Sun } from 'lucide-react'
 import { Fragment, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { Role } from '../../api/session.ts'
@@ -17,6 +17,7 @@ import { linkHandler, navigate, publicPath } from '../../lib/router.ts'
 import { useTheme } from '../../lib/theme.ts'
 import type { ThemeChoice } from '../../lib/theme.ts'
 import { breadcrumbFor } from '../routes.ts'
+import { ChangePasswordDialog } from '../ChangePasswordDialog.tsx'
 import type { NavItem, RouteMatch } from '../routes.ts'
 import { NAV_ICONS } from './nav-icons.ts'
 import { TopProgress } from './TopProgress.tsx'
@@ -46,6 +47,7 @@ export function AdminShell({ nav, route, email, roles, onLogout, children, bell 
   const [collapsed, setCollapsed] = useState(readCollapsed)
   const [drawer, setDrawer] = useState(false)
   const [palette, setPalette] = useState(false)
+  const [changingPassword, setChangingPassword] = useState(false)
   const { resolved } = useTheme()
 
   useEffect(() => {
@@ -64,7 +66,8 @@ export function AdminShell({ nav, route, email, roles, onLogout, children, bell 
     })
   }
 
-  const account = { email, roles, onLogout }
+  const onChangePassword = () => setChangingPassword(true)
+  const account = { email, roles, onLogout, onChangePassword }
   return <TooltipProvider delayDuration={300}>
     <div className="ui-root flex min-h-svh bg-background text-foreground antialiased">
       <TopProgress />
@@ -107,7 +110,8 @@ export function AdminShell({ nav, route, email, roles, onLogout, children, bell 
         <main id="admin-main" tabIndex={-1} className="vt-content admin-app mx-auto text-[14px] leading-normal text-foreground w-full max-w-[1400px] flex-1 px-4 py-6 outline-none sm:px-6 lg:px-8 lg:py-8">{children}</main>
       </div>
 
-      <CommandPalette open={palette} onOpenChange={setPalette} nav={nav} onLogout={onLogout} />
+      <CommandPalette open={palette} onOpenChange={setPalette} nav={nav} onLogout={onLogout} onChangePassword={onChangePassword} />
+      {changingPassword && <ChangePasswordDialog close={() => setChangingPassword(false)} />}
       <Toaster theme={resolved} />
     </div>
   </TooltipProvider>
@@ -164,7 +168,7 @@ function SidebarBody({ nav, route, collapsed }: { nav: NavItem[]; route: RouteMa
 }
 
 /** Account menu at the far right of the top bar: a round avatar; email, role, home page and sign out open below it. */
-function AccountMenu({ email, roles, onLogout }: { email: string; roles: Role[]; onLogout: () => void }) {
+function AccountMenu({ email, roles, onLogout, onChangePassword }: { email: string; roles: Role[]; onLogout: () => void; onChangePassword: () => void }) {
   const initial = (email[0] ?? '?').toUpperCase()
   const roleText = roles.map(role => ROLE_LABELS[role]).join(' · ')
   return <DropdownMenu>
@@ -181,6 +185,7 @@ function AccountMenu({ email, roles, onLogout }: { email: string; roles: Role[];
       </DropdownMenuLabel>
       <DropdownMenuSeparator />
       <DropdownMenuItem onSelect={() => { window.location.href = '/' }}><Home />Trang giới thiệu</DropdownMenuItem>
+      <DropdownMenuItem onSelect={onChangePassword}><KeyRound />Đổi mật khẩu</DropdownMenuItem>
       <DropdownMenuItem variant="destructive" onSelect={onLogout}><LogOut />Đăng xuất</DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu>
@@ -222,7 +227,7 @@ function ThemeMenu() {
   </DropdownMenu>
 }
 
-function CommandPalette({ open, onOpenChange, nav, onLogout }: { open: boolean; onOpenChange: (open: boolean) => void; nav: NavItem[]; onLogout: () => void }) {
+function CommandPalette({ open, onOpenChange, nav, onLogout, onChangePassword }: { open: boolean; onOpenChange: (open: boolean) => void; nav: NavItem[]; onLogout: () => void; onChangePassword: () => void }) {
   const { setTheme } = useTheme()
   const groups = [...new Set(nav.map(item => item.group))]
   const run = (action: () => void) => { onOpenChange(false); action() }
@@ -244,6 +249,7 @@ function CommandPalette({ open, onOpenChange, nav, onLogout }: { open: boolean; 
             {THEMES.map(theme => <CommandItem key={theme.value} value={`Giao diện: ${theme.label}`} keywords={['theme', theme.value]} onSelect={() => run(() => setTheme(theme.value))}><theme.icon />Giao diện: {theme.label}</CommandItem>)}
           </CommandGroup>
           <CommandGroup heading="Tài khoản">
+            <CommandItem value="Đổi mật khẩu" keywords={['password', 'mat khau']} onSelect={() => run(onChangePassword)}><KeyRound />Đổi mật khẩu</CommandItem>
             <CommandItem value="Đăng xuất" keywords={['logout']} onSelect={() => run(onLogout)}><LogOut />Đăng xuất</CommandItem>
           </CommandGroup>
         </CommandList>

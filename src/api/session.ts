@@ -1,13 +1,37 @@
-// Access-token session: memory + storage. "Ghi nhớ đăng nhập" on: localStorage (survives closing the tab, shared by all
-// tabs, which follow a sign-in/out made in another tab). Off: sessionStorage (ends with the tab). Either way it ends on
-// sign-out, a 401 or the token's exp. The token is never logged or put in a URL.
+// Login session: memory + storage. "Ghi nhớ đăng nhập" on: localStorage (survives closing the tab, shared by all
+// tabs, which follow a sign-in/out made in another tab). Off: sessionStorage (ends with the tab).
+// Since BE #141 the access token lasts 15 minutes and login also returns a refresh token (session of 7 days from the
+// login). Before a call whose access token is about to expire, and once after a 401, the client exchanges the refresh
+// token (POST /auth/refresh rotates it; a reused one ends the whole session, so tabs share one refresh at a time). The
+// session ends on sign-out (POST /auth/logout), a refused refresh, or refreshExpiresAt. Tokens are never logged or put
+// in a URL.
 // The login response carries no user object, so roles are read from the JWT claims for UI hints only;
 // the backend remains the authority and every call must still handle 403.
-import { api, configureClient } from './client.ts'
+import { api as client, configureClient, request } from './client.ts'
+import type { components } from './schema'
+
+type LoginResponse = components['schemas']['LoginResponse']
+/** Public auth calls of the session (no Authorization header, no 401 handling). */
+const api = {
+  get: client.get,
+  refresh: (refreshToken: string) => request<LoginResponse>('POST', '/auth/refresh', { body: { refreshToken }, auth: false }),
+  logout: (refreshToken: string) => request<void>('POST', '/auth/logout', { body: { refreshToken }, auth: false }),
+}
 
 export type Role = 'ADMIN' | 'STAFF'
 export interface SessionUser { id: string; email: string; roles: Role[] }
-export interface Session { token: string; expiresAt: number; user: SessionUser }
+export interface Session {
+  token: string
+  /** Access token's exp (ms). */
+  expiresAt: number
+  user: SessionUser
+  /** BE #141: opaque refresh token of the session; absent for a session stored before #141 (it ends with its access token). */
+  refreshToken?: string
+  /** End of the login session (ms): after it the user signs in again. */
+  refreshExpiresAt?: number
+}
+/** The refresh part of a login, change-password or refresh answer. */
+export interface RefreshPart { refreshToken?: string | null; refreshExpiresAt?: string | number | null }
 
 const STORAGE_KEY = 'fruit-vending-session-v1'
 
@@ -37,17 +61,48 @@ let loaded = false
 let expiryHandled = false
 const listeners = new Set<() => void>()
 
-function readStored() {
+/** Whether the session's refresh token can still be exchanged at `now`. */
+function canRefresh(session: Session | null, now = Date.now()): boolean {
+  return !!session?.refreshToken && (session.refreshExpiresAt ?? 0) > now
+}
+/** Whether the session is still usable at `now`: its access token, or failing that its refresh token. */
+function alive(session: Session | null, now = Date.now()): boolean {
+  return !!session && (session.expiresAt > now || canRefresh(session, now))
+}
+/**
+ * A stored value: the plain access token (before #141) or JSON `{ token, refreshToken, refreshExpiresAt }`. The access
+ * token may have expired while the refresh token is still valid: the session is then kept and refreshed on first use.
+ */
+function parseStored(value: string | null, now = Date.now()): Session | null {
+  if (!value) return null
+  if (!value.startsWith('{')) return parseToken(value, now)
   try {
-    const token = localStorage.getItem(STORAGE_KEY) ?? sessionStorage.getItem(STORAGE_KEY)
-    return token ? parseToken(token) : null
+    const stored = JSON.parse(value) as { token?: unknown; refreshToken?: unknown; refreshExpiresAt?: unknown }
+    if (typeof stored.token !== 'string') return null
+    const session = parseToken(stored.token, 0)
+    if (!session) return null
+    if (typeof stored.refreshToken === 'string' && typeof stored.refreshExpiresAt === 'number') {
+      session.refreshToken = stored.refreshToken; session.refreshExpiresAt = stored.refreshExpiresAt
+    }
+    return alive(session, now) ? session : null
   } catch { return null }
 }
-/** Saves the token in localStorage when remembered, else in sessionStorage; null clears both. */
-function persist(token: string | null, remember = true) {
+let remembered = true
+function readStored() {
+  try {
+    const local = localStorage.getItem(STORAGE_KEY)
+    remembered = local !== null || sessionStorage.getItem(STORAGE_KEY) === null
+    return parseStored(local ?? sessionStorage.getItem(STORAGE_KEY))
+  } catch { return null }
+}
+/** Saves the session in localStorage when remembered, else in sessionStorage; null clears both. */
+function persist(session: Session | null, remember = true) {
   try {
     localStorage.removeItem(STORAGE_KEY); sessionStorage.removeItem(STORAGE_KEY)
-    if (token) (remember ? localStorage : sessionStorage).setItem(STORAGE_KEY, token)
+    if (session) {
+      const value = session.refreshToken ? JSON.stringify({ token: session.token, refreshToken: session.refreshToken, refreshExpiresAt: session.refreshExpiresAt }) : session.token
+      ;(remember ? localStorage : sessionStorage).setItem(STORAGE_KEY, value)
+    }
   } catch { /* storage unavailable: memory only */ }
 }
 // Another tab signed in or out: follow it (the event never fires in the tab that made the change).
@@ -62,25 +117,109 @@ try {
 } catch { /* no window (tests) */ }
 function emit() { listeners.forEach(listener => listener()) }
 
+/** The session, kept while its access token or its refresh token is valid (the client refreshes it before use). */
 export function getSession(now = Date.now()): Session | null {
   if (!loaded) { current = readStored(); loaded = true }
-  if (current && current.expiresAt <= now) { current = null; persist(null) }
+  if (current && !alive(current, now)) { current = null; persist(null) }
   return current
 }
-/** `remember` ("Ghi nhớ đăng nhập", default on): keep the session after the tab is closed. */
-export function startSession(token: string, remember = true): Session {
+function refreshTime(value: RefreshPart['refreshExpiresAt']): number | undefined {
+  const time = typeof value === 'number' ? value : typeof value === 'string' ? Date.parse(value) : NaN
+  return Number.isFinite(time) ? time : undefined
+}
+/**
+ * `remember` ("Ghi nhớ đăng nhập", default on): keep the session after the tab is closed. `refresh`: the refresh token
+ * and session end of the same answer (login, refresh, change-password).
+ */
+export function startSession(token: string, remember = true, refresh: RefreshPart = {}): Session {
   const session = parseToken(token)
   if (!session) throw new Error('Tài khoản chưa có thông tin hoặc quyền truy cập hợp lệ.')
+  const refreshExpiresAt = refreshTime(refresh.refreshExpiresAt)
+  if (refresh.refreshToken && refreshExpiresAt) { session.refreshToken = refresh.refreshToken; session.refreshExpiresAt = refreshExpiresAt }
   current = session; loaded = true
   expiryHandled = false
-  persist(token, remember)
+  remembered = remember
+  persist(session, remember)
   emit()
   return session
+}
+/** A new token pair of the signed-in user (change-password): kept as the session is kept (remembered or not). */
+export function renewSession(token: string, refresh: RefreshPart = {}): Session {
+  return startSession(token, remembered, refresh)
 }
 export function endSession() {
   current = null; loaded = true
   persist(null)
   emit()
+}
+
+/** Refresh this long before the access token's exp, so a call never leaves with a token about to expire. */
+const REFRESH_MARGIN_MS = 30_000
+let refreshing: Promise<string | null> | null = null
+
+/**
+ * Exchanges the refresh token for a new pair (POST /auth/refresh, no Authorization header) and stores it. One refresh
+ * at a time in this tab, and across tabs through a Web Lock: a tab that waited re-reads the storage and takes the pair
+ * another tab already got, instead of reusing a refresh token (which would end the whole session). Resolves to the new
+ * access token, or null when the session cannot be refreshed (then the caller ends it).
+ */
+export function refreshSession(): Promise<string | null> {
+  refreshing ??= runLocked(async () => {
+    const before = current
+    const latest = readStored()
+    // Another tab refreshed meanwhile: take its pair.
+    if (latest && latest.token !== before?.token && latest.expiresAt - REFRESH_MARGIN_MS > Date.now()) {
+      current = latest; loaded = true; emit()
+      return latest.token
+    }
+    const session = latest ?? before
+    if (!session?.refreshToken || !canRefresh(session)) return null
+    try {
+      const result = await api.refresh(session.refreshToken)
+      if (!result?.accessToken) return null
+      return startSession(result.accessToken, remembered, result).token
+    } catch (error) {
+      // A network failure keeps the session (the next call tries again); a refused refresh token ends it.
+      if (error instanceof Error && 'status' in error && (error as { status: number }).status === 0) return session.token
+      // Refused (used, revoked or expired): never sent again; the session lasts only as long as its access token.
+      if (current?.refreshToken === session.refreshToken) { current = { ...current, refreshToken: undefined, refreshExpiresAt: undefined } }
+      return null
+    }
+  }).finally(() => { refreshing = null })
+  return refreshing
+}
+function runLocked<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    const locks = (navigator as Navigator & { locks?: { request: (name: string, run: () => Promise<T>) => Promise<T> } }).locks
+    if (locks?.request) return locks.request('fruit-vending-session-refresh', work)
+  } catch { /* no navigator (tests) */ }
+  return work()
+}
+
+/** Before an authenticated call: refreshes the session when its access token expires within the margin. */
+async function ensureFresh(): Promise<void> {
+  const session = getSession()
+  if (session && session.expiresAt - REFRESH_MARGIN_MS <= Date.now() && canRefresh(session)) await refreshSession()
+}
+
+/** After a 401 for `rejectedToken`: whether a newer access token is now available (refreshed here or by another tab). */
+async function retryAfterUnauthorized(rejectedToken: string | null): Promise<boolean> {
+  const session = getSession()
+  if (!session || !rejectedToken) return false
+  if (session.token !== rejectedToken) return true
+  if (!canRefresh(session)) return false
+  const next = await refreshSession()
+  return !!next && next !== rejectedToken
+}
+
+/**
+ * Signs out: ends the login session on the server (POST /auth/logout with the refresh token, so it cannot be used
+ * again; a failure is ignored) and here. The access token keeps working until its exp; it is dropped at once.
+ */
+export function logout(): void {
+  const refreshToken = getSession()?.refreshToken
+  endSession()
+  if (refreshToken) void api.logout(refreshToken).catch(() => undefined)
 }
 /** GET /auth/me (V33): the account's display name and effective permissions, read from the database per request. */
 export interface Me { id: string; email: string; fullName: string; roles: string[]; permissions: string[] }
@@ -168,5 +307,7 @@ export function expireSession(location: { pathname: string; search: string } = w
 
 configureClient({
   getToken: () => getSession()?.token ?? null,
+  beforeRequest: ensureFresh,
+  retryAfterUnauthorized,
   onUnauthorized: token => { expireSession(window.location, token) },
 })

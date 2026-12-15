@@ -53,6 +53,12 @@ export const UPLOAD_TIMEOUT_MS = 120_000
 
 export const authApi = {
   login: (body: S['LoginRequest']) => request<S['LoginResponse']>('POST', '/auth/login', { body, auth: false }),
+  /** BE #141: any signed-in user; answers a new token pair (every other session is signed out). */
+  changePassword: (body: S['ChangePasswordRequest']) => api.post<S['LoginResponse']>('/auth/change-password', body),
+  /** BE #143, public: always 202 with the same answer, whether the email is registered or not. */
+  forgotPassword: (body: S['ForgotPasswordRequest']) => request<void>('POST', '/auth/forgot-password', { body, auth: false }),
+  verifyResetToken: (token: string) => request<S['ResetTokenResponse']>('POST', '/auth/reset-password/verify', { body: { token }, auth: false }),
+  resetPassword: (body: S['ResetPasswordRequest']) => request<void>('POST', '/auth/reset-password', { body, auth: false }),
 }
 
 export const usersApi = {

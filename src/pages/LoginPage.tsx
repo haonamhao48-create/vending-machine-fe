@@ -174,6 +174,8 @@ function LoginPage() {
               <span>Ghi nhớ đăng nhập</span>
             </label>
             <p id="login-remember-hint" className="-mt-4 text-xs leading-normal text-muted-foreground">Bỏ chọn nếu dùng máy chung: phiên sẽ kết thúc khi đóng tab.</p>
+            <a href="/forgot-password" onClick={event => { event.preventDefault(); navigate('/forgot-password') }}
+              className="-mt-2 self-start rounded-sm text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-primary">Quên mật khẩu?</a>
 
             {formError && <div key={attempt} ref={feedbackRef} id="login-form-error" tabIndex={-1} role="alert"
               className="flex gap-3 rounded-lg border border-destructive bg-status-danger px-4 py-3.5 text-sm leading-normal text-status-danger-foreground animate-in fade-in-0 slide-in-from-bottom-1 duration-200 motion-reduce:animate-none">

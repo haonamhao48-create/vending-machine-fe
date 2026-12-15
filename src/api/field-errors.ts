@@ -46,9 +46,8 @@ export function restockCapacityText(message: string): string | undefined {
   if (!match) return undefined
   const [, planned, free, slot, capacity, staying] = match
   const fix = Number(free) > 0 ? `Giảm xuống tối đa ${free} hộp` : 'Bỏ dòng nạp của ngăn này'
-  // L7 of the manual test (backend): the free space ignores an “Xả cả cột” task of the same work order, so adding one does
-  // not help yet; emptying first takes a work order of its own. Say "thêm việc Xả cả cột" again once the backend counts it.
-  return `Ngăn ${slot} chỉ còn chỗ cho ${free} hộp (sức chứa ${capacity}, ${staying} hộp đang ở trong ngăn), không nạp được ${planned} hộp. ${fix}. Muốn xả cột rồi nạp đầy: tạo phiếu bảo trì có việc “Xả cả cột” cho ngăn ${slot}, làm xong rồi mới tạo phiếu nạp.`
+  // L7 (BE #146): an "Xả cả cột" task of the same work order frees the whole column for the plan.
+  return `Ngăn ${slot} chỉ còn chỗ cho ${free} hộp (sức chứa ${capacity}, ${staying} hộp đang ở trong ngăn), không nạp được ${planned} hộp. ${fix}, hoặc chọn “Xả cả cột trước khi nạp” để nạp tới ${capacity} hộp.`
 }
 
 /**

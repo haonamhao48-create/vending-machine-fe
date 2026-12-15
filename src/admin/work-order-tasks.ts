@@ -300,6 +300,12 @@ const TASK_ERRORS: Readonly<Record<string, string>> = {
 export function describeTaskError(error: unknown): unknown {
   if (!(error instanceof ApiError)) return error
   const code = errorCode(error)
+  if (code === 'LINE_EXCEEDS_FREE_SPACE') {
+    // L7 (BE #146): the column's restock line was planned past the free space because of this emptying.
+    const slot = typeof error.params?.slotCode === 'string' ? `ngăn ${error.params.slotCode}` : 'ngăn này'
+    const free = typeof error.params?.free === 'number' ? `${error.params.free} hộp` : 'số chỗ trống hiện có'
+    return new ApiError(error.status, `Dòng nạp của ${slot} cần chỗ trống do việc xả cột tạo ra. Giảm số hộp dự kiến của dòng đó xuống ${free} rồi mới bỏ việc xả cột.`, error.fieldErrors)
+  }
   if (code && TASK_ERRORS[code]) return new ApiError(error.status, TASK_ERRORS[code], error.fieldErrors)
   if (error.status === 404) return new ApiError(404, 'Không tìm thấy việc hoặc phiếu này nữa (có thể vừa bị xóa hoặc phiếu không còn giao cho bạn). Trang đã tải lại.')
   if (error.status === 409) return new ApiError(409, 'Máy chủ từ chối vì phiếu hoặc việc vừa thay đổi. Trang đã tải lại; kiểm tra rồi thử lại.')

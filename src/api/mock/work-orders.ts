@@ -57,6 +57,8 @@ export interface MockRestockLine {
   plannedQuantity: number; loadedQuantity: number; varianceReason: string | null; loads: S['RestockLoad'][]
   /** Đợt 4: the batch the Admin set for the line (null/absent: the oldest batch still in date, see lineBatch). */
   batchId?: string | null
+  /** L7 / BE #146, request only: the line asked for an EMPTY_COLUMN task of its slot (not stored). */
+  emptyColumn?: boolean
 }
 export interface MockMaintenanceCommand {
   id: string; commandCode: string; machineId: string; slotId: string | null; operation: Operation; status: CommandStatus
@@ -279,14 +281,15 @@ function listOrders(ctx: HandlerContext, mine: boolean): Reply {
 
 /** Lines of POST /work-orders or POST .../restock-lines: slot of the machine, slot not INACTIVE, product ACTIVE, ≤ capacity, one per (slot, product). */
 function checkLine(ctx: HandlerContext, order: Pick<MockWorkOrder, 'id' | 'machineId'>, input: unknown, existing: MockRestockLine[], field = ''): MockRestockLine {
-  const form = new Form(input, ['slotId', 'productId', 'plannedQuantity', 'batchId'])
+  const form = new Form(input, ['slotId', 'productId', 'plannedQuantity', 'batchId', 'emptyColumn'])
   const slotId = form.text('slotId'), productId = form.text('productId'), planned = form.integer('plannedQuantity', 1, 1000)
+  const emptyColumn = (input as Record<string, unknown> | null)?.emptyColumn === true
   const rawBatch = (input as Record<string, unknown> | null)?.batchId
   const batchId = typeof rawBatch === 'string' && rawBatch ? rawBatch : null
   const slot = ctx.store.slots.find(candidate => candidate.id === slotId)
   if (slotId && (!slot || slot.machineId !== order.machineId)) form.reject('slotId', 'Slot does not belong to the machine of the work order')
   if (slot && planned > (slot.capacity ?? 0)) form.reject('plannedQuantity', `Must be at most the slot capacity (${slot.capacity})`)
-  else if (slot && planned > plannedLimit(ctx.store, order.id, slot, ctx.now)) form.reject('plannedQuantity', capacityMessage(ctx.store, order.id, slot, planned, ctx.now))
+  else if (slot && planned > plannedLimit(ctx.store, order.id, slot, ctx.now, emptyColumn)) form.reject('plannedQuantity', capacityMessage(ctx.store, order.id, slot, planned, ctx.now))
   if (field && Object.keys(form.errors).length) throw new MockHttpError(400, 'Validation Failed', Object.fromEntries(Object.entries(form.errors).map(([key, message]) => [`${field}.${key}`, message])))
   form.done()
   if (slot!.status === 'INACTIVE') throw conflict(`SLOT_INACTIVE: slot ${slot!.slotCode} is INACTIVE`)
@@ -297,7 +300,7 @@ function checkLine(ctx: HandlerContext, order: Pick<MockWorkOrder, 'id' | 'machi
   if (batchId) checkLineBatch(ctx.store, product.id!, batchId, ctx.now)
   return {
     id: newId(), workOrderId: order.id, slotId: slot!.id!, slotCode: slot!.slotCode ?? '', productId: product.id!, productName: product.name ?? '',
-    plannedQuantity: planned, loadedQuantity: 0, varianceReason: null, loads: [], batchId,
+    plannedQuantity: planned, loadedQuantity: 0, varianceReason: null, loads: [], batchId, ...(emptyColumn ? { emptyColumn } : {}),
   }
 }
 
@@ -393,15 +396,27 @@ function ensureRemovalTask(store: MockStore, workOrderId: string, slotId: string
     doneAt: null, doneById: null, manualDone: false, createdById: null, version: 0, createdAt: iso(now),
   })
 }
+/**
+ * L7 / BE #146: `emptyColumn: true` on a line adds the EMPTY_COLUMN task of its slot (as POST .../tasks: 409
+ * TASK_DUPLICATE when the work order already has one that is not SKIPPED).
+ */
+function addEmptyColumnTask(store: MockStore, workOrderId: string, slotId: string, now: number, userId: string | null) {
+  const task = removalTaskOf(store, workOrderId, slotId)
+  if (task && task.status !== 'SKIPPED' && task.type === 'EMPTY_COLUMN') throw conflict('TASK_DUPLICATE: the slot already has a task of this type')
+  store.workOrderTasks.push({
+    id: newId(), workOrderId, slotId, type: 'EMPTY_COLUMN', status: 'OPEN', instructions: null, removedCount: 0, skipReason: null,
+    doneAt: null, doneById: null, manualDone: false, createdById: userId, version: 0, createdAt: iso(now),
+  })
+}
 /** The backend's 400 line of a plan over the free space (RestockPlanningService.requireCapacity, issue #130). */
 function capacityMessage(store: MockStore, workOrderId: string, slot: MockStore['slots'][number], planned: number, now: number): string {
   const free = plannedLimit(store, workOrderId, slot, now), capacity = slot.capacity ?? 0
   return `plannedQuantity ${planned} exceeds the free space ${free} of slot ${slot.slotCode} (capacity ${capacity}, ${capacity - free} bowl(s) staying)`
 }
 /** Planned bowls of a line: up to the capacity of a column emptied in the work order, else up to its free space (400). */
-function plannedLimit(store: MockStore, workOrderId: string, slot: MockStore['slots'][number], now: number): number {
+function plannedLimit(store: MockStore, workOrderId: string, slot: MockStore['slots'][number], now: number, emptyColumn = false): number {
   const capacity = slot.capacity ?? 0
-  return emptiedInOrder(store, workOrderId, slot, now) ? capacity : Math.max(capacity - presentItems(store, slot.id!).length, 0)
+  return emptyColumn || emptiedInOrder(store, workOrderId, slot, now) ? capacity : Math.max(capacity - presentItems(store, slot.id!).length, 0)
 }
 
 function lineView(store: MockStore, line: MockRestockLine, now: number) {
@@ -1313,7 +1328,10 @@ export const workOrderRoutes: Route[] = [
       store.workOrderTasks = store.workOrderTasks.filter(task => task.workOrderId !== order.id)
       throw error
     }
-    for (const line of planned) store.restockLines.push({ ...line, workOrderId: order.id })
+    for (const { emptyColumn, ...line } of planned) {
+      if (emptyColumn && !store.workOrderTasks.some(task => task.workOrderId === order.id && task.slotId === line.slotId && task.type === 'EMPTY_COLUMN')) addEmptyColumnTask(store, order.id, line.slotId, now, ctx.user!.id)
+      store.restockLines.push({ ...line, workOrderId: order.id })
+    }
     return created(workOrderView(store, order, now))
   }),
   route('PATCH', '/work-orders/:id', { permission: 'WORK_ORDER_MANAGE' }, ctx => {
@@ -1475,7 +1493,8 @@ export const workOrderRoutes: Route[] = [
   route('POST', '/work-orders/:id/restock-lines', { permission: 'RESTOCK_PLAN' }, ctx => {
     const order = findWorkOrder(ctx)
     plannable(order)
-    const line = checkLine(ctx, order, ctx.body, ctx.store.restockLines.filter(candidate => candidate.workOrderId === order.id))
+    const { emptyColumn, ...line } = checkLine(ctx, order, ctx.body, ctx.store.restockLines.filter(candidate => candidate.workOrderId === order.id))
+    if (emptyColumn) addEmptyColumnTask(ctx.store, order.id, line.slotId, ctx.now, ctx.user?.id ?? null)
     ctx.store.restockLines.push(line)
     ensureRemovalTask(ctx.store, order.id, line.slotId, ctx.now)
     order.updatedAt = iso(ctx.now)
@@ -1483,7 +1502,8 @@ export const workOrderRoutes: Route[] = [
   }),
   route('PATCH', '/work-orders/:id/restock-lines/:lineId', { permission: 'RESTOCK_PLAN' }, ctx => {
     const data = ctx.body as Record<string, unknown>
-    const form = new Form(ctx.body, ['plannedQuantity', 'productId', 'batchId'])
+    const form = new Form(ctx.body, ['plannedQuantity', 'productId', 'batchId', 'emptyColumn'])
+    const emptyColumn = data?.emptyColumn === true
     const planned = Object.hasOwn(data, 'plannedQuantity') && data.plannedQuantity !== null ? form.integer('plannedQuantity', 1, 1000) : undefined
     const productId = Object.hasOwn(data, 'productId') && data.productId !== null ? form.text('productId') : undefined
     const batchId = Object.hasOwn(data, 'batchId') && data.batchId !== null ? form.text('batchId') : undefined
@@ -1493,6 +1513,7 @@ export const workOrderRoutes: Route[] = [
     const line = findLine(ctx, order)
     if (line.loadedQuantity > 0) throw conflict(`LINE_ALREADY_LOADED: bowls were already loaded against the line of slot ${line.slotCode}`)
     const slot = ctx.store.slots.find(candidate => candidate.id === line.slotId)
+    if (emptyColumn) addEmptyColumnTask(ctx.store, order.id, line.slotId, ctx.now, ctx.user?.id ?? null)
     if (planned !== undefined && planned > (slot?.capacity ?? 0)) throw new MockHttpError(400, 'Validation Failed', { plannedQuantity: `Must be at most the slot capacity (${slot?.capacity})` })
     if (planned !== undefined && slot && planned > plannedLimit(ctx.store, order.id, slot, ctx.now)) {
       const message = capacityMessage(ctx.store, order.id, slot, planned, ctx.now)
