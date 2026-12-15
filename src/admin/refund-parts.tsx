@@ -66,7 +66,13 @@ export function RefundDialog({ target, close, changed }: { target: RefundTarget;
   // The reason starts on the candidate's case (or the usual one) once the order is known, and follows a reload.
   const reason = ready && ready.reasons.includes(form.values.reason as RefundReason) ? form.values.reason : ready ? defaultReason(ready.reasons, target.candidateType) : ''
   const values = { ...form.values, reason }
-  const payer = payerLines(target.payer)
+  // Opened from an order or a payment (not from "Cần hoàn tiền"): the payer's account comes from the candidate of this
+  // payment (GET /refunds/candidates?paymentId), so the transfer target is in the dialog too.
+  const candidate = useApi(signal => target.payer === undefined
+    ? refundsApi.candidates({ paymentId: target.paymentId, size: 1 }, signal).then(page => page.content?.[0]?.payer ?? null)
+    : Promise.resolve(target.payer), `refund-payer|${target.paymentId}|${target.payer === undefined}`)
+  const payerSource = target.payer === undefined ? candidate.data : target.payer
+  const payer = payerLines(payerSource ?? null)
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -105,7 +111,7 @@ export function RefundDialog({ target, close, changed }: { target: RefundTarget;
           <h3 className="mb-1.5! text-[13px] font-medium">Chuyển khoản tới</h3>
           {payer
             ? <dl className={DL}><dt>Chủ tài khoản</dt><dd className="break-words">{payer.name}</dd><dt>Số tài khoản</dt><dd className="font-mono text-[13px] break-all">{payer.account}</dd><dt>Ngân hàng</dt><dd>{payer.bank}</dd></dl>
-            : <p className="text-[13px] text-muted-foreground">{target.payer === undefined ? 'Tài khoản người trả hiện trong danh sách “Cần hoàn tiền”.' : NO_PAYER}</p>}
+            : <p className="text-[13px] text-muted-foreground">{payerSource === undefined ? (candidate.data === undefined && !candidate.error ? 'Đang tải tài khoản người trả…' : 'Tài khoản người trả hiện trong danh sách “Cần hoàn tiền”.') : NO_PAYER}</p>}
         </section>
         <fieldset className="mb-3 min-w-0" aria-describedby={form.errors.reason ? `${reasonId}-message` : undefined}>
           <legend className="mb-1.5 text-[13px] font-medium">Lý do hoàn tiền<span aria-hidden="true" className="text-destructive"> *</span></legend>
