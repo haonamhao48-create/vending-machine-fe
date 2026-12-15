@@ -206,34 +206,55 @@ export interface SlotColumn {
   machineStatus?: MachineStatus
   /** The kiosk can sell this slot's head now: head ready, machine and slot ACTIVE, and the server counts it sellable. */
   selling: boolean
-  /** ĐX-4 row of GET /machines/{id}/stock-map (threshold, refill target, suggestion); absent on a backend without it. */
+  /** Row of GET /machines/{id}/stock-map (counts, effective threshold and refill target, headReady); absent on a backend without it. */
   stock?: StockMapSlot
+  /** Issue #118: false when the column holds bowls but none lies in the selling position (sold again after FEED_ONE). */
+  headReady: boolean
   /** ACTIVE slot with sellable boxes at or under its threshold: drawn with the "Sắp hết" mark. */
   lowStock: boolean
 }
 
 export interface ColumnOptions { maxCells?: number; machineStatus?: MachineStatus; stock?: Readonly<Record<string, StockMapSlot>> }
 
-/** Below threshold: the slot sells (ACTIVE) and has `lowStockThreshold` sellable boxes or fewer. */
-export const isLowStock = (row: StockMapSlot | undefined) => !!row && row.status === 'ACTIVE' && row.sellable <= row.lowStockThreshold
+/** Boxes present in a stock-map row (unexpired, reserved, expired and failed ones). */
+export function stockOccupied(row: StockMapSlot): number {
+  const counts = row.counts ?? {}
+  return (counts.available ?? 0) + (counts.reserved ?? 0) + (counts.expired ?? 0) + (counts.dispenseFailed ?? 0)
+}
 
-/** "Sắp hết" line of a column below its threshold, with the refill suggestion (null when not below). */
+/**
+ * Below threshold (LOW_STOCK condition of the backend, issue #110): `belowThreshold` of the row; for an older row
+ * without it, an ACTIVE slot with `counts.sellable` at or under the effective threshold.
+ */
+export function isLowStock(row: StockMapSlot | undefined): boolean {
+  if (!row) return false
+  if (typeof row.belowThreshold === 'boolean') return row.belowThreshold
+  return row.status === 'ACTIVE' && typeof row.effectiveLowStockThreshold === 'number' && (row.counts?.sellable ?? 0) <= row.effectiveLowStockThreshold
+}
+
+/** "Sắp hết" line of a column below its threshold: sellable boxes, the threshold and how many fit up to the refill target. */
 export function lowStockText(column: Pick<SlotColumn, 'lowStock' | 'stock'>): string | null {
   const row = column.stock
   if (!column.lowStock || !row) return null
-  const suggestion = row.suggestedQty > 0 ? ` Gợi ý nạp ${row.suggestedQty} hộp${row.suggestedBatch ? ` lô ${row.suggestedBatch.batchCode}` : ''}.` : ''
-  return `Sắp hết: còn ${row.sellable} hộp bán được, ngưỡng ${row.lowStockThreshold}.${suggestion}`
+  const sellable = row.counts?.sellable ?? 0
+  const threshold = row.effectiveLowStockThreshold
+  const toLoad = Math.max(0, (row.effectiveRefillTarget ?? row.capacity ?? 0) - stockOccupied(row))
+  const thresholdText = typeof threshold === 'number' ? `, ngưỡng ${threshold}` : ''
+  return `Sắp hết: còn ${sellable} hộp bán được${thresholdText}.${toLoad > 0 ? ` Nạp thêm được ${toLoad} hộp tới mức mục tiêu.` : ''}`
 }
 
 /** InventorySummaryResponse of a stock-map row, so the columns read one shape whichever endpoint answered. */
 export function summaryOfStock(row: StockMapSlot, machineId: string, asOf: string): InventorySummary {
-  const { available, reserved, expired, dispenseFailed } = row.counts
+  const counts = row.counts ?? {}
   // `available` counts unexpired AVAILABLE boxes; `expired` also counts AVAILABLE boxes past their date.
-  const occupied = available + reserved + expired + dispenseFailed
+  const occupied = stockOccupied(row)
+  const capacity = row.capacity ?? 0
+  const head = row.head ?? null
+  const headExpired = !!head && (head.status === 'EXPIRED' || (!!head.expiresAt && Date.parse(head.expiresAt) <= Date.parse(asOf)))
   return {
-    machineId, slotId: row.slotId, capacity: row.capacity, occupiedCount: occupied, availableCount: available, expiredCount: expired, reservedCount: reserved,
-    sellableCount: row.sellable, remainingCapacity: Math.max(0, row.capacity - occupied), asOf,
-    headStatus: (row.head?.status ?? null) as InventorySummary['headStatus'], headExpired: !!row.head?.expired,
+    machineId, slotId: row.slotId, capacity, occupiedCount: occupied, availableCount: counts.available ?? 0, expiredCount: counts.expired ?? 0,
+    reservedCount: counts.reserved ?? 0, sellableCount: counts.sellable ?? 0, remainingCapacity: Math.max(0, capacity - occupied), asOf,
+    headStatus: (head?.status ?? null) as InventorySummary['headStatus'], headExpired,
   }
 }
 
@@ -264,11 +285,14 @@ export function buildColumns(slots: readonly Slot[], items: readonly InventoryIt
     const summary = result?.ok ? result.summary : undefined
     const outOfSync = !!summary && (Number(summary.occupiedCount ?? occupied) !== occupied || (summary.headStatus ?? null) !== ((head?.status as string | undefined) ?? null))
     const state = headState(head)
-    const selling = state.kind === 'ready' && slot.status === 'ACTIVE' && (machineStatus ?? 'ACTIVE') === 'ACTIVE' && (!summary || Number(summary.sellableCount ?? 0) > 0)
+    const row = stock[slot.id]
+    // Issue #118: after a lower-gate close with bowls left, nothing lies in the selling position until FEED_ONE.
+    const headReady = row?.headReady ?? slot.headReady ?? true
+    const selling = state.kind === 'ready' && headReady && slot.status === 'ACTIVE' && (machineStatus ?? 'ACTIVE') === 'ACTIVE' && (!summary || Number(summary.sellableCount ?? 0) > 0)
     return {
       slot, boxes, head, state, occupied, free, visibleBoxes, hiddenBoxes: occupied - visibleBoxes.length,
       emptyCells, hiddenFree: free - emptyCells, summary, summaryFailed: !!result && !result.ok, outOfSync, machineStatus, selling,
-      stock: stock[slot.id], lowStock: isLowStock(stock[slot.id]),
+      stock: row, lowStock: isLowStock(row), headReady,
     }
   })
 }
@@ -314,7 +338,9 @@ export function columnSaleText(column: SlotColumn): string {
     : 'Không bán: hộp đáy nhả hàng thất bại nên chặn cả ngăn.'
   if (column.selling) return 'Đang bán: hộp đáy được bán tiếp theo.'
   if (column.machineStatus && column.machineStatus !== 'ACTIVE') return `Không bán: máy đang ${statusMeta('machine', column.machineStatus).label.toLowerCase()}; hộp đáy còn hạn, bán lại khi máy hoạt động.`
-  return 'Không bán: hộp đáy còn hạn nhưng máy chủ chưa tính là bán được (sản phẩm có thể đang ngừng bán).'
+  if (column.stock?.lowerOpen || column.stock?.upperOpen || column.slot.lowerOpen || column.slot.upperOpen) return 'Không bán: cổng của ngăn đang mở; bán lại khi đóng hết cổng.'
+  if (!column.headReady) return 'Không bán: ngăn còn hộp nhưng chưa có hộp ở vị trí bán. Trong phiếu đang làm ở máy, bấm “Đưa hộp xuống vị trí bán” ở việc của ngăn này.'
+  return 'Không bán: máy chủ báo ngăn này chưa có hộp bán được. Bấm “Tải lại”; nếu vẫn vậy, kiểm tra sản phẩm của ngăn có đang bán không.'
 }
 
 /** Marker on the head box. */
@@ -337,12 +363,12 @@ export function blockedText(state: HeadState, behind: number): string {
  * Why the plain "Rút hộp" (record a box taken out by hand) does not apply to a DISPENSE_FAILED box: the API refuses it
  * (409), the machine has to drop the box with the maintenance command REMOVE_ITEM ("Rút hộp" on the map's head).
  */
-export const REMOVE_LOCKED = 'Tô được lấy ra bằng các nút cổng ở tab Bảo trì của máy (Mở tất cả cho tô hết hạn, Mở ngăn dưới cho tô kẹt), theo phiếu công việc, khi máy ở Bảo trì và đang kết nối.'
+export const REMOVE_LOCKED = 'Hộp được lấy ra bằng các nút cổng ở tab Bảo trì của máy (Mở tất cả cho hộp hết hạn, Mở ngăn dưới cho hộp kẹt), theo phiếu công việc, khi máy ở Bảo trì và đang kết nối.'
 /** Next step for an account without MAINTENANCE_COMMAND_EXECUTE; an administrator is not told to call an administrator. */
 export function lockedNextStep(isAdmin: boolean): string {
   return isAdmin
     ? 'Tài khoản của bạn chưa có quyền gửi lệnh bảo trì; cấp quyền rồi đăng nhập lại. Xem đơn liên quan để xử lý hoàn tiền.'
-    : 'Tài khoản của bạn chưa có quyền gửi lệnh bảo trì: báo Quản trị viên hoặc Nhân viên vận hành lấy tô này ra.'
+    : 'Tài khoản của bạn chưa có quyền gửi lệnh bảo trì: báo Quản trị viên hoặc Nhân viên vận hành lấy hộp này ra.'
 }
 
 /** Short status word of a box, or '' for a plain sellable box (its look and the head marker already say enough). */
@@ -432,8 +458,9 @@ export async function loadMachineMap(machineId: string, signal?: AbortSignal): P
   let summaries: Record<string, SummaryResult>
   const stock: Record<string, StockMapSlot> = {}
   if (stockMap) {
-    for (const row of stockMap.slots) stock[row.slotId] = row
-    summaries = Object.fromEntries(slotPage.content.filter(slot => stock[slot.id]).map(slot => [slot.id, { ok: true, summary: summaryOfStock(stock[slot.id], machineId, stockMap.asOf) }] as const))
+    const asOf = stockMap.generatedAt ?? new Date().toISOString()
+    for (const row of stockMap.slots ?? []) if (row.slotId) stock[row.slotId] = row
+    summaries = Object.fromEntries(slotPage.content.filter(slot => stock[slot.id]).map(slot => [slot.id, { ok: true, summary: summaryOfStock(stock[slot.id], machineId, asOf) }] as const))
   } else {
     const results = await settleLimited(slotPage.content, SUMMARY_CONCURRENCY, slot => slotsApi.summary(machineId, slot.id, signal))
     summaries = Object.fromEntries(slotPage.content.map((slot, index) => {

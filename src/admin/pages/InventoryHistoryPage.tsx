@@ -27,6 +27,9 @@ import { Badge, DataTable, Forbidden, IdChip, PAGE_SIZE, PageHead, Pagination } 
 import type { Column } from '../kit.tsx'
 import { useApi } from '../useApi.ts'
 import { useSession } from '../useSession.ts'
+import { canOpenPath } from '../routes.ts'
+import { worksOnSite } from '../permissions.ts'
+import { ON_SITE_OTHER_MACHINE, ON_SITE_STOCK_NOTE, useOnSiteMachines } from '../machine-work.ts'
 import { InventoryTabs } from './InventoryPage.tsx'
 
 const NO_NAMES: Record<string, string> = {}
@@ -45,8 +48,9 @@ function follow(event: MouseEvent<HTMLAnchorElement>, to: string, after?: () => 
 function InventoryHistoryPage() {
   const { pathname, params } = useQueryParams()
   const { filters, ignored } = readHistoryFilters(params)
-  const { session, can } = useSession()
-  const canSeeOrders = can('ORDER_READ')
+  const { session, can, subject } = useSession()
+  // X4: field work reads the history of its machines but has no Đơn hàng screen to link to.
+  const canSeeOrders = canOpenPath(subject, '/admin/orders')
   const canSeeUsers = can('USER_READ')
   const canSeeBatches = can('BATCH_READ')
   // Bumped by "Xóa bộ lọc" so the id fields drop what was typed but never applied.
@@ -58,11 +62,18 @@ function InventoryHistoryPage() {
   // A quick filter link may disappear with the new rows: focus goes to the results heading, not <body>.
   const focusResults = () => results.current?.focus()
 
-  const state = useApi(signal => inventoryApi.history(historyQuery(filters, PAGE_SIZE), signal), historyKey(filters))
+  // X4 (decided 2026-12-15): field work reads the history of one of its machines (or of one box of their map), not the fleet.
+  const onSite = worksOnSite(subject)
+  const scope = useOnSiteMachines(onSite)
+  const outside = onSite && !!scope.machines && !!filters.machineId && !scope.machines.some(machine => machine.value === filters.machineId)
+  const readable = !onSite || (!!scope.machines && !outside && (!!filters.machineId || !!filters.inventoryItemId))
+  const state = useApi(signal => readable ? inventoryApi.history(historyQuery(filters, PAGE_SIZE), signal) : Promise.resolve(undefined), `${historyKey(filters)}|${readable}`)
   const data = state.data
   const rows = shownTransactions(data?.content)
   const machineList = useApi(signal => machinesApi.list({ page: 0, size: 100, sort: 'name,asc' }, signal), 'history-machines').data?.content ?? []
-  const machines = machineList.filter(machine => machine.id).map(machine => ({ value: machine.id as string, label: `${machine.name} (${machine.code})`, code: machine.code ?? '' }))
+  const machines = onSite
+    ? (scope.machines ?? []).map(machine => ({ value: machine.value, label: machine.code ? `${machine.name} (${machine.code})` : machine.name, code: machine.code }))
+    : machineList.filter(machine => machine.id).map(machine => ({ value: machine.id as string, label: `${machine.name} (${machine.code})`, code: machine.code ?? '' }))
   const machineNames: Record<string, string> = Object.fromEntries(machines.map(option => [option.value, option.label]))
   const machineCodes: Record<string, string> = Object.fromEntries(machines.map(option => [option.value, option.code || option.label]))
   const filterSlots = useApi(signal => filters.machineId ? slotsApi.list(filters.machineId, { page: 0, size: 100, sort: 'slotCode,asc' }, signal) : Promise.resolve(undefined), `history-slots|${filters.machineId}`)
@@ -177,8 +188,14 @@ function InventoryHistoryPage() {
       {filters.inventoryItemId && <IdChip label={`Đang lọc hộp ${shortId(filters.inventoryItemId)}`} title={filters.inventoryItemId} onClear={() => go({ inventoryItemId: '' })} />}
       {filters.referenceId && <IdChip label={`Đang lọc ${FILTER_LABELS.referenceId.toLowerCase()} ${shortId(filters.referenceId)}`} title={filters.referenceId} onClear={() => go({ referenceId: '' })} />}
     </FilterBar>}
+    {onSite && <p role="note" className="mb-3 rounded-lg border bg-muted/40 px-3.5 py-2.5 text-[13px]">{ON_SITE_STOCK_NOTE}</p>}
     {forbidden
       ? <Forbidden />
+      : onSite && !readable
+        ? <p role={outside ? 'alert' : 'status'} className="rounded-xl border border-dashed px-4 py-10 text-center text-muted-foreground">
+          {outside ? ON_SITE_OTHER_MACHINE : !scope.machines ? (scope.error ? 'Không tải được máy của phiếu công việc. Tải lại trang để thử lại.' : 'Đang tải máy của phiếu công việc…')
+            : scope.machines.length ? 'Chọn một máy ở ô Máy phía trên để xem lịch sử kho.' : 'Bạn chưa có phiếu công việc nào đang mở nên chưa có máy để xem lịch sử kho.'}
+        </p>
       : <>
         <h2 ref={results} tabIndex={-1} className="mb-2 rounded-sm text-sm font-medium text-muted-foreground outline-none focus:ring-3 focus:ring-ring/40">{heading}</h2>
         {problem?.kind === 'filters' || problem?.kind === 'notFound'

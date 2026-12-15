@@ -68,7 +68,7 @@ export interface ReportBatchV33 {
 }
 export type CustomerReportDetailV33 = Omit<S['CustomerReportDetailResponse'], 'type' | 'batch' | 'resolution'> & {
   type?: AnyReportType
-  resolution?: NonNullable<S['CustomerReportDetailResponse']['resolution']> | 'NOT_VALID'
+  resolution?: NonNullable<S['CustomerReportDetailResponse']['resolution']>
   batch?: ReportBatchV33
   bankAccount?: ReportBankAccount | null
   /** The paying payment of the order, when a refund can be recorded from the report. */
@@ -78,16 +78,16 @@ export type CustomerReportDetailV33 = Omit<S['CustomerReportDetailResponse'], 't
 
 /** POST /customer-reports/{id}/confirm-refund: the money was transferred; the order becomes REFUNDED. */
 export interface ConfirmRefundBody { transferReference: string; note?: string | null }
-/** POST /customer-reports/{id}/reject with V33's NOT_VALID (a reason is required). */
-export interface RejectReportBody { resolution: 'SPAM' | 'DUPLICATE' | 'NOT_VALID'; note?: string | null }
+/** POST /customer-reports/{id}/reject: SPAM or DUPLICATE; the note is required (issue #114, 400 without it). */
+export interface RejectReportBody { resolution: 'SPAM' | 'DUPLICATE'; note?: string | null }
 /** POST /customer-reports/{id}/check-batch: the batch stops selling, one work order per machine holding its bowls. */
 export interface CheckBatchResult {
   batch: { id: string; batchCode: string; saleBlocked: true }
   workOrders: { id: string; code: string; machineCode: string; bowls: number }[]
 }
 
-/** product_batches.sale_blocked (V33). */
-export type BatchV33 = S['ProductBatchResponse'] & { saleBlocked?: boolean; saleBlockedReason?: string | null; saleBlockedAt?: string | null }
+/** Product batch as the backend returns it (issue #114: saleBlocked, saleBlockedAt, saleBlockReason are in the contract). */
+export type BatchV33 = S['ProductBatchResponse']
 export type RefundReasonV33 = NonNullable<S['RefundPaymentRequest']['reason']> | 'WRONG_ITEM' | 'SPOILED_FRUIT'
 /** The candidate's report with the bank account the customer gave (masked number). */
 export type RefundCandidateReportV33 = S['RefundCandidateReportResponse'] & { type?: AnyReportType; bankAccount?: ReportBankAccount | null }

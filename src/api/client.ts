@@ -7,13 +7,32 @@ export class ApiError extends Error {
   readonly fieldErrors: Record<string, string>
   /** Seconds of the `Retry-After` header of a 429 (public report form), when the server sent one. */
   readonly retryAfterSeconds?: number
-  constructor(status: number, message: string, fieldErrors: Record<string, string> = {}, retryAfterSeconds?: number) {
+  /**
+   * B5 (BE requirements 15/12/2026): the stable error code the backend will add next to `message` (e.g. VERSION_CONFLICT),
+   * and its parameters. Until then undefined; errorCodeOf() falls back to the `CODE: message` prefix.
+   */
+  readonly code?: string
+  readonly params?: Readonly<Record<string, unknown>>
+  constructor(status: number, message: string, fieldErrors: Record<string, string> = {}, retryAfterSeconds?: number, extra: { code?: string; params?: Record<string, unknown> } = {}) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.fieldErrors = fieldErrors
     if (retryAfterSeconds !== undefined) this.retryAfterSeconds = retryAfterSeconds
+    if (extra.code) this.code = extra.code
+    if (extra.params) this.params = extra.params
   }
+}
+
+const CODE = /^[A-Z][A-Z0-9_]{2,}$/
+/** The backend's error code: the `code` field (B5) when sent, else the `CODE:` prefix of the message; undefined otherwise. */
+export function errorCodeOf(error: unknown): string | undefined {
+  if (!(error instanceof ApiError)) return undefined
+  return error.code ?? /^([A-Z][A-Z0-9_]{2,}):/.exec(error.message)?.[1]
+}
+/** Whether the error carries `code`: as its code (B5 or prefix), or still only named inside the English message. */
+export function hasErrorCode(error: unknown, code: string): boolean {
+  return error instanceof ApiError && (errorCodeOf(error) === code || new RegExp(`\\b${code}\\b`).test(error.message))
 }
 
 /** `Retry-After` as whole seconds (delta-seconds only; an HTTP date or anything else is ignored). */
@@ -87,12 +106,20 @@ const GENERIC_MESSAGES: Record<number, string> = {
 }
 
 async function readError(response: Response): Promise<ApiError> {
-  let body: { message?: unknown; fieldErrors?: unknown } = {}
+  let body: { message?: unknown; fieldErrors?: unknown; code?: unknown; params?: unknown } = {}
   try { body = await response.json() } catch { /* body is not JSON; never surface it */ }
   const fieldErrors: Record<string, string> = {}
-  if (body.fieldErrors && typeof body.fieldErrors === 'object') {
+  if (Array.isArray(body.fieldErrors)) {
+    // B5: a list of {field, code, params, message}; the screens still read field → message.
+    for (const entry of body.fieldErrors as unknown[]) {
+      const row = (entry && typeof entry === 'object' ? entry : {}) as Record<string, unknown>
+      if (typeof row.field === 'string' && typeof row.message === 'string' && !(row.field in fieldErrors)) fieldErrors[row.field] = row.message
+    }
+  } else if (body.fieldErrors && typeof body.fieldErrors === 'object') {
     for (const [field, message] of Object.entries(body.fieldErrors)) if (typeof message === 'string') fieldErrors[field] = message
   }
+  const code = typeof body.code === 'string' && CODE.test(body.code) ? body.code : undefined
+  const params = code && body.params && typeof body.params === 'object' && !Array.isArray(body.params) ? body.params as Record<string, unknown> : undefined
   // `update.request.percent` (method validation) and `percent` (body validation) both reach the screens as `percent`.
   const fields = normalizeFieldErrors(fieldErrors)
   const { status } = response
@@ -100,7 +127,7 @@ async function readError(response: Response): Promise<ApiError> {
   // The backend's generic "Request validation failed" says nothing: a 400 then gets one Vietnamese line with the next step.
   const backendMessage = (status === 400 || status === 409) && typeof body.message === 'string' && body.message.trim() && !isValidationFailedMessage(body.message) ? body.message : ''
   const message = backendMessage || GENERIC_MESSAGES[status] || (status >= 500 ? 'Hệ thống đang gặp sự cố. Vui lòng thử lại.' : status === 400 ? INVALID_REQUEST : 'Yêu cầu không hợp lệ.')
-  return new ApiError(status, message, fields, status === 429 ? retryAfterOf(response.headers.get('Retry-After')) : undefined)
+  return new ApiError(status, message, fields, status === 429 ? retryAfterOf(response.headers.get('Retry-After')) : undefined, { code, params })
 }
 
 export async function request<T>(method: string, path: string, options: RequestOptions = {}): Promise<T> {

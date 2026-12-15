@@ -57,7 +57,7 @@ function WorkLogBody({ log, refresh }: { log: WorkLog; refresh: () => void }) {
     {log.commands.length > 0 && <div className="grid gap-2">
       <h3 className="text-[14px] font-semibold">Lệnh đã gửi xuống máy</h3>
       <ul className="grid gap-1 text-[13px]">{log.commands.map((command, index) => <li key={`${command.at}-${index}`}>
-        {formatDateTime(command.at)} · {commandLabel(command.operation)}{command.columnCode ? ` · ngăn ${command.columnCode}` : ''} · {commandStatusLabel(command.status)}{typeof command.bowlCount === 'number' ? ` · cảm biến đếm ${command.bowlCount} tô` : ''}
+        {formatDateTime(command.at)} · {commandLabel(command.operation)}{command.columnCode ? ` · ngăn ${command.columnCode}` : ''} · {commandStatusLabel(command.status)}{typeof command.bowlCount === 'number' ? ` · cảm biến đếm ${command.bowlCount} hộp` : ''}
       </li>)}</ul>
     </div>}
     {log.notes.length > 0 && <div className="grid gap-2">

@@ -9,6 +9,7 @@ import { createMockFetcher, parseSelection } from '../src/api/mock/fetcher.ts'
 import { MOCK_ACCOUNTS, MOCK_PASSWORDS } from '../src/api/mock/seed.ts'
 import { buildColumns } from '../src/admin/inventory-map.ts'
 import { machineLock } from '../src/admin/maintenance-commands.ts'
+import { machinesOfWorkOrders } from '../src/admin/machine-work.ts'
 import { visibleTabs, readDetailTab } from '../src/admin/machine-detail.ts'
 import {
   EXPIRED_REASON, MY_WORK_PATH, MY_WORK_STATUSES, clearExpiredFailure, loadMyWork, myWorkQuery, removeBoxes, slotChores, sortTasks, taskFlags, taskMachines,
@@ -185,4 +186,15 @@ test('charts loader: dashboard adds every machine; a machine scope filters every
   assert.equal(machine.machineId, M1)
   assert.equal(machine.summary.ordersSold, 3)
   assert.equal(machine.machines, undefined)
+})
+
+test('X4: Tồn kho of field work covers the machines of its open work orders, once each', () => {
+  const orders = [
+    { machineId: 'm2', machineCode: 'FV-02', machineName: 'Máy sảnh B', status: 'IN_PROGRESS' },
+    { machineId: 'm1', machineCode: 'FV-01', machineName: 'Máy sảnh A', status: 'ASSIGNED' },
+    { machineId: 'm2', machineCode: 'FV-02', machineName: 'Máy sảnh B', status: 'ACCEPTED' },
+    { machineId: 'm3', machineCode: 'FV-03', machineName: 'Máy sảnh C', status: 'DONE' },
+  ]
+  assert.deepEqual(machinesOfWorkOrders(orders).map(machine => [machine.value, machine.label]), [['m1', 'Máy sảnh A · FV-01'], ['m2', 'Máy sảnh B · FV-02']])
+  assert.deepEqual(machinesOfWorkOrders(undefined), [])
 })

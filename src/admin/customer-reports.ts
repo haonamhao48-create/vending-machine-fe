@@ -4,7 +4,7 @@
 // full contact and reviews (NEW → IN_REVIEW), resolves (FIXED, NO_ACTION_NEEDED, REFUNDED) or rejects (SPAM,
 // DUPLICATE). RESOLVED and REJECTED are final. A report never refunds by itself: the refund is recorded on W-12.
 // Đợt 3 (ĐX-7): an order report (Form 1) carries the bank account the customer gave; PAYMENT_REFUND confirms the
-// refund from the report itself (transfer reference), rejecting needs a reason (NOT_VALID with a note), and "Kiểm tra lô"
+// refund from the report itself (transfer reference), rejecting (SPAM or DUPLICATE) needs a reason (issue #114), and "Kiểm tra lô"
 // stops selling the batch of a spoiled bowl and sends staff to take its bowls out.
 import { ApiError } from '../api/client.ts'
 import type { CustomerReport, CustomerReportDetail, CustomerReportListQuery, ReportBankAccount, ReportDecisionBody, ReportResolution as ApiResolution, ReportStatus, ReportVerdict } from '../api/resources.ts'
@@ -14,8 +14,8 @@ import { errorCode } from './form-error.ts'
 import { refundPathFor } from './refunds.ts'
 
 export { reportTypeLabel }
-/** The backend's resolutions plus V33's NOT_VALID ("Từ chối" with a reason). */
-export type ReportResolution = ApiResolution | 'NOT_VALID'
+/** The backend's resolutions (api.yaml ReportDecisionRequest); rejecting is SPAM or DUPLICATE, always with a reason. */
+export type ReportResolution = ApiResolution
 export const CUSTOMER_REPORTS_PATH = '/admin/customer-reports'
 export function customerReportPath(reportId: string | undefined): string {
   const id = uuidParam(reportId ?? '')
@@ -43,10 +43,15 @@ export function verdictHelp(verdict: string | undefined | null): string {
   return verdict && Object.hasOwn(VERDICT_LABELS, verdict) ? VERDICT_LABELS[verdict as ReportVerdict].help : ''
 }
 
-export const RESOLVE_OPTIONS: readonly ReportResolution[] = ['FIXED', 'NO_ACTION_NEEDED', 'REFUNDED']
-export const REJECT_OPTIONS: readonly ReportResolution[] = ['NOT_VALID', 'SPAM', 'DUPLICATE']
+/**
+ * X6c (decided 2026-12-15): a report is closed as refunded only by recording the refund (“Ghi nhận hoàn tiền”, which
+ * resolves it as REFUNDED); the manual decision no longer offers REFUNDED.
+ */
+export const RESOLVE_OPTIONS: readonly ReportResolution[] = ['FIXED', 'NO_ACTION_NEEDED']
+/** L1 of the manual test: the backend rejects only SPAM or DUPLICATE (NOT_VALID was a draft value it answers 400 to). */
+export const REJECT_OPTIONS: readonly ReportResolution[] = ['SPAM', 'DUPLICATE']
 export const RESOLUTION_LABELS: Readonly<Record<ReportResolution, string>> = {
-  FIXED: 'Đã khắc phục', NO_ACTION_NEEDED: 'Không cần xử lý', REFUNDED: 'Đã hoàn tiền', SPAM: 'Tin rác', DUPLICATE: 'Trùng phản ánh khác', NOT_VALID: 'Không đúng sự thật / không đủ căn cứ', DELIVERED_MANUALLY: 'Đã giao tay cho khách',
+  FIXED: 'Đã khắc phục', NO_ACTION_NEEDED: 'Không cần xử lý', REFUNDED: 'Đã hoàn tiền', SPAM: 'Tin rác', DUPLICATE: 'Trùng phản ánh khác', DELIVERED_MANUALLY: 'Đã giao tay cho khách',
 }
 export function resolutionLabel(value: string | undefined | null): string {
   return value && Object.hasOwn(RESOLUTION_LABELS, value) ? RESOLUTION_LABELS[value as ReportResolution] : (value || '—')
@@ -168,11 +173,13 @@ export function sizeText(bytes: number | undefined): string {
 // ---- decisions
 
 export const DECISION_NOTE_MAX = 1000
+/** A rejection (SPAM or DUPLICATE): the backend needs a note (issue #114). */
+export const isRejection = (resolution: string) => (REJECT_OPTIONS as readonly string[]).includes(resolution)
 export interface DecisionValues { resolution: string; note: string; [key: string]: string }
 export function validateDecision(values: DecisionValues, allowed: readonly ReportResolution[]): Record<string, string> {
   const errors: Record<string, string> = {}
   if (!allowed.includes(values.resolution as ReportResolution)) errors.resolution = 'Chọn kết quả xử lý.'
-  if (values.resolution === 'NOT_VALID' && !values.note.trim()) errors.note = 'Ghi lý do từ chối (khách có thể hỏi lại).'
+  if (!errors.resolution && isRejection(values.resolution) && !values.note.trim()) errors.note = 'Ghi lý do từ chối (khách có thể hỏi lại).'
   else if (values.note.trim().length > DECISION_NOTE_MAX) errors.note = `Tối đa ${DECISION_NOTE_MAX} ký tự.`
   return errors
 }
@@ -183,6 +190,8 @@ export function decisionBody(values: DecisionValues): Omit<ReportDecisionBody, '
 }
 
 export const REPORT_CLOSED = 'Phản ánh này đã được giải quyết hoặc từ chối (có thể bởi quản trị viên khác). Thông tin đã được tải lại.'
+/** Issue #134 (X6c): the order failed to dispense and is paid: the report closes only by recording the refund. */
+export const REPORT_REFUND_REQUIRED = 'Đơn của phản ánh này chưa nhả được hộp và khách đã trả tiền nên chưa đóng được. Chuyển khoản hoàn tiền cho khách rồi bấm “Xác nhận hoàn tiền”; phản ánh tự chuyển sang “Đã hoàn tiền”.'
 export const REPORT_NOT_NEW = 'Phản ánh đã được nhận xử lý trước đó. Thông tin đã được tải lại; bạn có thể giải quyết hoặc từ chối.'
 /** 409 by the backend's code (REPORT_ALREADY_CLOSED, REPORT_NOT_NEW), explained with the next step. */
 export function reportActionError(error: unknown): unknown {
@@ -190,6 +199,7 @@ export function reportActionError(error: unknown): unknown {
   const code = errorCode(error)
   if (code === 'REPORT_ALREADY_CLOSED') return new ApiError(409, REPORT_CLOSED)
   if (code === 'REPORT_NOT_NEW') return new ApiError(409, REPORT_NOT_NEW)
+  if (code === 'REFUND_REQUIRED') return new ApiError(409, REPORT_REFUND_REQUIRED)
   if (code === 'REFUND_TRANSFER_REF_USED') return new ApiError(409, 'Mã giao dịch này đã được dùng cho một lần hoàn tiền khác. Kiểm tra lại mã trên sao kê.')
   if (code === 'PAYMENT_ALREADY_REFUNDED') return new ApiError(409, 'Khoản thanh toán của đơn đã được hoàn tiền trước đó; không chuyển khoản thêm. Thông tin đã được tải lại.')
   if (code === 'BATCH_ALREADY_BLOCKED') return new ApiError(409, 'Lô này đã tạm ngừng bán trước đó. Thông tin đã được tải lại.')

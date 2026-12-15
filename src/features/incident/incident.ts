@@ -47,7 +47,7 @@ export interface ReportTypeOption {
 export const REPORT_TYPES: readonly ReportTypeOption[] = [
   { value: 'PAID_NOT_RECEIVED', label: 'Đã trả tiền nhưng không nhận hàng', help: 'Cần mã đơn hiện trên màn hình máy sau khi thanh toán và số điện thoại hoặc email.', orderRequired: true, descriptionRequired: true, contactRequired: true, photoRequired: false },
   { value: 'WRONG_ITEM', label: 'Nhận sai món', help: 'Hộp rơi xuống khác với món bạn đã chọn. Chụp ảnh hộp đã nhận.', orderRequired: false, descriptionRequired: true, contactRequired: true, photoRequired: true },
-  { value: 'SPOILED_FRUIT', label: 'Trái cây hư', help: 'Trái cây bị dập, úng, có mùi lạ hoặc mốc. Chụp ảnh tô trái cây bị hư.', orderRequired: false, descriptionRequired: true, contactRequired: true, photoRequired: true },
+  { value: 'SPOILED_FRUIT', label: 'Trái cây hư', help: 'Trái cây bị dập, úng, có mùi lạ hoặc mốc. Chụp ảnh hộp trái cây bị hư.', orderRequired: false, descriptionRequired: true, contactRequired: true, photoRequired: true },
   { value: 'MACHINE_FAULT', label: 'Máy lỗi', help: 'Ví dụ: cửa lấy hàng bị kẹt, máy kêu lạ, không nhận thanh toán.', orderRequired: false, descriptionRequired: true, contactRequired: false, photoRequired: false },
   { value: 'SCREEN_FAULT', label: 'Màn hình lỗi', help: 'Màn hình tắt, đứng hình, không chạm được.', orderRequired: false, descriptionRequired: true, contactRequired: false, photoRequired: false },
   { value: 'OTHER', label: 'Khác', help: 'Mô tả ngắn vấn đề bạn gặp.', orderRequired: false, descriptionRequired: true, contactRequired: false, photoRequired: false },
@@ -69,7 +69,7 @@ export const MACHINE_REPORT_TYPES: readonly ReportType[] = ['MACHINE_FAULT', 'SC
 export const ORDER_TYPE_HELP: Readonly<Record<OrderReportType, string>> = {
   PAID_NOT_RECEIVED: 'Đã trừ tiền nhưng máy không nhả hộp, hoặc hộp không rơi xuống khay.',
   WRONG_ITEM: 'Hộp rơi xuống khác với món bạn đã chọn. Chụp ảnh hộp đã nhận.',
-  SPOILED_FRUIT: 'Trái cây bị dập, úng, có mùi lạ hoặc mốc. Chụp ảnh tô trái cây bị hư.',
+  SPOILED_FRUIT: 'Trái cây bị dập, úng, có mùi lạ hoặc mốc. Chụp ảnh hộp trái cây bị hư.',
 }
 /** The order form's types the server lists, in its order (default: all three). */
 export function offeredOrderTypes(types: readonly string[] | undefined): ReportTypeOption[] {
@@ -82,7 +82,7 @@ export function offeredOrderTypes(types: readonly string[] | undefined): ReportT
 /** Label of the photo field for the chosen type. */
 export function photoLabel(type: string | undefined | null): string {
   if (type === 'WRONG_ITEM') return 'Ảnh hộp đã nhận'
-  if (type === 'SPOILED_FRUIT') return 'Ảnh tô trái cây bị hư'
+  if (type === 'SPOILED_FRUIT') return 'Ảnh hộp trái cây bị hư'
   return 'Ảnh'
 }
 

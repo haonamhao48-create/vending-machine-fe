@@ -351,7 +351,7 @@ export function eventView(event: Pick<MachineEvent, 'eventType' | 'payload'>): E
     }
     case 'BACKEND_COLUMN_OPEN_AT_BOOT': {
       const slot = payloadField(payload, 'slotCode') ?? payloadField(payload, 'columnCode')
-      return view('warning', `Máy khởi động lại khi cột${slot ? ` ${slot}` : ''} đang mở: cột được ghi là đang mở. Đóng cột (bước 2) ở thẻ Bảo trì.`)
+      return view('warning', `Máy khởi động lại khi cột${slot ? ` ${slot}` : ''} đang mở: cột được ghi là đang mở. Đóng cổng bằng nút “Đóng tất cả” ở việc theo cột của phiếu đang làm tại máy.`)
     }
     case 'ERROR': {
       const code = payloadField(payload, 'errorCode')

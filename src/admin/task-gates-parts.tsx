@@ -16,7 +16,7 @@ import {
 } from './maintenance-commands.ts'
 import type { Lock } from './maintenance-commands.ts'
 import { SlotControl } from './slot-control-parts.tsx'
-import { anyOpen, gatesOf } from './slot-control.ts'
+import { anyOpen, gatesOf, openGatesText } from './slot-control.ts'
 export { pairsOfTask } from './slot-control.ts'
 import type { Gate } from './slot-control.ts'
 import { errorMessage, useApi } from './useApi.ts'
@@ -101,8 +101,10 @@ export function useTicketGates(ticket: WorkOrder, tasks: readonly WorkOrderTask[
 
 /** The command the machine is running, or why every button is locked now, and the last failure. */
 export function TicketGatesState({ gates }: { gates: TicketGates }) {
-  const { lock, running, lockRef, failure } = gates
+  const { lock, running, lockRef, failure, openSlots } = gates
+  const open = openGatesText(openSlots.map(slot => slot.slotCode ?? '?'))
   return <>
+    {open && <p role="status" className="mb-3 rounded-lg border border-destructive/30 bg-destructive/8 px-3.5 py-2.5 text-[13px] font-medium text-destructive">{open}</p>}
     {running && <p role="status" className={cn(NOTE_BOX, 'mb-3')}>
       <strong className="font-medium">Đang chờ máy: “{commandLabel(running.operation)}”{running.slotCode ? ` ngăn ${running.slotCode}` : ''}</strong> ({commandStatusLabel(running.status).toLowerCase()}). Trang tự cập nhật mỗi 2 giây.
     </p>}

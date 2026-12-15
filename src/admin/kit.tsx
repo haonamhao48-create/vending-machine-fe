@@ -19,7 +19,7 @@ import { linkHandler, publicPath } from '../lib/router.ts'
 import { STATUS_CATALOG, statusMeta } from '../lib/status.ts'
 import type { StatusDomain } from '../lib/status.ts'
 import type { SortState } from '../lib/table-query.ts'
-import { CHECK_FIELDS, describeFormFailure, INVALID_REQUEST, ValidationError } from './form-error.ts'
+import { CHECK_FIELDS, describeFormFailure, INVALID_REQUEST, ValidationError, unmatchedFieldText } from './form-error.ts'
 import { rolesWith } from './permissions.ts'
 import type { Permission } from './permissions.ts'
 import { homeFor } from './routes.ts'
@@ -340,14 +340,18 @@ export { ValidationError }
  * "check the marked fields": once the errors have rendered, the form-level line becomes `INVALID_REQUEST`.
  */
 function useUnmatchedFieldErrors(formRef: RefObject<HTMLFormElement | null>, setMessage: (message: string) => void) {
-  const [pendingCheck, setPendingCheck] = useState(0)
+  const [pendingCheck, setPendingCheck] = useState<{ count: number; text: string }>({ count: 0, text: INVALID_REQUEST })
   useEffect(() => {
-    if (!pendingCheck) return
-    if (!formRef.current?.querySelector('[aria-invalid="true"]')) setMessage(INVALID_REQUEST)
+    if (!pendingCheck.count) return
+    // N15: no field shows the server's reason, so the form-level line says it (not only "Dữ liệu gửi lên chưa hợp lệ").
+    if (!formRef.current?.querySelector('[aria-invalid="true"]')) setMessage(pendingCheck.text)
   }, [pendingCheck, formRef, setMessage])
   return {
     check(error: unknown, message: string) {
-      if (!(error instanceof ValidationError) && message === CHECK_FIELDS) setPendingCheck(count => count + 1)
+      if (!(error instanceof ValidationError) && message === CHECK_FIELDS) {
+        const text = unmatchedFieldText(describeFormFailure(error).fieldErrors)
+        setPendingCheck(previous => ({ count: previous.count + 1, text }))
+      }
     },
   }
 }

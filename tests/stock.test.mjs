@@ -10,7 +10,7 @@ import { MOCK_ACCOUNTS, MOCK_PASSWORDS } from '../src/api/mock/seed.ts'
 import { DEFAULT_LOW_STOCK_THRESHOLD } from '../src/api/mock/stock.ts'
 import { ValidationError } from '../src/admin/form-error.ts'
 import { parseStockField, stockFieldText, updateSlotBody, validateSlot } from '../src/admin/machine-detail.ts'
-import { isLowStock, loadMachineMap, lowStockText, mapColumns, summaryOfStock } from '../src/admin/inventory-map.ts'
+import { buildColumns, columnSaleText, isLowStock, loadMachineMap, lowStockText, mapColumns, summaryOfStock } from '../src/admin/inventory-map.ts'
 import { parseThreshold, thresholdText } from '../src/admin/stock-settings.ts'
 import { NEW_TICKET, newRestockPath, readNewTicket } from '../src/admin/tickets.ts'
 import { focusCandidate, readRefundFilters } from '../src/admin/refunds.ts'
@@ -74,20 +74,43 @@ test('deep links: the restock sheet filled in, the refund candidate brought forw
   assert.deepEqual(focusCandidate(rows, ''), { rows, found: undefined })
 })
 
-test('map marks: below threshold only for an ACTIVE slot; summary shape from a stock-map row', () => {
-  const row = { slotId: 's', columnCode: 'A', capacity: 10, status: 'ACTIVE', product: null, counts: { available: 1, reserved: 1, expired: 1, dispenseFailed: 0 }, sellable: 1,
-    head: { status: 'AVAILABLE', expired: false }, lowerOpen: false, upperOpen: false, lowStockThreshold: 2, refillTarget: 8, suggestedQty: 8,
-    suggestedBatch: { id: 'b', batchCode: 'L-1', expiresAt: '2026-12-10T00:00:00Z', quantity: 20 } }
-  assert.equal(isLowStock(row), true)
-  assert.equal(isLowStock({ ...row, sellable: 3 }), false)
+test('map marks: below threshold only for an ACTIVE slot; summary shape from a stock-map row (api.yaml StockMapSlot)', () => {
+  // Shape of the real GET /machines/{id}/stock-map (issue #110): counts.sellable, effective threshold and target, slotCode.
+  const row = { slotId: 's', slotCode: 'A', capacity: 10, status: 'ACTIVE', lowStockThreshold: null, effectiveLowStockThreshold: 2, refillTarget: 8, effectiveRefillTarget: 8,
+    lowerOpen: false, upperOpen: false, headReady: true, counts: { available: 1, reserved: 1, expired: 1, dispenseFailed: 0, sellable: 1 },
+    head: { itemId: 'i', status: 'AVAILABLE', productId: 'p', productName: 'Táo', batchCode: 'L-1', expiresAt: '2026-12-20T00:00:00Z' }, products: [{ productId: 'p', name: 'Táo', count: 3 }] }
+  assert.equal(isLowStock(row), true, 'no belowThreshold: sellable 1 at threshold 2')
+  assert.equal(isLowStock({ ...row, counts: { ...row.counts, sellable: 3 } }), false)
   assert.equal(isLowStock({ ...row, status: 'INACTIVE' }), false)
-  assert.equal(lowStockText({ lowStock: true, stock: row }), 'Sắp hết: còn 1 hộp bán được, ngưỡng 2. Gợi ý nạp 8 hộp lô L-1.')
+  assert.equal(isLowStock({ ...row, belowThreshold: false }), false, 'the backend flag wins')
+  assert.equal(isLowStock({ ...row, counts: { ...row.counts, sellable: 9 }, belowThreshold: true }), true)
+  assert.equal(lowStockText({ lowStock: true, stock: row }), 'Sắp hết: còn 1 hộp bán được, ngưỡng 2. Nạp thêm được 5 hộp tới mức mục tiêu.')
+  assert.equal(lowStockText({ lowStock: true, stock: { ...row, effectiveRefillTarget: 3 } }), 'Sắp hết: còn 1 hộp bán được, ngưỡng 2.')
   assert.equal(lowStockText({ lowStock: false, stock: row }), null)
-  const summary = summaryOfStock(row, 'm', 'now')
+  const summary = summaryOfStock(row, 'm', '2026-12-15T00:00:00Z')
   assert.equal(summary.occupiedCount, 3)
   assert.equal(summary.remainingCapacity, 7)
-  assert.equal(summary.sellableCount, 1)
+  assert.equal(summary.sellableCount, 1, 'read from counts.sellable (L2 of the manual test: was 0)')
   assert.equal(summary.headStatus, 'AVAILABLE')
+  assert.equal(summary.headExpired, false)
+  assert.equal(summaryOfStock(row, 'm', '2026-12-21T00:00:00Z').headExpired, true, 'head past its date at generatedAt')
+})
+
+test('L2 of the manual test: a full column the server counts sellable is "Đang bán"; headReady false and open gates say why not', () => {
+  const slot = { id: 's', slotCode: 'A', capacity: 6, status: 'ACTIVE' }
+  const items = Array.from({ length: 4 }, (_, index) => ({ id: `i${index}`, slotId: 's', status: 'AVAILABLE', expired: false, loadedAt: `2026-12-15T00:0${index}:00Z`, expiresAt: '2026-12-20T00:00:00Z' }))
+  const row = { slotId: 's', slotCode: 'A', capacity: 6, status: 'ACTIVE', effectiveLowStockThreshold: 2, effectiveRefillTarget: 6, belowThreshold: false, lowerOpen: false, upperOpen: false, headReady: true,
+    counts: { available: 4, reserved: 0, expired: 0, dispenseFailed: 0, sellable: 4 }, head: { itemId: 'i0', status: 'AVAILABLE', expiresAt: '2026-12-20T00:00:00Z' } }
+  const build = stockRow => buildColumns([slot], items, { s: { ok: true, summary: summaryOfStock(stockRow, 'm', '2026-12-15T07:09:00Z') } }, { machineStatus: 'ACTIVE', stock: { s: stockRow } })[0]
+  const selling = build(row)
+  assert.equal(selling.selling, true)
+  assert.equal(selling.summary.sellableCount, 4)
+  assert.equal(columnSaleText(selling), 'Đang bán: hộp đáy được bán tiếp theo.')
+  const notReady = build({ ...row, headReady: false, counts: { ...row.counts, sellable: 0 } })
+  assert.equal(notReady.selling, false)
+  assert.match(columnSaleText(notReady), /chưa có hộp ở vị trí bán.*Đưa hộp xuống vị trí bán/)
+  assert.match(columnSaleText(build({ ...row, upperOpen: true, counts: { ...row.counts, sellable: 0 } })), /cổng của ngăn đang mở/)
+  assert.doesNotMatch(columnSaleText(build({ ...row, counts: { ...row.counts, sellable: 0 } })), /có thể đang ngừng bán/, 'no guessing')
 })
 
 // ---- mock
@@ -104,7 +127,7 @@ test('default threshold: ADMIN reads and changes it, STAFF cannot, out of range 
   await assert.rejects(inventorySettingsApi.update({ defaultLowStockThreshold: -1 }), status(400))
   await assert.rejects(inventorySettingsApi.update({ defaultLowStockThreshold: 1.5 }), status(400))
   const map = await slotsApi.stockMap(MACHINE_1)
-  assert.ok(map.slots.filter(slot => slot.status === 'ACTIVE').every(slot => slot.lowStockThreshold === 7), 'slots without their own threshold use the default')
+  assert.ok(map.slots.filter(slot => slot.status === 'ACTIVE').every(slot => slot.effectiveLowStockThreshold === 7), 'slots without their own threshold use the default')
   await signIn(state, 'staff')
   await assert.rejects(inventorySettingsApi.get(), status(403))
   await assert.rejects(inventorySettingsApi.update({ defaultLowStockThreshold: 3 }), status(403))
@@ -120,26 +143,26 @@ test('slot threshold and refill target: saved, used by the stock map, the alert 
   assert.equal(slot.refillTarget, 8)
 
   const map = await slotsApi.stockMap(MACHINE_1)
-  assert.equal(map.machine.id, MACHINE_1)
+  assert.equal(map.machineId, MACHINE_1)
+  assert.ok(map.generatedAt)
   const a2 = map.slots.find(row => row.slotId === A2)
-  assert.equal(a2.lowStockThreshold, 6)
-  assert.equal(a2.refillTarget, 8)
-  assert.equal(a2.sellable, 6)
-  assert.equal(a2.suggestedQty, 8, 'bowls expiring today come out first, then load to the target 8')
-  assert.ok(a2.suggestedBatch?.batchCode, 'FEFO batch of the product')
+  assert.deepEqual([a2.lowStockThreshold, a2.effectiveLowStockThreshold, a2.refillTarget, a2.effectiveRefillTarget], [6, 6, 8, 8])
+  assert.equal(a2.counts.sellable, 6)
+  assert.equal(a2.belowThreshold, true)
   assert.equal(isLowStock(a2), true, '6 sellable at threshold 6')
   const a1 = map.slots.find(row => row.slotId === A1)
-  assert.equal(a1.lowStockThreshold, DEFAULT_LOW_STOCK_THRESHOLD)
+  assert.deepEqual([a1.lowStockThreshold, a1.effectiveLowStockThreshold], [null, DEFAULT_LOW_STOCK_THRESHOLD])
   assert.equal(isLowStock(a1), false)
 
   const alert = await alertsApi.get(ALERT_LOW_A2)
-  assert.deepEqual({ sellable: alert.details.sellable, threshold: alert.details.threshold, suggestedQty: alert.details.suggestedQty }, { sellable: 6, threshold: 6, suggestedQty: 8 })
-  assert.equal(alert.details.batchCode, a2.suggestedBatch.batchCode)
+  assert.deepEqual({ sellable: alert.details.sellable, threshold: alert.details.threshold, suggestedQty: alert.details.suggestedQty }, { sellable: 6, threshold: 6, suggestedQty: 8 },
+    'bowls expiring today come out first, then load to the target 8')
+  assert.ok(alert.details.batchCode, 'FEFO batch of the product')
 
-  // A1: 8 fresh bowls; threshold 8 and target 10 → LOAD 2 in the stock map and the restock suggestions alike.
+  // A1: 8 fresh bowls; threshold 8 and target 10 → LOAD 2 in the restock suggestions.
   await slotsApi.update(MACHINE_1, A1, { capacity: 10, lowStockThreshold: 8, refillTarget: 10 })
   const a1Low = (await slotsApi.stockMap(MACHINE_1)).slots.find(row => row.slotId === A1)
-  assert.equal(a1Low.suggestedQty, 2)
+  assert.equal(lowStockText({ lowStock: isLowStock(a1Low), stock: a1Low }), 'Sắp hết: còn 8 hộp bán được, ngưỡng 8. Nạp thêm được 2 hộp tới mức mục tiêu.')
   const suggestions = await restockApi.suggestions(MACHINE_1)
   const bySlot = slotId => suggestions.slots.find(row => row.slotId === slotId)
   assert.deepEqual([bySlot(A1).suggestedAction, bySlot(A1).suggestedLoadQuantity], ['LOAD', 2])
@@ -147,7 +170,7 @@ test('slot threshold and refill target: saved, used by the stock map, the alert 
 
   const back = await slotsApi.update(MACHINE_1, A2, { capacity: 10, lowStockThreshold: null, refillTarget: null })
   assert.equal(back.lowStockThreshold ?? null, null)
-  assert.equal((await slotsApi.stockMap(MACHINE_1)).slots.find(row => row.slotId === A2).lowStockThreshold, DEFAULT_LOW_STOCK_THRESHOLD)
+  assert.equal((await slotsApi.stockMap(MACHINE_1)).slots.find(row => row.slotId === A2).effectiveLowStockThreshold, DEFAULT_LOW_STOCK_THRESHOLD)
 })
 
 test('the inventory map loads the stock in one call and marks the slots below threshold', async () => {

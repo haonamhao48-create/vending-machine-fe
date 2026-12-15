@@ -13,7 +13,7 @@ import {
   EXPIRED_MESSAGE, MACHINE_REPORT_TYPES, ORDER_REPORT_TYPES, buildOrderReportForm, describeIncidentError, emptyDraft, formLoadProblem, offeredOrderTypes,
   orderReportBody, orderThankYou, orderTokenFromPath, photoLabel, tokenFromPath, validateOrderIncident,
 } from '../src/features/incident/incident.ts'
-import { bankAccountText, confirmRefundBody, reportActions, sameBatchText, validateConfirmRefund, validateDecision } from '../src/admin/customer-reports.ts'
+import { REJECT_OPTIONS, RESOLVE_OPTIONS, bankAccountText, confirmRefundBody, reportActions, sameBatchText, validateConfirmRefund, validateDecision } from '../src/admin/customer-reports.ts'
 import { REFUND_REASONS, refundAccountLines } from '../src/admin/refunds.ts'
 
 const ORDER_1 = '90000000-0000-0000-0000-000000000001' // COMPLETED, machine 01, bowl of SEED-MIXED-01, 2026-11-30 00:00Z
@@ -104,8 +104,12 @@ test('admin rules: actions per report and role; account text; refund needs the t
   assert.match(sameBatchText(2), /2 phản ánh khác/)
   assert.deepEqual(Object.keys(validateConfirmRefund({ transferReference: ' ', note: '' })), ['transferReference'])
   assert.deepEqual(confirmRefundBody({ transferReference: ' FT26334000001 ', note: ' ' }), { transferReference: 'FT26334000001' })
-  assert.deepEqual(Object.keys(validateDecision({ resolution: 'NOT_VALID', note: '' }, ['NOT_VALID', 'SPAM', 'DUPLICATE'])), ['note'])
-  assert.deepEqual(validateDecision({ resolution: 'SPAM', note: '' }, ['NOT_VALID', 'SPAM', 'DUPLICATE']), {})
+  // L1 of the manual test: rejecting offers only SPAM and DUPLICATE, both with a reason (issue #114).
+  assert.deepEqual(REJECT_OPTIONS, ['SPAM', 'DUPLICATE'])
+  assert.deepEqual(Object.keys(validateDecision({ resolution: 'SPAM', note: ' ' }, REJECT_OPTIONS)), ['note'])
+  assert.deepEqual(Object.keys(validateDecision({ resolution: 'NOT_VALID', note: 'x' }, REJECT_OPTIONS)), ['resolution'])
+  assert.deepEqual(validateDecision({ resolution: 'DUPLICATE', note: 'Trùng PA-0001' }, REJECT_OPTIONS), {})
+  assert.deepEqual(validateDecision({ resolution: 'FIXED', note: '' }, ['FIXED']), {}, 'resolving needs no note')
 })
 
 test('refunds: the delivered-order reasons; the account the customer gave comes before the payer', () => {
@@ -226,15 +230,16 @@ test('mock KM-05: report → notification → detail (order, batch, account) →
   await assert.rejects(customerReportsApi.confirmRefund(report.id, { transferReference: 'FT26334000002' }), fails(409))
 })
 
-test('mock KM-05: rejecting as not valid needs the reason', async () => {
+test('mock KM-05: rejecting needs the reason', async () => {
   const state = setup()
   const token = await orderToken(ORDER_1)
   const receipt = await publicReportsApi.orderSubmit(token, buildOrderReportForm(filled({ type: 'WRONG_ITEM' })))
   await signIn(state, 'admin')
   const report = (await customerReportsApi.list({ page: 0, size: 100 })).content.find(row => row.code === receipt.reportCode)
-  await assert.rejects(customerReportsApi.reject(report.id, { resolution: 'NOT_VALID' }), fails(400, error => !!error.fieldErrors?.note))
-  const rejected = await customerReportsApi.reject(report.id, { resolution: 'NOT_VALID', note: 'Camera cho thấy đúng món' })
-  assert.deepEqual([rejected.status, rejected.resolution, rejected.resolutionNote], ['REJECTED', 'NOT_VALID', 'Camera cho thấy đúng món'])
+  await assert.rejects(customerReportsApi.reject(report.id, { resolution: 'SPAM' }), fails(400, error => !!error.fieldErrors?.note))
+  await assert.rejects(customerReportsApi.reject(report.id, { resolution: 'NOT_VALID', note: 'x' }), fails(400), 'NOT_VALID is not a backend value')
+  const rejected = await customerReportsApi.reject(report.id, { resolution: 'DUPLICATE', note: 'Trùng phản ánh trước' })
+  assert.deepEqual([rejected.status, rejected.resolution, rejected.resolutionNote], ['REJECTED', 'DUPLICATE', 'Trùng phản ánh trước'])
   assert.equal((await ordersApi.get(ORDER_1)).status, 'COMPLETED', 'no refund')
 })
 
@@ -256,13 +261,14 @@ test('mock KM-05: "Kiểm tra lô" stops the batch, gives a work order to take i
   assert.equal((await customerReportsApi.get(report.id)).batch.saleBlocked, true)
   const batch = (await batchesApi.list({ page: 0, size: 100 })).content.find(row => row.id === MIXED_BATCH)
   assert.equal(batch.saleBlocked, true)
-  assert.ok(batch.saleBlockedReason)
+  assert.ok(batch.saleBlockReason)
   assert.equal(await mixedOnSale(), 0, 'the kiosk skips bowls of a blocked batch')
 
-  const resumed = await batchesApi.resumeSale(MIXED_BATCH)
+  await assert.rejects(batchesApi.unblockSale(MIXED_BATCH, '  '), fails(400), 'the note is required')
+  const resumed = await batchesApi.unblockSale(MIXED_BATCH, 'Đã kiểm tra, lô bình thường')
   assert.equal(resumed.saleBlocked, false)
   assert.equal(await mixedOnSale(), before)
-  await assert.rejects(batchesApi.resumeSale(MIXED_BATCH), fails(409))
+  await assert.rejects(batchesApi.unblockSale(MIXED_BATCH, 'Lần hai'), fails(409))
 })
 
 test('mock: two spoiled-fruit reports of one batch within 24 hours stop the batch and tell the admins', async () => {
@@ -279,4 +285,14 @@ test('mock: two spoiled-fruit reports of one batch within 24 hours stop the batc
   const report = (await customerReportsApi.list({ page: 0, size: 100 })).content.find(row => row.type === 'SPOILED_FRUIT')
   const detail = await customerReportsApi.get(report.id)
   assert.equal(detail.batch.sameBatchReports.length, 1)
+})
+
+test('X6c: the manual decision cannot close a report as refunded; recording the refund does', () => {
+  assert.deepEqual([...RESOLVE_OPTIONS], ['FIXED', 'NO_ACTION_NEEDED'])
+})
+
+test('BE #134 (X6c): resolve of a failed paid order is 409 REFUND_REQUIRED, explained as “record the refund”', async () => {
+  const { ApiError: Err } = await import('../src/api/client.ts')
+  const { reportActionError, REPORT_REFUND_REQUIRED } = await import('../src/admin/customer-reports.ts')
+  assert.equal(reportActionError(new Err(409, 'REFUND_REQUIRED: the order failed to dispense and is paid')).message, REPORT_REFUND_REQUIRED)
 })

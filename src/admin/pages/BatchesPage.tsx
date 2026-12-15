@@ -3,7 +3,7 @@
 // manufacture time as it is typed. Batches are immutable: no edit and no delete anywhere.
 // ADMIN and STAFF: view (BATCH_READ, route guard) and create (BATCH_CREATE). The loaded figure needs INVENTORY_READ.
 // Đợt 3 (ĐX-7): a batch stopped by "Kiểm tra lô" or by 2 spoiled-fruit reports in 24 h shows "Tạm ngừng bán" (the kiosk
-// skips its bowls); ADMIN sells it again with "Mở bán lại".
+// skips its bowls); ADMIN sells it again with "Mở bán lại" and a reason (POST /product-batches/{id}/unblock-sale, issue #114).
 import { useState } from 'react'
 import { PackagePlus } from 'lucide-react'
 import { ApiError } from '../../api/client.ts'
@@ -13,7 +13,7 @@ import { Button } from '../../components/ui/button.tsx'
 import { FilterBar } from '../../components/ui/filter-bar.tsx'
 import { DateTimeFields } from '../../components/ui/date-time-input.tsx'
 import { FormField } from '../../components/ui/form-field.tsx'
-import { Input, NativeSelect } from '../../components/ui/input.tsx'
+import { Input, NativeSelect, Textarea } from '../../components/ui/input.tsx'
 import { cn } from '../../lib/cn.ts'
 import { expiryState, formatDateTime } from '../../lib/format.ts'
 import { useQueryParams } from '../../lib/router.ts'
@@ -23,7 +23,7 @@ import {
   expiryHint, expiryMin, expiryProblem, loadedView, parseQuantity, readBatchFilters, validateBatch,
 } from '../batches.ts'
 import type { BatchValues, LoadedCount } from '../batches.ts'
-import { Badge, ConfirmDialog, DataTable, FormSheet, PAGE_SIZE, PageHead, Pagination, SelectFilter, useDialog, useForm } from '../kit.tsx'
+import { Badge, DataTable, FormDialog, FormSheet, PAGE_SIZE, PageHead, Pagination, SelectFilter, useDialog, useForm } from '../kit.tsx'
 import type { Column } from '../kit.tsx'
 import { useProductOptions } from '../options.ts'
 import { useApi } from '../useApi.ts'
@@ -57,7 +57,7 @@ function BatchesPage() {
       <span className="font-mono text-[13px] font-medium">{batch.batchCode}</span>
       {batch.saleBlocked && <span className="grid justify-items-start gap-1" data-figure="batch-blocked">
         <span className="rounded-md bg-status-danger px-1.5 py-0.5 text-xs font-medium text-status-danger-foreground">Tạm ngừng bán</span>
-        {batch.saleBlockedReason && <span className="max-w-[28ch] text-xs whitespace-normal text-muted-foreground">{batch.saleBlockedReason}</span>}
+        {batch.saleBlockReason && <span className="max-w-[28ch] text-xs whitespace-normal text-muted-foreground">{batch.saleBlockReason}</span>}
         {canResume && batch.id && <Button type="button" size="sm" variant="outline" className="h-7 max-sm:h-11" aria-label={`Mở bán lại lô ${batch.batchCode ?? ''}`} onClick={() => resume.open(batch)}>Mở bán lại</Button>}
       </span>}
     </span> },
@@ -93,10 +93,29 @@ function BatchesPage() {
     {canSeeStock && !forbidden && <p className="sr-only" role="status">{loaded.loading && ids.length ? 'Đang đếm số hộp đã nạp của các lô…' : ''}</p>}
     {data && <Pagination page={data.page} totalPages={data.totalPages} totalElements={data.totalElements} onPage={next => update({ page: next ? String(next) : undefined })} />}
     {dialog.value && <BatchSheet close={dialog.close} done={state.reload} />}
-    {resume.value && <ConfirmDialog title={`Mở bán lại lô ${resume.value.batchCode ?? ''}?`} confirmLabel="Mở bán lại" close={resume.close} successDescription={null}
-      message="Kiosk bán lại các tô còn trong máy của lô này. Chỉ mở khi đã kiểm tra lô và lấy hết tô hư ra khỏi máy."
-      onConfirm={async () => { await batchesApi.resumeSale(resume.value!.id!); state.reload() }} />}
+    {resume.value && <UnblockDialog batch={resume.value} close={resume.close} done={state.reload} />}
   </>
+}
+
+export const UNBLOCK_NOTE_MAX = 500
+
+/** "Mở bán lại": the backend requires why (1–500 characters, kept in the audit log); a 409 means it is already on sale. */
+function UnblockDialog({ batch, close, done }: { batch: Batch; close: () => void; done: () => void }) {
+  const form = useForm({ note: '' })
+  const note = form.values.note
+  return <FormDialog title={`Mở bán lại lô ${batch.batchCode ?? ''}`} submitLabel="Mở bán lại" close={close} onFieldErrors={form.setErrors}
+    onSubmit={async () => {
+      const text = note.trim()
+      if (!text) form.fail({ note: 'Nhập lý do mở bán lại, ví dụ “Đã kiểm tra, lô bình thường”.' })
+      if (text.length > UNBLOCK_NOTE_MAX) form.fail({ note: `Tối đa ${UNBLOCK_NOTE_MAX} ký tự.` })
+      try { await batchesApi.unblockSale(batch.id!, text) } finally { done() }
+    }}>
+    <p className="mb-3 text-sm text-muted-foreground">Kiosk sẽ bán lại các hộp còn trong máy của lô này. Chỉ mở khi đã kiểm tra lô và đã rút hết hộp hư ra khỏi máy. Lý do được lưu vào nhật ký thao tác.</p>
+    {batch.saleBlockReason && <p className="mb-3 text-sm">Lý do đang ngừng bán: <span className="text-muted-foreground">{batch.saleBlockReason}</span></p>}
+    <FormField label="Lý do mở bán lại" error={form.errors.note} required>
+      <Textarea value={note} maxLength={UNBLOCK_NOTE_MAX} className="max-sm:text-base" onChange={event => form.set('note')(event.target.value)} />
+    </FormField>
+  </FormDialog>
 }
 
 /** "8 / 20 hộp", a bar and what it means; or why the figure is missing. */

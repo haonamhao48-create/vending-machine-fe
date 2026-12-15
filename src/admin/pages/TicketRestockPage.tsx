@@ -35,7 +35,7 @@ import {
   isMaintenanceMissing, machineLock, needsRefresh, runningCommand,
 } from '../maintenance-commands.ts'
 import type { Attempts, Lock } from '../maintenance-commands.ts'
-import { ALL_PAIRS, anyOpen, gateStateText, gatesOf } from '../slot-control.ts'
+import { ALL_PAIRS, anyOpen, gateStateText, gatesOf, openGatesText } from '../slot-control.ts'
 import type { Gate } from '../slot-control.ts'
 import { SlotControl } from '../slot-control-parts.tsx'
 import type { CommandScope } from '../work-order-tasks.ts'
@@ -360,6 +360,7 @@ function OperateStep({ lines, slots, summaries, readOnly, block, control, next }
   const waiting = !!block.running
   return <div className="grid gap-4 text-[14px]">
     <CommandState block={block} readOnly={readOnly} />
+    {open.length > 0 && <p role="status" className="rounded-lg border border-destructive/30 bg-destructive/8 px-3.5 py-2.5 text-[13px] font-medium text-destructive">{openGatesText(open)}</p>}
     {(summaries.error && !summaries.data) ? <ErrorState error={summaries.error} retry={summaries.reload} />
       : columns.map(slotId => {
         const slotLines = lines.filter(line => line.slotId === slotId)
@@ -419,15 +420,15 @@ function CountStep({ ticketId, lines, readOnly, back, saved, reload }: { ticketI
     }
     setPending(false)
     if (!Object.keys(refused).length) {
-      toast.success('Đã ghi số tô đã nạp', { description: `${savedBowls} tô cho ${savedLines} dòng.` })
+      toast.success('Đã ghi số hộp đã nạp', { description: `${savedBowls} hộp cho ${savedLines} dòng.` })
       saved()
       return
     }
     setErrors(refused)
     const left = lines.filter(line => refused[line.id ?? '']).map(line => line.slotCode).join(', ')
     setFailure(savedLines
-      ? `Đã ghi ${savedLines} dòng (${savedBowls} tô); ngăn ${left} chưa ghi được. Sửa số ở ngăn đó rồi bấm lưu lại (dòng đã ghi để trống).`
-      : `Chưa ghi được số tô nào: ngăn ${left} bị từ chối. Sửa theo hướng dẫn dưới từng ngăn rồi bấm lưu lại.`)
+      ? `Đã ghi ${savedLines} dòng (${savedBowls} hộp); ngăn ${left} chưa ghi được. Sửa số ở ngăn đó rồi bấm lưu lại (dòng đã ghi để trống).`
+      : `Chưa ghi được số hộp nào: ngăn ${left} bị từ chối. Sửa theo hướng dẫn dưới từng ngăn rồi bấm lưu lại.`)
     reload()
     if (stale) saved()
   }
@@ -461,7 +462,7 @@ function LineFigures({ line, summary }: { line: RestockLine; summary?: Inventory
     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
       <span className="font-medium">{line.productName}</span>
       <span className={cn('text-[13px]', full ? 'font-medium text-foreground' : 'text-muted-foreground')}>
-        {full ? <><Check aria-hidden="true" className="mr-1 inline size-4 text-primary" />Đã nạp đủ</> : `Còn ${bowls(leftToLoad(line))}`}
+        {full ? <><Check aria-hidden="true" className="mr-1 inline size-4 text-primary" />Đã nạp đủ</> : `Cần nạp ${bowls(leftToLoad(line))}`}
       </span>
     </div>
     <p className="text-[13px] text-muted-foreground">{lineBatchText(line)}</p>

@@ -42,33 +42,13 @@ export type UpdateSlotWithStock = S['UpdateMachineSlotRequest'] & { lowStockThre
 /** MachineSlotResponse of V33: the two stored values (null when not set). */
 export type SlotWithStock = S['MachineSlotResponse'] & { lowStockThreshold?: number | null; refillTarget?: number | null }
 
-/** One slot of GET /machines/{id}/stock-map (one query instead of one summary call per slot). */
-export interface StockMapSlot {
-  slotId: string
-  columnCode: string
-  capacity: number
-  status: S['MachineSlotResponse']['status']
-  product: { id: string; name: string } | null
-  counts: { available: number; reserved: number; expired: number; dispenseFailed: number }
-  /** Bowls the kiosk can sell now (0 while the head is blocked, the slot or machine is not ACTIVE). */
-  sellable: number
-  head: { status: string; expired: boolean } | null
-  lowerOpen: boolean
-  upperOpen: boolean
-  /** Effective threshold: the slot's, else the default of the settings. */
-  lowStockThreshold: number
-  /** Effective refill target: the slot's, else the capacity. */
-  refillTarget: number
-  /** Bowls to bring: refillTarget − bowls present, or refillTarget when the column must be emptied first; 0 = nothing. */
-  suggestedQty: number
-  /** FEFO batch of the same product with enough bowls, if any. */
-  suggestedBatch: { id: string; batchCode: string; expiresAt: string; quantity: number } | null
-}
-export interface StockMap {
-  machine: { id: string; code: string; name: string; status: S['MachineResponse']['status'] }
-  slots: StockMapSlot[]
-  asOf: string
-}
+/**
+ * One slot of GET /machines/{id}/stock-map, as api.yaml has it (issue #110): `counts.sellable`, the effective threshold and
+ * refill target, `belowThreshold`, `headReady` (#118) and the products present. No refill suggestion here: that is
+ * GET /machines/{id}/restock-suggestions.
+ */
+export type StockMapSlot = S['StockMapSlot']
+export type StockMap = S['StockMapResponse']
 
 /** AlertResponse.details of a LOW_STOCK alert (V33). */
 export interface LowStockDetails { sellable: number; threshold: number; suggestedQty: number; productId?: string | null; batchId?: string | null; batchCode?: string | null }

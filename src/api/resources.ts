@@ -122,8 +122,8 @@ export const kioskPairingApi = {
 export const batchesApi = {
   list: (query: Query<'listProductBatches'>, signal?: AbortSignal) => list<Batch>('/product-batches', query, signal),
   create: (body: CreateProductBatchRequestV) => api.post<Batch>('/product-batches', body),
-  /** Đợt 3 (ĐX-7): sell the batch again after "Kiểm tra lô" or the automatic stop (≥ 2 spoiled-fruit reports in 24 h). */
-  resumeSale: (batchId: string) => api.post<Batch>(`/product-batches/${id(batchId)}/resume-sale`),
+  /** Issue #114: sell the batch again after "Kiểm tra lô" or the automatic stop; `note` (why, 1–500 characters) is required and audited. */
+  unblockSale: (batchId: string, note: string) => api.post<Batch>(`/product-batches/${id(batchId)}/unblock-sale`, { note }),
 }
 
 export const inventoryApi = {
@@ -523,7 +523,7 @@ export const publicReportsApi = {
 
 // Management side: CUSTOMER_REPORT_READ lists and reads (STAFF: only reports of work orders assigned to them, others
 // 404; contact always masked); CUSTOMER_REPORT_MANAGE (ADMIN) sees the full contact and reviews, resolves, rejects.
-export type CustomerReport = Omit<S['CustomerReportSummaryResponse'], 'type' | 'resolution'> & { type?: ReportType; resolution?: NonNullable<S['CustomerReportSummaryResponse']['resolution']> | 'NOT_VALID' }
+export type CustomerReport = Omit<S['CustomerReportSummaryResponse'], 'type' | 'resolution'> & { type?: ReportType; resolution?: NonNullable<S['CustomerReportSummaryResponse']['resolution']> }
 export type CustomerReportDetail = CustomerReportDetailV33
 export type CustomerReportListQuery = Query<'listCustomerReports'>
 export type ReportDecisionBody = S['ReportDecisionRequest']

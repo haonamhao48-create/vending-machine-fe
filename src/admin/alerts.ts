@@ -3,7 +3,7 @@
 // AlertSeverity and AlertStatus. The list has no sort parameter (CRITICAL, WARNING, INFO, then newest first) and without
 // `status` returns only the alerts not yet RESOLVED; `status` selects exactly one status. A backend without the path
 // (404) still reads as "no data yet" and stops the bell (alertsAvailability).
-import { ApiError } from '../api/client.ts'
+import { ApiError, hasErrorCode } from '../api/client.ts'
 import type { Alert, AlertListQuery, CreateWorkOrderFromAlertBody, ResolveAlertBody } from '../api/resources.ts'
 import { dateRangeToInstants, formatDateTime, localDateTimeToInstant } from '../lib/format.ts'
 import { oneOf, uuidParam } from '../lib/table-query.ts'
@@ -266,7 +266,7 @@ export function alertWorkOrderBody(values: AlertWorkOrderValues): CreateWorkOrde
  */
 export function workOrderError(error: unknown): unknown {
   if (!(error instanceof ApiError) || error.status !== 409) return error
-  if (/ALERT_ALREADY_HANDLED/.test(error.message) || !/resolved/i.test(error.message)) {
+  if (hasErrorCode(error, 'ALERT_ALREADY_HANDLED') || !(hasErrorCode(error, 'ALERT_RESOLVED') || /resolved/i.test(error.message))) {
     const code = error.message.match(/work order (WO-[A-Z0-9-]+)/)?.[1]
     return new ApiError(409, `Cảnh báo này đã có phiếu công việc${code ? ` ${code}` : ''} chưa hoàn tất nên không mở thêm phiếu. Trang đã được tải lại; mở phiếu đó ở mục Xử lý.`, error.fieldErrors)
   }

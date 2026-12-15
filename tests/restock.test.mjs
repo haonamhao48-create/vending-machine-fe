@@ -18,7 +18,7 @@ import { createAttempts, sendMaintenanceCommand } from '../src/admin/maintenance
 import {
   NEW_LINE, RESTOCK_NOT_ASSIGNEE, RESTOCK_STALE, VARIANCE_REQUIRED, bowls, columnState, columnText, defaultQuantity, describeCompleteError, describeLineLoadError,
   describePlanError, differenceText, leftToLoad, lineInputBody, manualRestockLines, planConflictText, lineLoadBody, linkedAttention, openGates, reconcile, removedText, restockCompleteBody, restockPath,
-  restockStep, shownStep, stepProgress, stepState, suggestionText, updateLineBody, validateLine, varianceField, typedLoad, lineBatchText,
+  restockStep, shownStep, stepProgress, stepState, suggestedProductOf, suggestionText, updateLineBody, validateLine, varianceField, typedLoad, lineBatchText,
   freeSpaceOf, loadOverFreeText, planLimitOf, planLimitText, removalRequiredText, removalTaskText,
 } from '../src/admin/restock.ts'
 
@@ -96,7 +96,7 @@ test('shown step: operate → count → reconcile while IN_PROGRESS; counts and 
   assert.equal(shownStep('reconcile', 'reconcile', 2), 'operate')
   assert.equal(shownStep('start', 'count'), 'start')
   assert.equal(shownStep('done', 'count'), 'done')
-  assert.deepEqual(stepProgress('count'), { index: 3, total: 4, label: 'Nhập số tô đã nạp' })
+  assert.deepEqual(stepProgress('count'), { index: 3, total: 4, label: 'Nhập số hộp đã nạp' })
   assert.deepEqual(['start', 'operate', 'count', 'reconcile'].map(key => stepState(key, 'count')), ['done', 'done', 'current', 'todo'])
   assert.equal(typedLoad(''), 0)
   assert.equal(typedLoad(' 6 '), 6)
@@ -121,6 +121,11 @@ test('old bowls of a column in words; bowls removed by reason; linked command ne
   assert.deepEqual(openGates([{ id: 'a', upperOpen: true, lowerOpen: false }, { id: 'b', upperOpen: false }, { id: 'c', upperOpen: true, lowerOpen: true }]).map(slot => slot.id), ['a'])
   assert.equal(suggestionText({ slotCode: 'B1', currentProduct: { name: 'Mango' }, suggestedAction: 'EMPTY_THEN_LOAD', suggestedLoadQuantity: 10, expiredCount: 2 }), 'Ngăn B1 · Mango: xả ngăn (2 hộp hết hạn, sắp hết hạn hoặc nhả lỗi) rồi nạp 10 hộp')
   assert.equal(suggestionText({ slotCode: 'A1', suggestedAction: 'NONE' }), 'Ngăn A1 · chưa rõ sản phẩm: không cần nạp')
+  // L3 of the manual test (issue #110): an empty column has no currentProduct but suggests the last product it held.
+  assert.equal(suggestionText({ slotCode: 'A2', currentProduct: null, suggestedProduct: { id: 'p', name: 'Táo' }, suggestedAction: 'LOAD', suggestedLoadQuantity: 6 }), 'Ngăn A2 · Táo: nạp thêm 6 hộp')
+  assert.equal(suggestedProductOf({ currentProduct: { id: 'old' }, suggestedProduct: { id: 'new' } }).id, 'new')
+  assert.equal(suggestedProductOf({ currentProduct: { id: 'old' } }).id, 'old', 'older backend without suggestedProduct')
+  assert.equal(suggestedProductOf({ currentProduct: null, suggestedProduct: null }), undefined)
 })
 
 test('quantity: default = rest of the plan capped by free places and batch; load body with acknowledgeExpiryInversion only when confirmed', () => {
@@ -356,7 +361,7 @@ test('#130 helpers: plan limit from the slot stock and the removal task, texts, 
   assert.equal(removalTaskText({ removalTask: null }), undefined)
   const open = removalTaskText({ removalTask: { taskId: 't', type: 'EMPTY_COLUMN', status: 'OPEN', expectedCount: 7 } })
   assert.equal(open.open, true)
-  assert.match(open.text, /Xả ngăn trước khi nạp: chưa xong \(hệ thống ghi nhận 7 tô/)
+  assert.match(open.text, /Xả ngăn trước khi nạp: chưa xong \(hệ thống ghi nhận 7 hộp/)
   assert.equal(removalTaskText({ removalTask: { taskId: 't', type: 'REMOVE_EXPIRED', status: 'DONE', expectedCount: null } }).open, false)
   assert.match(removalTaskText({ removalTask: { taskId: 't', type: 'EMPTY_COLUMN', status: 'SKIPPED', expectedCount: null } }).text, /bỏ qua/)
   const shown = describeLineLoadError(new ApiError(409, 'REMOVAL_RESULT_REQUIRED: record the result first', { taskId: 'task-1' }), 2, { slotCode: 'B1' })
@@ -399,6 +404,6 @@ test('#130 mock: a column not emptied in the work order plans only its free spac
 })
 
 test('#130 load above the free space: the count step explains it before sending', () => {
-  assert.equal(loadOverFreeText('A', 5), 'Ngăn A chỉ còn 5 hộp chỗ trống: nhập tối đa 5. Nếu thực tế ngăn còn chỗ, kiểm tra lại số tô đã ghi khi xả ngăn.')
+  assert.equal(loadOverFreeText('A', 5), 'Ngăn A chỉ còn 5 hộp chỗ trống: nhập tối đa 5. Nếu thực tế ngăn còn chỗ, kiểm tra lại số hộp đã ghi khi xả ngăn.')
   assert.match(loadOverFreeText(undefined, 0), /^Ngăn đã đầy theo hệ thống/)
 })

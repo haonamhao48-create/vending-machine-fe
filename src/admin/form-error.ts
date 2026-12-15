@@ -1,8 +1,8 @@
 // How a failed form submit is shown: errors beside the fields and/or one form-level message. Pure, so it is unit-tested.
-import { ApiError } from '../api/client.ts'
+import { ApiError, errorCodeOf } from '../api/client.ts'
 import { fieldMessageVi, INVALID_REQUEST } from '../api/field-errors.ts'
 
-export { fieldMessageVi, INVALID_REQUEST, listFieldOf, normalizeFieldErrors, normalizeFieldKey } from '../api/field-errors.ts'
+export { fieldMessageVi, INVALID_REQUEST, listFieldOf, normalizeFieldErrors, normalizeFieldKey, restockCapacityText, unmatchedFieldText } from '../api/field-errors.ts'
 
 export const CHECK_FIELDS = 'Vui lòng kiểm tra các trường được đánh dấu.'
 
@@ -46,7 +46,7 @@ export function describeFormFailure(error: unknown, fields?: readonly string[]):
   return { message: error instanceof Error ? error.message : 'Đã xảy ra lỗi. Vui lòng thử lại.' }
 }
 
-/** Code of a business 409 of the backend (`CODE: message`, e.g. STALE_VERSION), or undefined. */
+/** Code of a business error of the backend: the B5 `code` field, else the `CODE: message` prefix (e.g. STALE_VERSION). */
 export function errorCode(error: unknown): string | undefined {
-  return error instanceof ApiError ? /^([A-Z][A-Z0-9_]{2,}):/.exec(error.message)?.[1] : undefined
+  return errorCodeOf(error)
 }

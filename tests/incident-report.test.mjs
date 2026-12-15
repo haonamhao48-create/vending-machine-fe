@@ -69,7 +69,7 @@ test('required fields change with the type; contact for money and quality; conse
   assert.deepEqual(validateIncident(draft({ type: 'PAID_NOT_RECEIVED', orderCode: ' ord-20261109-ab12cd34 ', description: 'Không ra hàng', contactEmail: 'An@Example.com' })), {})
   // Spoiled fruit: a photo of the bowl is mandatory (ko, 2026-12-12).
   assert.deepEqual(Object.keys(validateIncident(draft({ type: 'SPOILED_FRUIT', contactPhone: '0912345678' }))), ['description', 'photos'])
-  assert.match(validateIncident(draft({ type: 'SPOILED_FRUIT', contactPhone: '0912345678', description: 'Dưa bị dập' })).photos, /ảnh tô trái cây bị hư/)
+  assert.match(validateIncident(draft({ type: 'SPOILED_FRUIT', contactPhone: '0912345678', description: 'Dưa bị dập' })).photos, /ảnh hộp trái cây bị hư/)
   assert.deepEqual(validateIncident(draft({ type: 'SPOILED_FRUIT', contactPhone: '0912345678', description: 'Dưa bị dập', photos: [file(png(), 'hu.png', 'image/png')] })), {})
   assert.deepEqual(Object.keys(validateIncident(draft({ type: 'MACHINE_FAULT' }))), ['description'])
   assert.deepEqual(validateIncident(draft({ type: 'MACHINE_FAULT', description: 'Màn hình đen' })), {})

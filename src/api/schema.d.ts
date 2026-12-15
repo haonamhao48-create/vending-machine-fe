@@ -13,7 +13,7 @@ export interface paths {
         };
         /**
          * List append-only per-item inventory history
-         * @description ADMIN or STAFF. DB pagination page0/size20/max100, createdAt,desc with UUID tie-break; optional exact filters; issue #124: stock movements only (LOAD, SALE, EXPIRE, REMOVE, ADJUSTMENT; type RESERVE / RETURN: 400). N loaded boxes produce N LOAD rows sharing referenceId. Snapshot location/actor/status/reason returned, nullable for legacy rows; each row represents one box. No history mutation endpoints.
+         * @description ADMIN or STAFF. Issue #136: Staff (without WORK_ORDER_READ_ALL) reads only machines of their ASSIGNED / ACCEPTED / IN_PROGRESS work orders: another machine (or its item) is 404 (not found), lists without machineId are filtered to those machines (none: empty). DB pagination page0/size20/max100, createdAt,desc with UUID tie-break; optional exact filters; issue #124: stock movements only (LOAD, SALE, EXPIRE, REMOVE, ADJUSTMENT; type RESERVE / RETURN: 400). N loaded boxes produce N LOAD rows sharing referenceId. Snapshot location/actor/status/reason returned, nullable for legacy rows; each row represents one box. No history mutation endpoints.
          */
         get: operations["listInventoryTransactions"];
         put?: never;
@@ -33,7 +33,7 @@ export interface paths {
         };
         /**
          * Get physical item details
-         * @description ADMIN or STAFF. Safe item/batch/product/location DTO, including historical SOLD/REMOVED and legacy off-machine items. UTC expiry and derived expired flag; no recursive entities or credentials.
+         * @description ADMIN or STAFF. Issue #136: Staff (without WORK_ORDER_READ_ALL) reads only machines of their ASSIGNED / ACCEPTED / IN_PROGRESS work orders: another machine (or its item) is 404 (not found), lists without machineId are filtered to those machines (none: empty). Safe item/batch/product/location DTO, including historical SOLD/REMOVED and legacy off-machine items. UTC expiry and derived expired flag; no recursive entities or credentials.
          */
         get: operations["getInventory"];
         put?: never;
@@ -53,7 +53,7 @@ export interface paths {
         };
         /**
          * List/filter physical inventory
-         * @description ADMIN or STAFF. Combined exact machine/slot/batch/status filters and optional batch-time expired filter (all statuses). Unknown filter IDs produce empty pages. Database pagination page0/size20/max100 with to-one graph, no collection paging. One approved sort id/status/loadedAt/createdAt/updatedAt, default createdAt,desc plus UUID ascending tie-break. Legacy off-machine rows supported.
+         * @description ADMIN or STAFF. Issue #136: Staff (without WORK_ORDER_READ_ALL) reads only machines of their ASSIGNED / ACCEPTED / IN_PROGRESS work orders: another machine (or its item) is 404 (not found), lists without machineId are filtered to those machines (none: empty). Combined exact machine/slot/batch/status filters and optional batch-time expired filter (all statuses). Unknown filter IDs produce empty pages. Database pagination page0/size20/max100 with to-one graph, no collection paging. One approved sort id/status/loadedAt/createdAt/updatedAt, default createdAt,desc plus UUID ascending tie-break. Legacy off-machine rows supported.
          */
         get: operations["listInventory"];
         put?: never;
@@ -73,7 +73,7 @@ export interface paths {
         };
         /**
          * List inventory in a machine
-         * @description ADMIN or STAFF. Existing machine required. Database page scoped through item slot FK to machine, including retained historical locations. Default createdAt,desc with UUID tie-break.
+         * @description ADMIN or STAFF. Issue #136: Staff (without WORK_ORDER_READ_ALL) reads only machines of their ASSIGNED / ACCEPTED / IN_PROGRESS work orders: another machine (or its item) is 404 (not found), lists without machineId are filtered to those machines (none: empty). Existing machine required. Database page scoped through item slot FK to machine, including retained historical locations. Default createdAt,desc with UUID tie-break.
          */
         get: operations["listMachineInventory"];
         put?: never;
@@ -93,7 +93,7 @@ export interface paths {
         };
         /**
          * Get physical/available/sellable slot counts
-         * @description ADMIN or STAFF. Scoped machine/slot validation. DB aggregates at asOf, no stock counters: occupied includes AVAILABLE/RESERVED/EXPIRED/DISPENSE_FAILED; available requires AVAILABLE+unexpired; sellable additionally ACTIVE product/machine/slot. ExpiredCount includes physically present boxes with past batch expiry or EXPIRED status. Remaining capacity=max(0,capacity-occupied). headStatus/headExpired describe the slot head (bottom bowl, dispensed next: earliest loadedAt, tie-break id); a head that is not AVAILABLE and unexpired blocks the whole column for ordering. Counts and head share one REPEATABLE READ snapshot.
+         * @description ADMIN or STAFF. Issue #136: Staff (without WORK_ORDER_READ_ALL) reads only machines of their ASSIGNED / ACCEPTED / IN_PROGRESS work orders: another machine (or its item) is 404 (not found), lists without machineId are filtered to those machines (none: empty). Scoped machine/slot validation. DB aggregates at asOf, no stock counters: occupied includes AVAILABLE/RESERVED/EXPIRED/DISPENSE_FAILED; available requires AVAILABLE+unexpired; sellable additionally ACTIVE product/machine/slot. ExpiredCount includes physically present boxes with past batch expiry or EXPIRED status. Remaining capacity=max(0,capacity-occupied). headStatus/headExpired describe the slot head (bottom bowl, dispensed next: earliest loadedAt, tie-break id); a head that is not AVAILABLE and unexpired blocks the whole column for ordering. Counts and head share one REPEATABLE READ snapshot.
          */
         get: operations["getSlotInventorySummary"];
         put?: never;
@@ -113,7 +113,7 @@ export interface paths {
         };
         /**
          * List inventory in a scoped slot
-         * @description ADMIN or STAFF. Machine must exist and slot must belong to it; cross-machine slot returns404. Database page including retained historical locations. Default createdAt,desc with UUID tie-break.
+         * @description ADMIN or STAFF. Issue #136: Staff (without WORK_ORDER_READ_ALL) reads only machines of their ASSIGNED / ACCEPTED / IN_PROGRESS work orders: another machine (or its item) is 404 (not found), lists without machineId are filtered to those machines (none: empty). Machine must exist and slot must belong to it; cross-machine slot returns404. Database page including retained historical locations. Default createdAt,desc with UUID tie-break.
          */
         get: operations["listSlotInventory"];
         put?: never;
@@ -155,7 +155,7 @@ export interface paths {
         put?: never;
         /**
          * Record a bowl taken out by hand (Staff or Admin, work order)
-         * @description INVENTORY_REMOVE_EXECUTE (Staff or Admin), under an IN_PROGRESS work order of the bowl's machine, by its assignee or a manager (WORK_ORDER_MANAGE, issue #104); the history row keeps who did it (workOrderId missing: 400 WORK_ORDER_REQUIRED; neither: 404; other machine: 409 WORK_ORDER_OTHER_MACHINE; not IN_PROGRESS: 409 WORK_ORDER_NOT_IN_PROGRESS). AVAILABLE, EXPIRED or DISPENSE_FAILED -> REMOVED with removedAt; other states 409. Stock corrections without moving a gate (issue #118). A DISPENSE_FAILED bowl may be handed to the customer of its order instead (handedToCustomer, issue #116): -> SOLD, one SALE history row, order COMPLETED. Locks Slot then Item, preserves last location and original batch quantity. One atomic REMOVE history row stores actor, reason, the reference and before/after status snapshots. No deletion or arbitrary status changes. Issue #93: the bowl must be in an OPEN task of the work order on its slot (409 OPERATION_NOT_IN_TASKS); the task gives the default reason (issue #118; OTHER needs a note), is the history reference and counts the removal. Work orders started before tasks existed keep the free reason and the work order as reference.
+         * @description INVENTORY_REMOVE_EXECUTE (Staff or Admin), under an IN_PROGRESS work order of the bowl's machine, by its assignee only (issue #132); the history row keeps who did it (workOrderId missing: 400 WORK_ORDER_REQUIRED; another caller: 403 NOT_ASSIGNEE for another caller who can see the work order (an Administrator reassigns it to themself to take over), 404 for one who cannot; other machine: 409 WORK_ORDER_OTHER_MACHINE; not IN_PROGRESS: 409 WORK_ORDER_NOT_IN_PROGRESS). AVAILABLE, EXPIRED or DISPENSE_FAILED -> REMOVED with removedAt; other states 409. Stock corrections without moving a gate (issue #118). A DISPENSE_FAILED bowl may be handed to the customer of its order instead (handedToCustomer, issue #116): -> SOLD, one SALE history row, order COMPLETED. Locks Slot then Item, preserves last location and original batch quantity. One atomic REMOVE history row stores actor, reason, the reference and before/after status snapshots. No deletion or arbitrary status changes. Issue #93: the bowl must be in an OPEN task of the work order on its slot (409 OPERATION_NOT_IN_TASKS); the task gives the default reason (issue #118; OTHER needs a note), is the history reference and counts the removal. Work orders started before tasks existed keep the free reason and the work order as reference.
          */
         post: operations["removeInventory"];
         delete?: never;
@@ -593,7 +593,7 @@ export interface paths {
         };
         /**
          * List and filter orders
-         * @description ADMIN or STAFF. Database pagination page0/size20/max100. Filters combine: status, machineId, createdFrom (inclusive), createdTo (exclusive), search (literal case-insensitive substring of orderCode), discounted (issue #61). Approved sorts createdAt (default desc), totalAmount, orderCode, each with a UUID tie-break.
+         * @description ADMIN or STAFF. Issue #136: Staff (without WORK_ORDER_READ_ALL) only with machineId of a machine of their ASSIGNED / ACCEPTED / IN_PROGRESS work orders and status=DISPENSE_FAILED (the jammed orders to hand over); otherwise 403 ORDER_SCOPE_RESTRICTED. Database pagination page0/size20/max100. Filters combine: status, machineId, createdFrom (inclusive), createdTo (exclusive), search (literal case-insensitive substring of orderCode), discounted (issue #61). Approved sorts createdAt (default desc), totalAmount, orderCode, each with a UUID tie-break.
          */
         get: operations["listOrders"];
         put?: never;
@@ -693,7 +693,7 @@ export interface paths {
         };
         /**
          * Get order details
-         * @description ADMIN or STAFF. Items with immutable price snapshots and the physical-bowl allocations of each line (slot code, batch code and expiry, status).
+         * @description ADMIN or STAFF. Issue #136: Staff only for an order of a machine of their open work orders that is DISPENSE_FAILED or that they handed over by hand; otherwise 404. Items with immutable price snapshots and the physical-bowl allocations of each line (slot code, batch code and expiry, status).
          */
         get: operations["getOrder"];
         put?: never;
@@ -1099,7 +1099,7 @@ export interface paths {
         put?: never;
         /**
          * Send a maintenance command to one column
-         * @description MAINTENANCE_COMMAND_EXECUTE (Staff or Admin): workOrderId required, the caller must be the assignee or a manager (WORK_ORDER_MANAGE, issue #104) of that IN_PROGRESS work order of this machine (missing: 400 WORK_ORDER_REQUIRED; neither: 404; other machine: 409 WORK_ORDER_OTHER_MACHINE; not IN_PROGRESS: 409 WORK_ORDER_NOT_IN_PROGRESS). The machine is in MAINTENANCE and online, without an unfinished maintenance or running dispense command. OPEN_LOWER, CLOSE_LOWER, OPEN_ALL, CLOSE_ALL and FEED_ONE need firmware 0.5.0 (409 FIRMWARE_UNSUPPORTED). Opening: the gates it moves are closed, no bowl of the column is RESERVED, no other column has its lower gate open (409 GATES_OPEN), and an OPEN task of the work order on this slot allows it (REFILL or a restock line: OPEN_UPPER; REMOVE: OPEN_ALL, OPEN_LOWER; CLEAR_JAM: OPEN_LOWER), else 409 OPERATION_NOT_IN_TASKS. FEED_ONE: both gates closed, at least one bowl; also without a task while the selling position is empty. Closing is always allowed and says what was done: CLOSE_LOWER removedCount (0 or 1) or handedToCustomer, CLOSE_ALL removedCount, CLOSE_UPPER loads per restock line. The sensor count is only compared (countMismatch). Same Idempotency-Key and body: 200 with the existing command; same key, other body: 409 IDEMPOTENCY_KEY_REUSED.
+         * @description MAINTENANCE_COMMAND_EXECUTE (Staff or Admin): workOrderId required, the caller must be the assignee (issue #132) of that IN_PROGRESS work order of this machine (missing: 400 WORK_ORDER_REQUIRED; another caller: 403 NOT_ASSIGNEE for another caller who can see the work order (an Administrator reassigns it to themself to take over), 404 for one who cannot; other machine: 409 WORK_ORDER_OTHER_MACHINE; not IN_PROGRESS: 409 WORK_ORDER_NOT_IN_PROGRESS). The machine is in MAINTENANCE and online, without an unfinished maintenance or running dispense command. OPEN_LOWER, CLOSE_LOWER, OPEN_ALL, CLOSE_ALL and FEED_ONE need firmware 0.5.0 (409 FIRMWARE_UNSUPPORTED). Opening: the gates it moves are closed, no bowl of the column is RESERVED, no other column has its lower gate open (409 GATES_OPEN), and an OPEN task of the work order on this slot allows it (REFILL or a restock line: OPEN_UPPER; REMOVE: OPEN_ALL, OPEN_LOWER; CLEAR_JAM: OPEN_LOWER), else 409 OPERATION_NOT_IN_TASKS. FEED_ONE: both gates closed, at least one bowl; also without a task while the selling position is empty. Closing is always allowed and says what was done: CLOSE_LOWER removedCount (0 or 1) or handedToCustomer, CLOSE_ALL removedCount, CLOSE_UPPER loads per restock line. The sensor count is only compared (countMismatch). Same Idempotency-Key and body: 200 with the existing command; same key, other body: 409 IDEMPOTENCY_KEY_REUSED.
          */
         post: operations["createMaintenanceCommand"];
         delete?: never;
@@ -1179,7 +1179,7 @@ export interface paths {
         put?: never;
         /**
          * Reconcile an uncertain maintenance command
-         * @description MAINTENANCE_COMMAND_EXECUTE (Staff or Admin). Issues #89, #104: a command made under a work order is reconciled by that work order's assignee or a manager (WORK_ORDER_MANAGE) while it is IN_PROGRESS (another user: 404; other status: 409 WORK_ORDER_NOT_IN_PROGRESS); a command without work order, or whose work order is DONE or CANCELLED, by any holder of the permission. Only NEEDS_RECONCILIATION (aborted, no result in time, head changed). DONE applies the effect (409 EFFECT_NOT_POSSIBLE when the head bowl is no longer the target); NOT_DONE changes nothing. Both end RECONCILED with an audit_logs row; a second reconcile is 409 NOT_RECONCILABLE.
+         * @description MAINTENANCE_COMMAND_EXECUTE (Staff or Admin). Issues #89, #132: a command made under a work order is reconciled by that work order's assignee while it is IN_PROGRESS (another user: 403 NOT_ASSIGNEE when they can see the work order, else 404; other status: 409 WORK_ORDER_NOT_IN_PROGRESS); a command without work order, or whose work order is DONE or CANCELLED, by any holder of the permission. Only NEEDS_RECONCILIATION (aborted, no result in time, head changed). DONE applies the effect (409 EFFECT_NOT_POSSIBLE when the head bowl is no longer the target); NOT_DONE changes nothing. Both end RECONCILED with an audit_logs row; a second reconcile is 409 NOT_RECONCILABLE.
          */
         post: operations["reconcileMaintenanceCommand"];
         delete?: never;
@@ -1327,7 +1327,7 @@ export interface paths {
         put?: never;
         /**
          * Add a note
-         * @description WORK_ORDER_EXECUTE, assignee (or Admin); unfinished work orders only.
+         * @description WORK_ORDER_EXECUTE: the assignee, or a holder of WORK_ORDER_MANAGE (issue #132); unfinished work orders only.
          */
         post: operations["addWorkOrderNote"];
         delete?: never;
@@ -1511,7 +1511,7 @@ export interface paths {
         put?: never;
         /**
          * Load bowls against a restock line
-         * @description Issue #128: the line's batch is loaded: the chosen one (another batchId: 409 BATCH_NOT_LINE_BATCH; none sent: the chosen one), else the batch sent, else the FEFO default (none: 409 BATCH_REQUIRED). May be called many times (adds up). RESTOCK_EXECUTE, assignee (or Admin) of the IN_PROGRESS RESTOCK work order. Batch of the line's product, valid beyond the reservation hold; slot ACTIVE or ERROR; capacity and the batch's declared quantity; a batch expiring earlier than bowls already in the column is 409 EXPIRY_INVERSION unless acknowledged. Issue #130: while the column's removal task (EMPTY_COLUMN, REMOVE_EXPIRED or REMOVE_DAMAGED) is OPEN: 409 REMOVAL_RESULT_REQUIRED with fieldErrors.taskId (before the capacity check); record its result first. Creates AVAILABLE bowls with strictly increasing loaded_at and LOAD history referencing the line.
+         * @description Issue #128: the line's batch is loaded: the chosen one (another batchId: 409 BATCH_NOT_LINE_BATCH; none sent: the chosen one), else the batch sent, else the FEFO default (none: 409 BATCH_REQUIRED). May be called many times (adds up). RESTOCK_EXECUTE, the assignee (issue #132; another caller: 403 NOT_ASSIGNEE or 404) of the IN_PROGRESS RESTOCK work order. Batch of the line's product, valid beyond the reservation hold; slot ACTIVE or ERROR; capacity and the batch's declared quantity; a batch expiring earlier than bowls already in the column is 409 EXPIRY_INVERSION unless acknowledged. Issue #130: while the column's removal task (EMPTY_COLUMN, REMOVE_EXPIRED or REMOVE_DAMAGED) is OPEN: 409 REMOVAL_RESULT_REQUIRED with fieldErrors.taskId (before the capacity check); record its result first. Creates AVAILABLE bowls with strictly increasing loaded_at and LOAD history referencing the line.
          */
         post: operations["loadRestockLine"];
         delete?: never;
@@ -1679,7 +1679,7 @@ export interface paths {
         put?: never;
         /**
          * Create the plan's work order now
-         * @description MAINTENANCE_PLAN_MANAGE. The current occurrence regardless of lead days. 409 MAINTENANCE_PLAN_INACTIVE, PLAN_HAS_OPEN_WORK_ORDER, OCCURRENCE_ALREADY_GENERATED or MACHINE_INACTIVE.
+         * @description MAINTENANCE_PLAN_MANAGE. The current occurrence regardless of lead days. 409 MAINTENANCE_PLAN_INACTIVE, PLAN_HAS_OPEN_WORK_ORDER, OCCURRENCE_ALREADY_GENERATED (a work order of the occurrence that is not CANCELLED) or MACHINE_INACTIVE. Issue #134: an occurrence whose work order was cancelled (lastGenerationNote OCCURRENCE_CANCELLED) is generated again, for the same scheduledFor.
          */
         post: operations["generateMaintenancePlanWorkOrder"];
         delete?: never;
@@ -1919,7 +1919,7 @@ export interface paths {
         put?: never;
         /**
          * Resolve a report
-         * @description CUSTOMER_REPORT_MANAGE (ADMIN). resolution FIXED, NO_ACTION_NEEDED or REFUNDED; RESOLVED is final (409 REPORT_ALREADY_CLOSED). Audited. Recording a refund for the order (POST /payments/{id}/refund) resolves its open reports as REFUNDED automatically.
+         * @description CUSTOMER_REPORT_MANAGE (ADMIN). resolution FIXED or NO_ACTION_NEEDED (issue #134: REFUNDED is 400 fieldErrors.resolution, it is set only by a recorded refund, POST /customer-reports/{id}/confirm-refund). A report whose order failed to dispense, is paid and not refunded (and the bowl was not handed over) is 409 REFUND_REQUIRED. RESOLVED is final (409 REPORT_ALREADY_CLOSED). Audited. Recording a refund for the order (POST /payments/{id}/refund) resolves its open reports as REFUNDED automatically.
          */
         post: operations["resolveCustomerReport"];
         delete?: never;
@@ -2311,7 +2311,7 @@ export interface paths {
         put?: never;
         /**
          * Tick or untick a checklist item
-         * @description WORK_ORDER_EXECUTE, assignee (or Admin), work order IN_PROGRESS (409 WORK_ORDER_NOT_IN_PROGRESS). `checked` true ticks (who and when are recorded), false unticks; optional note. Unticking is allowed until the check-out.
+         * @description WORK_ORDER_EXECUTE, the assignee (issue #132; another caller: 403 NOT_ASSIGNEE or 404), work order IN_PROGRESS (409 WORK_ORDER_NOT_IN_PROGRESS). `checked` true ticks (who and when are recorded), false unticks; optional note. Unticking is allowed until the check-out.
          */
         post: operations["checkWorkOrderChecklistItem"];
         delete?: never;
@@ -2335,7 +2335,7 @@ export interface paths {
         put?: never;
         /**
          * Attach a photo to a work order
-         * @description WORK_ORDER_EXECUTE, assignee (or Admin), work order IN_PROGRESS (409 WORK_ORDER_NOT_IN_PROGRESS). multipart/form-data: `file` (JPEG or PNG by content, at most 10 MB and 25 megapixels), `phase` (AT_MACHINE = the machine with its code sticker / screen, taken on site; BEFORE; AFTER; CHECKLIST with `checklistItemId`), optional `caption` (at most 300 characters). The photo goes through the media pipeline (orientation applied, EXIF / GPS removed, resized, thumbnail) into the private container; the EXIF capture time is kept. The photos of the check-in and check-out come with those requests, not here. At most 15 photos per work order (409 EVIDENCE_LIMIT_REACHED), 30 uploads per user per minute (429). Phone camera: <input type="file" accept="image/*" capture="environment">.
+         * @description WORK_ORDER_EXECUTE, the assignee (issue #132; another caller: 403 NOT_ASSIGNEE or 404), work order IN_PROGRESS (409 WORK_ORDER_NOT_IN_PROGRESS). multipart/form-data: `file` (JPEG or PNG by content, at most 10 MB and 25 megapixels), `phase` (AT_MACHINE = the machine with its code sticker / screen, taken on site; BEFORE; AFTER; CHECKLIST with `checklistItemId`), optional `caption` (at most 300 characters). The photo goes through the media pipeline (orientation applied, EXIF / GPS removed, resized, thumbnail) into the private container; the EXIF capture time is kept. The photos of the check-in and check-out come with those requests, not here. At most 15 photos per work order (409 EVIDENCE_LIMIT_REACHED), 30 uploads per user per minute (429). Phone camera: <input type="file" accept="image/*" capture="environment">.
          */
         post: operations["uploadWorkOrderAttachment"];
         delete?: never;
@@ -2356,7 +2356,7 @@ export interface paths {
         post?: never;
         /**
          * Remove a photo
-         * @description WORK_ORDER_EXECUTE, only the uploader (403 otherwise), work order IN_PROGRESS (409 WORK_ORDER_NOT_IN_PROGRESS). The check-in photo stays (409 CHECK_PHOTO_KEPT). Soft delete: the photo no longer counts and is no longer listed, but stays stored for the audit trail. Removing it again changes nothing.
+         * @description WORK_ORDER_EXECUTE, the assignee (issue #132; another caller: 403 NOT_ASSIGNEE or 404) and only the uploader (403 otherwise), work order IN_PROGRESS (409 WORK_ORDER_NOT_IN_PROGRESS). The check-in photo stays (409 CHECK_PHOTO_KEPT). Soft delete: the photo no longer counts and is no longer listed, but stays stored for the audit trail. Removing it again changes nothing.
          */
         delete: operations["deleteWorkOrderAttachment"];
         options?: never;
@@ -2581,7 +2581,7 @@ export interface paths {
         };
         /**
          * Get the stock of every column of a machine
-         * @description INVENTORY_READ. Issue #107: one call for the inventory map. Every column (also INACTIVE and empty ones) by slot code, with the state of its gates, the bowls present by status, the sellable count, the head bowl and the products present.
+         * @description INVENTORY_READ. Issue #136: Staff only for a machine of their ASSIGNED / ACCEPTED / IN_PROGRESS work orders (else 404). Issue #107: one call for the inventory map. Every column (also INACTIVE and empty ones) by slot code, with the state of its gates, the bowls present by status, the sellable count, the head bowl and the products present.
          */
         get: operations["getMachineStockMap"];
         put?: never;
@@ -2847,7 +2847,7 @@ export interface paths {
         put?: never;
         /**
          * Enter the bowls taken out for a task (once)
-         * @description Issue #125. WORK_ORDER_EXECUTE, the assignee or a manager; IN_PROGRESS; task OPEN; REMOVE_EXPIRED, REMOVE_DAMAGED and EMPTY_COLUMN only (409 RESULT_NOT_NEEDED); REMOVE_DAMAGED of damaged bowls needs its inspection (409 INSPECTION_REQUIRED). Every gate of the column closed (409 COLUMN_OPEN), no command of the machine running (409 MACHINE_COMMAND_IN_PROGRESS). count at most the AVAILABLE and EXPIRED bowls of the column (400 fieldErrors.count); a count other than expectedCount needs a note (400 fieldErrors.note). Effect: count bowls REMOVED (the task's own first, then from the head), the task DONE with expectedCount, reportedCount and countMismatch (sensor count of the lower-gate closes, information only); bowls left after the lower gate was the last to close: headReady false (drop one bowl).
+         * @description Issue #125. WORK_ORDER_EXECUTE, the assignee (issue #132; another caller: 403 NOT_ASSIGNEE or 404); IN_PROGRESS; task OPEN; REMOVE_EXPIRED, REMOVE_DAMAGED and EMPTY_COLUMN only (409 RESULT_NOT_NEEDED); REMOVE_DAMAGED of damaged bowls needs its inspection (409 INSPECTION_REQUIRED). Every gate of the column closed (409 COLUMN_OPEN), no command of the machine running (409 MACHINE_COMMAND_IN_PROGRESS). count at most the AVAILABLE and EXPIRED bowls of the column (400 fieldErrors.count); a count other than expectedCount needs a note (400 fieldErrors.note). Effect: count bowls REMOVED (the task's own first, then from the head), the task DONE with expectedCount, reportedCount and countMismatch (sensor count of the lower-gate closes, information only); bowls left after the lower gate was the last to close: headReady false (drop one bowl).
          */
         post: operations["resultWorkOrderTask"];
         delete?: never;
@@ -2867,7 +2867,7 @@ export interface paths {
         put?: never;
         /**
          * Record the damaged bowls found before opening the column
-         * @description Issue #125. WORK_ORDER_EXECUTE, the assignee or a manager; work order IN_PROGRESS (409 WORK_ORDER_NOT_IN_PROGRESS); task OPEN (409 TASK_NOT_OPEN); REMOVE_DAMAGED without BATCH_BLOCKED only (409 INSPECTION_NOT_NEEDED). count 0..999, at most the bowls in the column (400 fieldErrors.count), note required. May be sent again while the task is OPEN (overwrites). Until then no gate of the column may be opened (409 INSPECTION_REQUIRED).
+         * @description Issue #125. WORK_ORDER_EXECUTE, the assignee (issue #132; another caller: 403 NOT_ASSIGNEE or 404); work order IN_PROGRESS (409 WORK_ORDER_NOT_IN_PROGRESS); task OPEN (409 TASK_NOT_OPEN); REMOVE_DAMAGED without BATCH_BLOCKED only (409 INSPECTION_NOT_NEEDED). count 0..999, at most the bowls in the column (400 fieldErrors.count), note required. May be sent again while the task is OPEN (overwrites). Until then no gate of the column may be opened (409 INSPECTION_REQUIRED).
          */
         post: operations["inspectWorkOrderTask"];
         delete?: never;
@@ -4503,15 +4503,15 @@ export interface components {
              */
             id: string;
             /**
-             * @description What happened, for example ROLE_PERMISSIONS_CHANGED, MACHINE_MAINTENANCE_AUTO, DISPENSE_SUCCESS_AFTER_REFUND, PAYMENT_LATE.
-             * @example MACHINE_MAINTENANCE_AUTO
+             * @description What happened (issue #137: the codes are listed in AuditAction; the column stays free text).
+             * @example WORK_ORDER_CHECKED_OUT
              */
-            action: string;
+            action: components["schemas"]["AuditAction"];
             /**
-             * @description Kind of record changed, for example Role, Machine, DispenseCommand, Payment.
-             * @example Machine
+             * @description Kind of record changed (listed in AuditEntityType).
+             * @example WorkOrder
              */
-            entityType: string;
+            entityType: components["schemas"]["AuditEntityType"];
             /**
              * Format: uuid
              * @description UUID of the record changed (no foreign key: the record may be of any kind).
@@ -4885,7 +4885,7 @@ export interface components {
             loads?: components["schemas"]["MaintenanceLoadInput"][] | null;
             /**
              * Format: uuid
-             * @description Issue #89, required: the IN_PROGRESS work order of this machine; the caller is its assignee or a manager (missing: 400 WORK_ORDER_REQUIRED; neither: 404; other machine: 409 WORK_ORDER_OTHER_MACHINE; not IN_PROGRESS: 409 WORK_ORDER_NOT_IN_PROGRESS).
+             * @description Issue #89, required: the IN_PROGRESS work order of this machine; the caller is its assignee (issue #132; missing: 400 WORK_ORDER_REQUIRED; another caller: 403 NOT_ASSIGNEE, or 404 when they cannot see it; other machine: 409 WORK_ORDER_OTHER_MACHINE; not IN_PROGRESS: 409 WORK_ORDER_NOT_IN_PROGRESS).
              */
             workOrderId: string;
             /**
@@ -5625,10 +5625,10 @@ export interface components {
              */
             generationAt?: string | null;
             /**
-             * @description Issue #101: outcome of the last generation attempt of a due occurrence: GENERATED; ASSIGNEE_NOT_VALID (generated but unassigned); MACHINE_INACTIVE, PLAN_HAS_OPEN_WORK_ORDER or OCCURRENCE_ALREADY_GENERATED (no work order). Null until the first attempt.
+             * @description Issue #101: outcome of the last generation attempt of a due occurrence: GENERATED; ASSIGNEE_NOT_VALID (generated but unassigned); MACHINE_INACTIVE, PLAN_HAS_OPEN_WORK_ORDER or OCCURRENCE_ALREADY_GENERATED (no work order). Issue #134: OCCURRENCE_CANCELLED: the occurrence's work order was cancelled; nextDueDate is kept and the scheduled run does not generate it again: generate-now re-creates it, or move nextDueDate. Null until the first attempt.
              * @enum {string|null}
              */
-            lastGenerationNote?: "GENERATED" | "MACHINE_INACTIVE" | "PLAN_HAS_OPEN_WORK_ORDER" | "OCCURRENCE_ALREADY_GENERATED" | "ASSIGNEE_NOT_VALID" | null;
+            lastGenerationNote?: "GENERATED" | "MACHINE_INACTIVE" | "PLAN_HAS_OPEN_WORK_ORDER" | "OCCURRENCE_ALREADY_GENERATED" | "ASSIGNEE_NOT_VALID" | "OCCURRENCE_CANCELLED" | null;
             /**
              * Format: date-time
              * @description Issue #101: when lastGenerationNote was recorded.
@@ -7713,6 +7713,16 @@ export interface components {
             /** Format: int64 */
             freeSpace?: number;
         };
+        /**
+         * @description Issue #137: every action written to the audit log (the action column stays free text: rows from before a code was listed keep theirs). PRODUCT_*: catalog; BATCH_*: product batches; MACHINE_*, KIOSK_*: machines and kiosk pairing; INVENTORY_SETTINGS_UPDATED, PRICING_NEAR_EXPIRY_UPDATED: settings; MAINTENANCE_COMMAND_RECONCILED, MAINTENANCE_PLAN_*: machine work; WORK_ORDER_*: work order life cycle, alert links and column tasks; RESTOCK_LINE_*: restock planning; ALERT_*: manual alert handling; DISPENSE_*, PAYMENT_*: sales anomalies and refunds; CUSTOMER_REPORT_*: customer reports; REPORT_EXPORTED: sales report exports; ROLE_PERMISSIONS_CHANGED: legacy (before issue #104).
+         * @enum {string}
+         */
+        AuditAction: "PRODUCT_CREATED" | "PRODUCT_UPDATED" | "PRODUCT_STATUS_CHANGED" | "PRODUCT_IMAGE_UPDATED" | "PRODUCT_IMAGE_REMOVED" | "BATCH_CREATED" | "BATCH_SALE_BLOCKED" | "BATCH_SALE_UNBLOCKED" | "MACHINE_MAINTENANCE_AUTO" | "MACHINE_ACTIVATED_AUTO" | "MACHINE_IMAGE_UPDATED" | "MACHINE_IMAGE_REMOVED" | "MACHINE_REPORT_TOKEN_ROTATED" | "KIOSK_PAIRING_CODE_CREATED" | "KIOSK_PAIRING_CODE_CANCELLED" | "KIOSK_PAIRED" | "INVENTORY_SETTINGS_UPDATED" | "PRICING_NEAR_EXPIRY_UPDATED" | "MAINTENANCE_COMMAND_RECONCILED" | "MAINTENANCE_PLAN_CREATED" | "MAINTENANCE_PLAN_UPDATED" | "MAINTENANCE_PLAN_ACTIVATED" | "MAINTENANCE_PLAN_DEACTIVATED" | "MAINTENANCE_PLAN_CHECKLIST_UPDATED" | "MAINTENANCE_PLAN_TASKS_UPDATED" | "WORK_ORDER_CREATED" | "WORK_ORDER_UPDATED" | "WORK_ORDER_ASSIGNED" | "WORK_ORDER_UNASSIGNED" | "WORK_ORDER_ACCEPTED" | "WORK_ORDER_DECLINED" | "WORK_ORDER_CHECKED_IN" | "WORK_ORDER_CHECKED_OUT" | "WORK_ORDER_CANCELLED" | "WORK_ORDER_ALERT_LINKED" | "WORK_ORDER_ALERT_UNLINKED" | "WORK_ORDER_TASK_ADDED" | "WORK_ORDER_TASK_UPDATED" | "WORK_ORDER_TASK_DELETED" | "WORK_ORDER_TASK_DONE" | "WORK_ORDER_TASK_SKIPPED" | "WORK_ORDER_TASK_REOPENED" | "WORK_ORDER_TASK_INSPECTED" | "WORK_ORDER_TASK_RESULT" | "RESTOCK_LINE_ADDED" | "RESTOCK_LINE_UPDATED" | "RESTOCK_LINE_DELETED" | "ALERT_ACKNOWLEDGED" | "ALERT_RESOLVED" | "DISPENSE_LATE_RESULT_CONFLICT" | "DISPENSE_SUCCESS_AFTER_REFUND" | "PAYMENT_REFUNDED" | "PAYMENT_LATE" | "PAYMENT_DUPLICATE" | "PAYMENT_AMOUNT_MISMATCH" | "PAYMENT_TRANSACTION_CONFLICT" | "CUSTOMER_REPORT_REVIEWED" | "CUSTOMER_REPORT_RESOLVED" | "CUSTOMER_REPORT_REJECTED" | "CUSTOMER_REPORT_FOLLOW_UP" | "REPORT_EXPORTED" | "ROLE_PERMISSIONS_CHANGED";
+        /**
+         * @description Issue #137: the kind of record an audit entry is about (entityType).
+         * @enum {string}
+         */
+        AuditEntityType: "Product" | "ProductBatch" | "Machine" | "WorkOrder" | "WorkOrderTask" | "RestockLine" | "Alert" | "MaintenanceCommand" | "MAINTENANCE_PLAN" | "DispenseCommand" | "Payment" | "CustomerReport" | "SalesReport" | "INVENTORY_SETTINGS" | "PRICING_SETTINGS" | "Role";
     };
     responses: never;
     parameters: never;
@@ -7748,28 +7758,28 @@ export interface operations {
                 content: {
                     /**
                      * @example {
+                     *       "message": "Inventory transactions retrieved",
                      *       "data": {
-                     *         "size": 20,
-                     *         "page": 0,
                      *         "totalPages": 1,
-                     *         "totalElements": 1,
+                     *         "page": 0,
+                     *         "size": 20,
                      *         "content": [
                      *           {
-                     *             "id": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a08",
-                     *             "inventoryItemId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a06",
-                     *             "slotId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a04",
-                     *             "createdAt": "2026-10-10T02:00:00Z",
                      *             "performedBy": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a01",
-                     *             "statusAfter": "AVAILABLE",
-                     *             "referenceId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a07",
-                     *             "machineId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a03",
-                     *             "batchId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a05",
+                     *             "createdAt": "2026-10-10T02:00:00Z",
+                     *             "slotId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a04",
+                     *             "inventoryItemId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a06",
+                     *             "id": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a08",
+                     *             "batchCode": "MANGO-20261010-01",
                      *             "type": "LOAD",
-                     *             "batchCode": "MANGO-20261010-01"
+                     *             "batchId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a05",
+                     *             "machineId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a03",
+                     *             "referenceId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a07",
+                     *             "statusAfter": "AVAILABLE"
                      *           }
-                     *         ]
+                     *         ],
+                     *         "totalElements": 1
                      *       },
-                     *       "message": "Inventory transactions retrieved",
                      *       "timestamp": "2026-10-10T02:00:00Z"
                      *     }
                      */
@@ -7784,11 +7794,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "timestamp": "2026-10-10T02:00:00Z",
                      *       "message": "Request body is missing or malformed",
-                     *       "status": 400,
+                     *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "error": "Bad Request",
                      *       "path": "/api/v1/inventory/transactions",
-                     *       "error": "Bad Request"
+                     *       "status": 400
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -7803,11 +7813,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "timestamp": "2026-10-10T02:00:00Z",
                      *       "message": "Authentication required or access token invalid",
-                     *       "status": 401,
+                     *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "error": "Unauthorized",
                      *       "path": "/api/v1/inventory/transactions",
-                     *       "error": "Unauthorized"
+                     *       "status": 401
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -7821,11 +7831,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "timestamp": "2026-10-10T02:00:00Z",
                      *       "message": "Access denied",
-                     *       "status": 403,
+                     *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "error": "Forbidden",
                      *       "path": "/api/v1/inventory/transactions",
-                     *       "error": "Forbidden"
+                     *       "status": 403
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -7839,11 +7849,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "timestamp": "2026-10-10T02:00:00Z",
                      *       "message": "Inventory item not found",
-                     *       "status": 404,
+                     *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "error": "Not Found",
                      *       "path": "/api/v1/inventory/transactions",
-                     *       "error": "Not Found"
+                     *       "status": 404
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -7857,11 +7867,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "timestamp": "2026-10-10T02:00:00Z",
                      *       "message": "An unexpected error occurred",
-                     *       "status": 500,
+                     *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "error": "Internal Server Error",
                      *       "path": "/api/v1/inventory/transactions",
-                     *       "error": "Internal Server Error"
+                     *       "status": 500
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -7890,7 +7900,13 @@ export interface operations {
                 content: {
                     /**
                      * @example {
+                     *       "message": "Inventory item retrieved",
                      *       "data": {
+                     *         "loadedAt": "2026-10-10T02:00:00Z",
+                     *         "batchId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a05",
+                     *         "machineId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a03",
+                     *         "batchCode": "MANGO-20261010-01",
+                     *         "expired": false,
                      *         "expiresAt": "2026-10-12T01:00:00Z",
                      *         "productName": "Mango Fruit Box",
                      *         "updatedAt": "2026-10-10T02:00:00Z",
@@ -7899,15 +7915,9 @@ export interface operations {
                      *         "createdAt": "2026-10-10T02:00:00Z",
                      *         "status": "AVAILABLE",
                      *         "slotId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a04",
-                     *         "slotCode": "A",
-                     *         "loadedAt": "2026-10-10T02:00:00Z",
-                     *         "batchId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a05",
-                     *         "machineId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a03",
-                     *         "batchCode": "MANGO-20261010-01",
-                     *         "expired": false
+                     *         "slotCode": "A"
                      *       },
-                     *       "timestamp": "2026-10-10T02:00:00Z",
-                     *       "message": "Inventory item retrieved"
+                     *       "timestamp": "2026-10-10T02:00:00Z"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiResponseInventoryItemResponse"];
@@ -8041,11 +8051,18 @@ export interface operations {
                 content: {
                     /**
                      * @example {
+                     *       "message": "Inventory retrieved",
                      *       "data": {
+                     *         "totalPages": 1,
                      *         "page": 0,
                      *         "size": 20,
                      *         "content": [
                      *           {
+                     *             "loadedAt": "2026-10-10T02:00:00Z",
+                     *             "batchId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a05",
+                     *             "machineId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a03",
+                     *             "batchCode": "MANGO-20261010-01",
+                     *             "expired": false,
                      *             "expiresAt": "2026-10-12T01:00:00Z",
                      *             "productName": "Mango Fruit Box",
                      *             "updatedAt": "2026-10-10T02:00:00Z",
@@ -8054,19 +8071,12 @@ export interface operations {
                      *             "createdAt": "2026-10-10T02:00:00Z",
                      *             "status": "AVAILABLE",
                      *             "slotId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a04",
-                     *             "slotCode": "A",
-                     *             "loadedAt": "2026-10-10T02:00:00Z",
-                     *             "batchId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a05",
-                     *             "machineId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a03",
-                     *             "batchCode": "MANGO-20261010-01",
-                     *             "expired": false
+                     *             "slotCode": "A"
                      *           }
                      *         ],
-                     *         "totalElements": 1,
-                     *         "totalPages": 1
+                     *         "totalElements": 1
                      *       },
-                     *       "timestamp": "2026-10-10T02:00:00Z",
-                     *       "message": "Inventory retrieved"
+                     *       "timestamp": "2026-10-10T02:00:00Z"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiResponseInventoryPageResponse"];
@@ -8191,11 +8201,18 @@ export interface operations {
                 content: {
                     /**
                      * @example {
+                     *       "message": "Machine inventory retrieved",
                      *       "data": {
+                     *         "totalPages": 1,
                      *         "page": 0,
                      *         "size": 20,
                      *         "content": [
                      *           {
+                     *             "loadedAt": "2026-10-10T02:00:00Z",
+                     *             "batchId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a05",
+                     *             "machineId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a03",
+                     *             "batchCode": "MANGO-20261010-01",
+                     *             "expired": false,
                      *             "expiresAt": "2026-10-12T01:00:00Z",
                      *             "productName": "Mango Fruit Box",
                      *             "updatedAt": "2026-10-10T02:00:00Z",
@@ -8204,19 +8221,12 @@ export interface operations {
                      *             "createdAt": "2026-10-10T02:00:00Z",
                      *             "status": "AVAILABLE",
                      *             "slotId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a04",
-                     *             "slotCode": "A",
-                     *             "loadedAt": "2026-10-10T02:00:00Z",
-                     *             "batchId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a05",
-                     *             "machineId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a03",
-                     *             "batchCode": "MANGO-20261010-01",
-                     *             "expired": false
+                     *             "slotCode": "A"
                      *           }
                      *         ],
-                     *         "totalElements": 1,
-                     *         "totalPages": 1
+                     *         "totalElements": 1
                      *       },
-                     *       "timestamp": "2026-10-10T02:00:00Z",
-                     *       "message": "Machine inventory retrieved"
+                     *       "timestamp": "2026-10-10T02:00:00Z"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiResponseInventoryPageResponse"];
@@ -8338,7 +8348,6 @@ export interface operations {
                      * @example {
                      *       "message": "Inventory summary retrieved",
                      *       "data": {
-                     *         "sellableCount": 1,
                      *         "capacity": 6,
                      *         "reservedCount": 0,
                      *         "machineId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a03",
@@ -8347,7 +8356,8 @@ export interface operations {
                      *         "occupiedCount": 1,
                      *         "availableCount": 1,
                      *         "asOf": "2026-10-10T02:00:00Z",
-                     *         "slotId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a04"
+                     *         "slotId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a04",
+                     *         "sellableCount": 1
                      *       },
                      *       "timestamp": "2026-10-10T02:00:00Z"
                      *     }
@@ -8363,11 +8373,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 400,
                      *       "message": "Request body is missing or malformed",
                      *       "timestamp": "2026-10-10T02:00:00Z",
                      *       "error": "Bad Request",
-                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}/inventory/summary"
+                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}/inventory/summary",
+                     *       "status": 400
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -8382,11 +8392,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 401,
                      *       "message": "Authentication required or access token invalid",
                      *       "timestamp": "2026-10-10T02:00:00Z",
                      *       "error": "Unauthorized",
-                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}/inventory/summary"
+                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}/inventory/summary",
+                     *       "status": 401
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -8400,11 +8410,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 403,
                      *       "message": "Access denied",
                      *       "timestamp": "2026-10-10T02:00:00Z",
                      *       "error": "Forbidden",
-                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}/inventory/summary"
+                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}/inventory/summary",
+                     *       "status": 403
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -8418,11 +8428,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 404,
                      *       "message": "Inventory item not found",
                      *       "timestamp": "2026-10-10T02:00:00Z",
                      *       "error": "Not Found",
-                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}/inventory/summary"
+                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}/inventory/summary",
+                     *       "status": 404
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -8436,11 +8446,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 500,
                      *       "message": "An unexpected error occurred",
                      *       "timestamp": "2026-10-10T02:00:00Z",
                      *       "error": "Internal Server Error",
-                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}/inventory/summary"
+                     *       "path": "/api/v1/machines/{machineId}/slots/{slotId}/inventory/summary",
+                     *       "status": 500
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -8474,11 +8484,18 @@ export interface operations {
                 content: {
                     /**
                      * @example {
+                     *       "message": "Slot inventory retrieved",
                      *       "data": {
+                     *         "totalPages": 1,
                      *         "page": 0,
                      *         "size": 20,
                      *         "content": [
                      *           {
+                     *             "loadedAt": "2026-10-10T02:00:00Z",
+                     *             "batchId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a05",
+                     *             "machineId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a03",
+                     *             "batchCode": "MANGO-20261010-01",
+                     *             "expired": false,
                      *             "expiresAt": "2026-10-12T01:00:00Z",
                      *             "productName": "Mango Fruit Box",
                      *             "updatedAt": "2026-10-10T02:00:00Z",
@@ -8487,19 +8504,12 @@ export interface operations {
                      *             "createdAt": "2026-10-10T02:00:00Z",
                      *             "status": "AVAILABLE",
                      *             "slotId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a04",
-                     *             "slotCode": "A",
-                     *             "loadedAt": "2026-10-10T02:00:00Z",
-                     *             "batchId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a05",
-                     *             "machineId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a03",
-                     *             "batchCode": "MANGO-20261010-01",
-                     *             "expired": false
+                     *             "slotCode": "A"
                      *           }
                      *         ],
-                     *         "totalElements": 1,
-                     *         "totalPages": 1
+                     *         "totalElements": 1
                      *       },
-                     *       "timestamp": "2026-10-10T02:00:00Z",
-                     *       "message": "Slot inventory retrieved"
+                     *       "timestamp": "2026-10-10T02:00:00Z"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiResponseInventoryPageResponse"];
@@ -8797,25 +8807,25 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Inventory removed",
+                     *       "timestamp": "2026-10-10T02:00:00Z",
                      *       "data": {
                      *         "productId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a02",
                      *         "batchCode": "MANGO-20261010-01",
                      *         "batchId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a05",
-                     *         "expiresAt": "2026-10-12T01:00:00Z",
                      *         "productName": "Mango Fruit Box",
-                     *         "loadedAt": "2026-10-10T02:00:00Z",
+                     *         "expiresAt": "2026-10-12T01:00:00Z",
                      *         "createdAt": "2026-10-10T02:00:00Z",
-                     *         "machineId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a03",
+                     *         "loadedAt": "2026-10-10T02:00:00Z",
                      *         "expired": false,
+                     *         "machineId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a03",
                      *         "slotId": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a04",
                      *         "id": "c6a33ea7-0c1c-4bbf-a890-3b7286d10a06",
                      *         "removedAt": "2026-10-10T02:00:00Z",
-                     *         "slotCode": "A",
                      *         "updatedAt": "2026-10-10T02:00:00Z",
+                     *         "slotCode": "A",
                      *         "status": "REMOVED"
                      *       },
-                     *       "timestamp": "2026-10-10T02:00:00Z"
+                     *       "message": "Inventory removed"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiResponseInventoryItemResponse"];
@@ -8829,11 +8839,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Request body is missing or malformed",
-                     *       "timestamp": "2026-10-10T02:00:00Z",
                      *       "error": "Bad Request",
-                     *       "path": "/api/v1/inventory/{id}/remove",
-                     *       "status": 400
+                     *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "message": "Request body is missing or malformed",
+                     *       "status": 400,
+                     *       "path": "/api/v1/inventory/{id}/remove"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -8848,11 +8858,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Authentication required or access token invalid",
-                     *       "timestamp": "2026-10-10T02:00:00Z",
                      *       "error": "Unauthorized",
-                     *       "path": "/api/v1/inventory/{id}/remove",
-                     *       "status": 401
+                     *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "message": "Authentication required or access token invalid",
+                     *       "status": 401,
+                     *       "path": "/api/v1/inventory/{id}/remove"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -8866,11 +8876,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Access denied",
-                     *       "timestamp": "2026-10-10T02:00:00Z",
                      *       "error": "Forbidden",
-                     *       "path": "/api/v1/inventory/{id}/remove",
-                     *       "status": 403
+                     *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "message": "Access denied",
+                     *       "status": 403,
+                     *       "path": "/api/v1/inventory/{id}/remove"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -8884,11 +8894,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Inventory item not found",
-                     *       "timestamp": "2026-10-10T02:00:00Z",
                      *       "error": "Not Found",
-                     *       "path": "/api/v1/inventory/{id}/remove",
-                     *       "status": 404
+                     *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "message": "Inventory item not found",
+                     *       "status": 404,
+                     *       "path": "/api/v1/inventory/{id}/remove"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -8902,11 +8912,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "Only AVAILABLE or EXPIRED items may be removed; other states require reconciliation",
-                     *       "timestamp": "2026-10-10T02:00:00Z",
                      *       "error": "Conflict",
-                     *       "path": "/api/v1/inventory/{id}/remove",
-                     *       "status": 409
+                     *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "message": "Only AVAILABLE or EXPIRED items may be removed; other states require reconciliation",
+                     *       "status": 409,
+                     *       "path": "/api/v1/inventory/{id}/remove"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -8920,11 +8930,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "message": "An unexpected error occurred",
-                     *       "timestamp": "2026-10-10T02:00:00Z",
                      *       "error": "Internal Server Error",
-                     *       "path": "/api/v1/inventory/{id}/remove",
-                     *       "status": 500
+                     *       "timestamp": "2026-10-10T02:00:00Z",
+                     *       "message": "An unexpected error occurred",
+                     *       "status": 500,
+                     *       "path": "/api/v1/inventory/{id}/remove"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -12920,9 +12930,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "timestamp": "2026-10-15T04:00:00Z",
                      *       "message": "Success",
                      *       "data": {
+                     *         "totalPages": 1,
+                     *         "page": 0,
+                     *         "size": 20,
                      *         "content": [
                      *           {
                      *             "id": "e0f1a2b3-0000-4000-8000-000000000001",
@@ -12938,11 +12950,9 @@ export interface operations {
                      *             "cancelledAt": null
                      *           }
                      *         ],
-                     *         "totalElements": 1,
-                     *         "totalPages": 1,
-                     *         "page": 0,
-                     *         "size": 20
-                     *       }
+                     *         "totalElements": 1
+                     *       },
+                     *       "timestamp": "2026-10-15T04:00:00Z"
                      *     }
                      */
                     "application/json": components["schemas"]["ApiResponseOrderPageResponse"];
@@ -12956,11 +12966,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
+                     *       "message": "Request validation failed",
+                     *       "timestamp": "2026-10-15T04:00:00Z",
                      *       "error": "Bad Request",
                      *       "path": "/api/v1/orders",
-                     *       "status": 400,
-                     *       "message": "Request validation failed",
-                     *       "timestamp": "2026-10-15T04:00:00Z"
+                     *       "status": 400
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -12975,17 +12985,17 @@ export interface operations {
                 content: {
                     /**
                      * @example {
+                     *       "message": "Authentication required or access token invalid",
+                     *       "timestamp": "2026-10-15T04:00:00Z",
                      *       "error": "Unauthorized",
                      *       "path": "/api/v1/orders",
-                     *       "status": 401,
-                     *       "message": "Authentication required or access token invalid",
-                     *       "timestamp": "2026-10-15T04:00:00Z"
+                     *       "status": 401
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks ADMIN/STAFF role */
+            /** @description Authenticated account lacks ADMIN/STAFF role; or (issue #136) 403 ORDER_SCOPE_RESTRICTED: Staff listing other than the DISPENSE_FAILED orders of a machine in their scope */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12993,11 +13003,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
+                     *       "message": "Access denied",
+                     *       "timestamp": "2026-10-15T04:00:00Z",
                      *       "error": "Forbidden",
                      *       "path": "/api/v1/orders",
-                     *       "status": 403,
-                     *       "message": "Access denied",
-                     *       "timestamp": "2026-10-15T04:00:00Z"
+                     *       "status": 403
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -13011,11 +13021,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
+                     *       "message": "An unexpected error occurred",
+                     *       "timestamp": "2026-10-15T04:00:00Z",
                      *       "error": "Internal Server Error",
                      *       "path": "/api/v1/orders",
-                     *       "status": 500,
-                     *       "message": "An unexpected error occurred",
-                     *       "timestamp": "2026-10-15T04:00:00Z"
+                     *       "status": 500
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -13651,12 +13661,12 @@ export interface operations {
                      *         "refundedAt": null,
                      *         "items": [
                      *           {
-                     *             "sku": "BOWL-MIX",
-                     *             "quantity": 1,
                      *             "unitPrice": 35000,
                      *             "productId": "1c2d3e4f-0000-4000-8000-000000000001",
                      *             "productName": "Mixed Fruit Bowl",
                      *             "totalPrice": 35000,
+                     *             "sku": "BOWL-MIX",
+                     *             "quantity": 1,
                      *             "id": "01100000-0000-4000-8000-000000000001",
                      *             "allocations": [
                      *               {
@@ -13698,11 +13708,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/orders/{id}",
-                     *       "status": 400,
                      *       "message": "Request validation failed",
                      *       "timestamp": "2026-10-15T04:00:00Z",
-                     *       "error": "Bad Request"
+                     *       "error": "Bad Request",
+                     *       "path": "/api/v1/orders/{id}",
+                     *       "status": 400
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -13717,17 +13727,17 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/orders/{id}",
-                     *       "status": 401,
                      *       "message": "Authentication required or access token invalid",
                      *       "timestamp": "2026-10-15T04:00:00Z",
-                     *       "error": "Unauthorized"
+                     *       "error": "Unauthorized",
+                     *       "path": "/api/v1/orders/{id}",
+                     *       "status": 401
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks ADMIN/STAFF role */
+            /** @description Authenticated account lacks ADMIN/STAFF role; or (issue #136) 403 ORDER_SCOPE_RESTRICTED: Staff listing other than the DISPENSE_FAILED orders of a machine in their scope */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13735,11 +13745,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/orders/{id}",
-                     *       "status": 403,
                      *       "message": "Access denied",
                      *       "timestamp": "2026-10-15T04:00:00Z",
-                     *       "error": "Forbidden"
+                     *       "error": "Forbidden",
+                     *       "path": "/api/v1/orders/{id}",
+                     *       "status": 403
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -13753,11 +13763,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/orders/{id}",
-                     *       "status": 404,
                      *       "message": "Order not found",
                      *       "timestamp": "2026-10-15T04:00:00Z",
-                     *       "error": "Not Found"
+                     *       "error": "Not Found",
+                     *       "path": "/api/v1/orders/{id}",
+                     *       "status": 404
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -13771,11 +13781,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "path": "/api/v1/orders/{id}",
-                     *       "status": 500,
                      *       "message": "An unexpected error occurred",
                      *       "timestamp": "2026-10-15T04:00:00Z",
-                     *       "error": "Internal Server Error"
+                     *       "error": "Internal Server Error",
+                     *       "path": "/api/v1/orders/{id}",
+                     *       "status": 500
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -14988,7 +14998,7 @@ export interface operations {
     listAuditLogs: {
         parameters: {
             query?: {
-                /** @description Optional exact action, for example ROLE_PERMISSIONS_CHANGED. */
+                /** @description Optional exact action (any value is accepted; the codes are listed in AuditAction), for example WORK_ORDER_CHECKED_OUT. */
                 action?: string;
                 /** @description Optional exact entity type, for example Machine. */
                 entityType?: string;
@@ -15028,7 +15038,6 @@ export interface operations {
                      * @example {
                      *       "timestamp": "2026-11-11T03:21:00Z",
                      *       "data": {
-                     *         "totalElements": 1,
                      *         "content": [
                      *           {
                      *             "id": "7b0f3c2e-55a1-4f0e-9c1d-2a6b8e4f0c11",
@@ -15042,8 +15051,8 @@ export interface operations {
                      *               "status": "ACTIVE"
                      *             },
                      *             "newValue": {
-                     *               "reason": "NO_BOWL_DETECTED",
-                     *               "status": "MAINTENANCE"
+                     *               "status": "MAINTENANCE",
+                     *               "reason": "NO_BOWL_DETECTED"
                      *             },
                      *             "ipAddress": null,
                      *             "createdAt": "2026-11-11T03:20:01Z"
@@ -15051,7 +15060,8 @@ export interface operations {
                      *         ],
                      *         "size": 50,
                      *         "page": 0,
-                     *         "totalPages": 1
+                     *         "totalPages": 1,
+                     *         "totalElements": 1
                      *       },
                      *       "message": "Audit log retrieved"
                      *     }
@@ -15067,11 +15077,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 400,
                      *       "path": "/api/v1/audit-logs",
                      *       "error": "Bad Request",
                      *       "timestamp": "2026-11-11T03:21:00Z",
-                     *       "message": "to must be after from"
+                     *       "message": "to must be after from",
+                     *       "status": 400
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -15086,11 +15096,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 401,
                      *       "path": "/api/v1/audit-logs",
                      *       "error": "Unauthorized",
                      *       "timestamp": "2026-11-11T03:21:00Z",
-                     *       "message": "Authentication required or access token invalid"
+                     *       "message": "Authentication required or access token invalid",
+                     *       "status": 401
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -15104,11 +15114,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 403,
                      *       "path": "/api/v1/audit-logs",
                      *       "error": "Forbidden",
                      *       "timestamp": "2026-11-11T03:21:00Z",
-                     *       "message": "Access denied"
+                     *       "message": "Access denied",
+                     *       "status": 403
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -15122,11 +15132,11 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "status": 500,
                      *       "path": "/api/v1/audit-logs",
                      *       "error": "Internal Server Error",
                      *       "timestamp": "2026-11-11T03:21:00Z",
-                     *       "message": "An unexpected error occurred"
+                     *       "message": "An unexpected error occurred",
+                     *       "status": 500
                      *     }
                      */
                     "application/json": components["schemas"]["ApiErrorResponse"];
@@ -15964,7 +15974,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks MAINTENANCE_COMMAND_READ / MAINTENANCE_COMMAND_EXECUTE / MACHINE_RESET */
+            /** @description Authenticated account lacks MAINTENANCE_COMMAND_READ / MAINTENANCE_COMMAND_EXECUTE / MACHINE_RESET; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15973,7 +15983,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Machine, slot or work order not found (or the caller is neither its assignee nor a manager) */
+            /** @description Machine, slot or work order not found (or the work order is not visible to the caller) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -16057,7 +16067,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks MAINTENANCE_COMMAND_READ / MAINTENANCE_COMMAND_EXECUTE / MACHINE_RESET */
+            /** @description Authenticated account lacks MAINTENANCE_COMMAND_READ / MAINTENANCE_COMMAND_EXECUTE / MACHINE_RESET; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16148,7 +16158,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks MAINTENANCE_COMMAND_READ / MAINTENANCE_COMMAND_EXECUTE / MACHINE_RESET */
+            /** @description Authenticated account lacks MAINTENANCE_COMMAND_READ / MAINTENANCE_COMMAND_EXECUTE / MACHINE_RESET; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16207,7 +16217,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks MAINTENANCE_COMMAND_READ / MAINTENANCE_COMMAND_EXECUTE / MACHINE_RESET */
+            /** @description Authenticated account lacks MAINTENANCE_COMMAND_READ / MAINTENANCE_COMMAND_EXECUTE / MACHINE_RESET; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16279,7 +16289,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks MAINTENANCE_COMMAND_READ / MAINTENANCE_COMMAND_EXECUTE / MACHINE_RESET */
+            /** @description Authenticated account lacks MAINTENANCE_COMMAND_READ / MAINTENANCE_COMMAND_EXECUTE / MACHINE_RESET; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16288,7 +16298,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Command not found, or made under a work order of someone else (caller without WORK_ORDER_MANAGE) */
+            /** @description Command not found, or made under a work order the caller cannot see */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -16378,7 +16388,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation */
+            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16438,7 +16448,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation */
+            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16521,7 +16531,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation */
+            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16580,7 +16590,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation */
+            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16652,7 +16662,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation */
+            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16736,7 +16746,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation */
+            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16808,7 +16818,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation */
+            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16889,7 +16899,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation */
+            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16970,7 +16980,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation */
+            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17051,7 +17061,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation */
+            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17132,7 +17142,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation */
+            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17211,7 +17221,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation */
+            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17292,7 +17302,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation */
+            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17369,7 +17379,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks RESTOCK_PLAN / RESTOCK_EXECUTE / WORK_ORDER_READ_ASSIGNED */
+            /** @description Authenticated account lacks RESTOCK_PLAN / RESTOCK_EXECUTE / WORK_ORDER_READ_ASSIGNED; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17441,7 +17451,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks RESTOCK_PLAN / RESTOCK_EXECUTE / WORK_ORDER_READ_ASSIGNED */
+            /** @description Authenticated account lacks RESTOCK_PLAN / RESTOCK_EXECUTE / WORK_ORDER_READ_ASSIGNED; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17522,7 +17532,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks RESTOCK_PLAN / RESTOCK_EXECUTE / WORK_ORDER_READ_ASSIGNED */
+            /** @description Authenticated account lacks RESTOCK_PLAN / RESTOCK_EXECUTE / WORK_ORDER_READ_ASSIGNED; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17601,7 +17611,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks RESTOCK_PLAN / RESTOCK_EXECUTE / WORK_ORDER_READ_ASSIGNED */
+            /** @description Authenticated account lacks RESTOCK_PLAN / RESTOCK_EXECUTE / WORK_ORDER_READ_ASSIGNED; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17684,7 +17694,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks RESTOCK_PLAN / RESTOCK_EXECUTE / WORK_ORDER_READ_ASSIGNED */
+            /** @description Authenticated account lacks RESTOCK_PLAN / RESTOCK_EXECUTE / WORK_ORDER_READ_ASSIGNED; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17767,7 +17777,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks RESTOCK_PLAN / RESTOCK_EXECUTE / WORK_ORDER_READ_ASSIGNED */
+            /** @description Authenticated account lacks RESTOCK_PLAN / RESTOCK_EXECUTE / WORK_ORDER_READ_ASSIGNED; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17844,7 +17854,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks RESTOCK_PLAN / RESTOCK_EXECUTE / WORK_ORDER_READ_ASSIGNED */
+            /** @description Authenticated account lacks RESTOCK_PLAN / RESTOCK_EXECUTE / WORK_ORDER_READ_ASSIGNED; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21518,7 +21528,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation */
+            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21673,7 +21683,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation */
+            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21757,7 +21767,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation */
+            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21842,7 +21852,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation */
+            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -21946,7 +21956,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation */
+            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22023,7 +22033,7 @@ export interface operations {
                     "*/*": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation */
+            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22032,7 +22042,7 @@ export interface operations {
                     "*/*": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Work order or task not found, or not visible / not assigned to the caller */
+            /** @description Work order or task not found, or not visible to the caller (one who can see it but is not its assignee: 403 NOT_ASSIGNEE) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -22095,7 +22105,7 @@ export interface operations {
                     "*/*": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation */
+            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22104,7 +22114,7 @@ export interface operations {
                     "*/*": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Work order or task not found, or not visible / not assigned to the caller */
+            /** @description Work order or task not found, or not visible to the caller (one who can see it but is not its assignee: 403 NOT_ASSIGNEE) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -22172,7 +22182,7 @@ export interface operations {
                     "*/*": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation */
+            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22181,7 +22191,7 @@ export interface operations {
                     "*/*": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Work order or task not found, or not visible / not assigned to the caller */
+            /** @description Work order or task not found, or not visible to the caller (one who can see it but is not its assignee: 403 NOT_ASSIGNEE) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -22255,7 +22265,7 @@ export interface operations {
                     "*/*": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation */
+            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22264,7 +22274,7 @@ export interface operations {
                     "*/*": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Work order or task not found, or not visible / not assigned to the caller */
+            /** @description Work order or task not found, or not visible to the caller (one who can see it but is not its assignee: 403 NOT_ASSIGNEE) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -22334,7 +22344,7 @@ export interface operations {
                     "*/*": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation */
+            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22343,7 +22353,7 @@ export interface operations {
                     "*/*": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Work order or task not found, or not visible / not assigned to the caller */
+            /** @description Work order or task not found, or not visible to the caller (one who can see it but is not its assignee: 403 NOT_ASSIGNEE) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -22417,7 +22427,7 @@ export interface operations {
                     "*/*": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation */
+            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22426,7 +22436,7 @@ export interface operations {
                     "*/*": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Work order or task not found, or not visible / not assigned to the caller */
+            /** @description Work order or task not found, or not visible to the caller (one who can see it but is not its assignee: 403 NOT_ASSIGNEE) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -22496,7 +22506,7 @@ export interface operations {
                     "*/*": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation */
+            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -22505,7 +22515,7 @@ export interface operations {
                     "*/*": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Work order or task not found, or not visible / not assigned to the caller */
+            /** @description Work order or task not found, or not visible to the caller (one who can see it but is not its assignee: 403 NOT_ASSIGNEE) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -23117,7 +23127,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation */
+            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -23126,7 +23136,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Work order not found, or the caller is not its assignee */
+            /** @description Work order not found, or not visible to the caller (one who can see it but is not its assignee: 403 NOT_ASSIGNEE) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -23210,7 +23220,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation */
+            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -23219,7 +23229,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Work order not found, or the caller is not its assignee */
+            /** @description Work order not found, or not visible to the caller (one who can see it but is not its assignee: 403 NOT_ASSIGNEE) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -23304,7 +23314,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation */
+            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -23313,7 +23323,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Work order not found, or the caller is not its assignee */
+            /** @description Work order not found, or not visible to the caller (one who can see it but is not its assignee: 403 NOT_ASSIGNEE) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -23385,7 +23395,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation */
+            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -23394,7 +23404,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Work order not found, or the caller is not its assignee */
+            /** @description Work order not found, or not visible to the caller (one who can see it but is not its assignee: 403 NOT_ASSIGNEE) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -23462,7 +23472,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation */
+            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -24048,7 +24058,7 @@ export interface operations {
                     "*/*": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation */
+            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -24057,7 +24067,7 @@ export interface operations {
                     "*/*": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Work order or task not found, or not visible / not assigned to the caller */
+            /** @description Work order or task not found, or not visible to the caller (one who can see it but is not its assignee: 403 NOT_ASSIGNEE) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -24131,7 +24141,7 @@ export interface operations {
                     "*/*": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation */
+            /** @description Authenticated account lacks the WORK_ORDER_* permission of the operation; or (issue #132) 403 NOT_ASSIGNEE: the caller sees the work order but is not its assignee */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -24140,7 +24150,7 @@ export interface operations {
                     "*/*": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Work order or task not found, or not visible / not assigned to the caller */
+            /** @description Work order or task not found, or not visible to the caller (one who can see it but is not its assignee: 403 NOT_ASSIGNEE) */
             404: {
                 headers: {
                     [name: string]: unknown;

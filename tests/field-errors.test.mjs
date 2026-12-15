@@ -4,7 +4,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ApiError, configureClient } from '../src/api/client.ts'
-import { INVALID_REQUEST, fieldMessageVi, isValidationFailedMessage, listFieldOf, normalizeFieldErrors, normalizeFieldKey } from '../src/api/field-errors.ts'
+import { INVALID_REQUEST, fieldMessageVi, isValidationFailedMessage, listFieldOf, normalizeFieldErrors, normalizeFieldKey, restockCapacityText, unmatchedFieldText } from '../src/api/field-errors.ts'
 import { CHECK_FIELDS, ValidationError, describeFormFailure } from '../src/admin/form-error.ts'
 import { PLAN_LINE_MAX, RESULT_REQUIRED, VARIANCE_REQUIRED, describeCompleteError, describePlanError, reconcile, varianceField } from '../src/admin/restock.ts'
 import { authApi, pricingApi, workOrdersApi } from '../src/api/resources.ts'
@@ -128,4 +128,17 @@ test('mock flow with path keys: discount percent and a blank ticket note reach t
     assert.doesNotMatch(failure.fieldErrors.note, /must|request/i)
     return true
   })
+})
+
+test('N15 of the manual test: the restock capacity 400 in Vietnamese, and unmatched field errors keep their reason', () => {
+  const backend = 'plannedQuantity 6 exceeds the free space 2 of slot A1 (capacity 6, 4 bowl(s) staying)'
+  const text = restockCapacityText(backend)
+  assert.equal(text, 'Ngăn A1 chỉ còn chỗ cho 2 hộp (sức chứa 6, 4 hộp đang ở trong ngăn), không nạp được 6 hộp. Giảm xuống tối đa 2 hộp. Muốn xả cột rồi nạp đầy: tạo phiếu bảo trì có việc “Xả cả cột” cho ngăn A1, làm xong rồi mới tạo phiếu nạp.')
+  assert.equal(fieldMessageVi(backend), text)
+  assert.match(restockCapacityText('plannedQuantity 3 exceeds the free space 0 of slot B2 (capacity 6, 6 bowl(s) staying)'), /^Ngăn B2 chỉ còn chỗ cho 0 hộp.*Bỏ dòng nạp của ngăn này/)
+  assert.equal(restockCapacityText('must not be null'), undefined)
+  assert.equal(unmatchedFieldText({ plannedQuantity: backend }), text)
+  assert.equal(unmatchedFieldText({ a: backend, b: backend }), text, 'once each')
+  assert.equal(unmatchedFieldText({ title: 'must not be blank', other: 'weird english' }), INVALID_REQUEST, 'nothing specific to say')
+  assert.equal(unmatchedFieldText(undefined), INVALID_REQUEST)
 })

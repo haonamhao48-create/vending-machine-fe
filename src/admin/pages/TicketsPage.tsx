@@ -20,7 +20,7 @@ import { LINK } from '../payment-parts.tsx'
 import { CreateTicketSheet, DueText, PriorityText, TicketActionButtons, TicketActionDialog } from '../ticket-parts.tsx'
 import type { TicketActionState } from '../ticket-parts.tsx'
 import {
-  PRIORITY_OPTIONS, SOURCE_OPTIONS, TICKETS_MISSING, TICKET_STATUS_ALL, TICKET_STATUS_DEFAULT_LABEL, TICKET_STATUS_FILTER_OPTIONS, TICKET_TYPE_OPTIONS, assigneeText, isClosed, isOverdue, myTicketQuery, nextActions,
+  PRIORITY_OPTIONS, SOURCE_OPTIONS, TICKETS_MISSING, TICKET_STATUS_ALL, TICKET_STATUS_DEFAULT_LABEL, ticketStatusFilterOptions, TICKET_TYPE_OPTIONS, assigneeText, isClosed, isOverdue, myTicketQuery, nextActions,
   NEW_TICKET_PARAM_KEYS, readNewTicket, readTicketFilters, ticketFilterKeys, ticketListQuery, ticketOrigin, ticketPath, ticketTypeLabel, ticketsAvailability,
 } from '../tickets.ts'
 import { useApi } from '../useApi.ts'
@@ -92,7 +92,7 @@ function TicketsPage() {
     {head}
     {!readAll && !forbidden && <p className="mb-3! text-[13px] text-muted-foreground" role="note">Danh sách chỉ gồm phiếu được giao cho bạn.</p>}
     {!forbidden && <FilterBar activeCount={filterCount} onClear={() => update(clearFiltersPatch(keys))}>
-      <SelectFilter label="Trạng thái" value={filters.status} onChange={set('status')} options={[...TICKET_STATUS_FILTER_OPTIONS]} empty={TICKET_STATUS_DEFAULT_LABEL} />
+      <SelectFilter label="Trạng thái" value={filters.status} onChange={set('status')} options={[...ticketStatusFilterOptions(readAll)]} empty={TICKET_STATUS_DEFAULT_LABEL} />
       {readAll && <SelectFilter label="Loại" value={filters.type} onChange={set('type')} options={TICKET_TYPE_OPTIONS} />}
       {readAll && <SelectFilter label="Ưu tiên" value={filters.priority} onChange={set('priority')} options={PRIORITY_OPTIONS} />}
       {readAll && <SelectFilter label="Nguồn" value={filters.source} onChange={set('source')} options={SOURCE_OPTIONS} />}

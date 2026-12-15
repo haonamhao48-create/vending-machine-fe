@@ -27,18 +27,18 @@ export const TASK_TYPE_LABELS: Readonly<Record<WorkOrderTaskType, string>> = {
   EMPTY_COLUMN: 'Xả cả cột',
   GATE_SERVICE: 'Kiểm tra cổng nạp',
   // #118, #124: types the backend creates (restock, plan templates) or kept from older work orders.
-  REFILL: 'Nạp tô', REMOVE: 'Lấy tô ra', CLEAR_JAM: 'Gỡ tô kẹt',
+  REFILL: 'Nạp hộp', REMOVE: 'Lấy hộp ra', CLEAR_JAM: 'Gỡ hộp kẹt',
 }
 /** What the task allows, for the Admin choosing it and the Staff doing it. */
 export const TASK_TYPE_HELP: Readonly<Record<WorkOrderTaskType, string>> = {
-  REMOVE_EXPIRED: 'Dùng 6 nút cổng để lấy tô hết hạn ra, đóng hết cổng, bấm “Sang bước tiếp theo”, nhập số tô đã lấy ra rồi đối chiếu với số hệ thống ghi nhận.',
-  REMOVE_JAMMED: 'Dùng 6 nút cổng để gỡ tô kẹt; khi “Đóng ngăn dưới” chọn Giao tay cho khách hoặc Bỏ đi. Tự xong khi ngăn hết tô kẹt.',
-  REMOVE_DAMAGED: 'Kiểm tra cả ngăn và ghi số tô hỏng cần bỏ trước, rồi dùng 6 nút cổng lấy ra, đóng hết cổng, “Sang bước tiếp theo”, nhập số tô đã lấy ra và đối chiếu.',
-  EMPTY_COLUMN: 'Dùng 6 nút cổng để lấy hết tô, đóng hết cổng, “Sang bước tiếp theo”, nhập số tô đã lấy ra rồi đối chiếu.',
+  REMOVE_EXPIRED: 'Dùng 6 nút cổng để lấy hộp hết hạn ra, đóng hết cổng, bấm “Sang bước tiếp theo”, nhập số hộp đã lấy ra rồi đối chiếu với số hệ thống ghi nhận.',
+  REMOVE_JAMMED: 'Dùng 6 nút cổng để gỡ hộp kẹt; khi “Đóng ngăn dưới” chọn Giao tay cho khách hoặc Bỏ đi. Tự xong khi ngăn hết hộp kẹt.',
+  REMOVE_DAMAGED: 'Kiểm tra cả ngăn và ghi số hộp hỏng cần bỏ trước, rồi dùng 6 nút cổng lấy ra, đóng hết cổng, “Sang bước tiếp theo”, nhập số hộp đã lấy ra và đối chiếu.',
+  EMPTY_COLUMN: 'Dùng 6 nút cổng để lấy hết hộp, đóng hết cổng, “Sang bước tiếp theo”, nhập số hộp đã lấy ra rồi đối chiếu.',
   GATE_SERVICE: 'Dùng 6 nút cổng để kiểm tra, không đổi tồn kho. Đóng hết cổng rồi bấm “Đánh dấu xong”.',
-  REFILL: 'Mở ngăn trên, xếp tô vào, rồi đóng ngăn trên và ghi số tô đã nạp theo lô.',
-  REMOVE: 'Mở ngăn (dưới hoặc tất cả) để lấy tô ra, đóng lại rồi ghi số tô đã lấy ra.',
-  CLEAR_JAM: 'Mở ngăn dưới để gỡ tô kẹt; khi đóng chọn Giao tay cho khách hoặc Bỏ đi.'
+  REFILL: 'Mở ngăn trên, xếp hộp vào, rồi đóng ngăn trên và ghi số hộp đã nạp theo lô.',
+  REMOVE: 'Mở ngăn (dưới hoặc tất cả) để lấy hộp ra, đóng lại rồi ghi số hộp đã lấy ra.',
+  CLEAR_JAM: 'Mở ngăn dưới để gỡ hộp kẹt; khi đóng chọn Giao tay cho khách hoặc Bỏ đi.'
 }
 export const taskTypeLabel = (type: string | undefined) => TASK_TYPE_LABELS[type as WorkOrderTaskType] ?? type ?? '—'
 
@@ -57,7 +57,7 @@ const BLOCKED: Readonly<Record<string, string>> = {
   SLOT_HAS_RESERVED_ITEM: 'Ngăn có hộp đang giữ cho một đơn chưa xong.',
   SLOT_EMPTY: 'Ngăn đang trống.',
   HEAD_NOT_IN_SCOPE: 'Hộp ở đáy ngăn không thuộc việc này nên không rút bằng lệnh được (cần xả cột hoặc rút tay).',
-  INSPECTION_REQUIRED: 'Kiểm tra cả ngăn và ghi số tô hỏng cần bỏ trước khi mở cổng.',
+  INSPECTION_REQUIRED: 'Kiểm tra cả ngăn và ghi số hộp hỏng cần bỏ trước khi mở cổng.',
 }
 export function blockedText(code: string | null | undefined): string {
   if (!code) return ''
@@ -112,6 +112,9 @@ export interface CommandScope {
   noteRequired: boolean
 }
 
+/** X7: why the upper gate stays shut in a jammed-bowl task. */
+export const JAM_UPPER_LOCKED = 'Việc rút hộp kẹt chỉ dùng cổng dưới: bấm “Mở ngăn dưới”. Cổng trên chỉ mở khi phiếu có việc nạp hoặc lấy hộp ra ở ngăn này.'
+
 /**
  * Scope of `operation` on `slotId` under the work order. Legacy work orders allow everything (free reason). Otherwise
  * CLOSE_COLUMN / CLOSE_REFILL are always allowed, OPEN_REFILL also on a RESTOCK work order (its lines allow it), and every
@@ -131,7 +134,10 @@ export function commandScope(workOrder: Pick<WorkOrder, 'type' | 'legacyColumnSc
   }
   const open = tasksOfSlot(tasks, slotId).filter(task => task.status === 'OPEN')
   const names = [operation, ...(GATE_AS_LEGACY[operation] ?? [])]
-  const fit = open.filter(task => names.some(name => task.allowedOperations?.includes(name as never)))
+  // X7 (decided 2026-12-15): a jammed bowl comes out through the lower gate only, so a REMOVE_JAMMED task does not open
+  // the upper gate ("Mở ngăn trên", "Mở tất cả"); another task of the column (or a restock line) still may.
+  const upper = operation === 'OPEN_UPPER' || operation === 'OPEN_ALL' || operation === 'OPEN_REFILL' || operation === 'EMPTY_COLUMN'
+  const fit = open.filter(task => !(upper && task.type === 'REMOVE_JAMMED') && names.some(name => task.allowedOperations?.includes(name as never)))
   const preferred = fit.find(task => task.type !== 'REMOVE_DAMAGED') ?? fit[0]
   if (preferred) {
     const reason = taskReason(preferred.type, workOrder.type)
@@ -139,6 +145,7 @@ export function commandScope(workOrder: Pick<WorkOrder, 'type' | 'legacyColumnSc
   }
   if ((operation === 'OPEN_REFILL' || operation === 'OPEN_UPPER') && workOrder.type === 'RESTOCK') return { ...base, allowed: true }
   if (!tasks) return { ...base, allowed: false, blocked: 'Đang tải danh sách việc của phiếu…' }
+  if (upper && open.some(task => task.type === 'REMOVE_JAMMED')) return { ...base, allowed: false, blocked: JAM_UPPER_LOCKED }
   if (!open.length) return { ...base, allowed: false, blocked: 'Phiếu không có việc nào đang mở cho ngăn này. Nhờ Quản trị viên thêm việc vào phiếu nếu cần.' }
   const why = open.map(task => blockedText(task.blockedReason)).find(Boolean)
   return { ...base, allowed: false, blocked: why || `Việc của ngăn này (${open.map(task => taskTypeLabel(task.type).toLowerCase()).join(', ')}) không gồm thao tác này.` }
@@ -200,9 +207,9 @@ const parseWhole = (raw: string): number | null => (/^\d{1,3}$/.test(raw.trim())
 export function inspectionBody(values: { count: string; note: string }): { body?: { count: number; note: string }; errors?: Record<string, string> } {
   const errors: Record<string, string> = {}
   const count = parseWhole(values.count)
-  if (count === null) errors.count = 'Nhập số tô hỏng cần bỏ (0 nếu không có tô nào hỏng).'
+  if (count === null) errors.count = 'Nhập số hộp hỏng cần bỏ (0 nếu không có hộp nào hỏng).'
   const note = values.note.trim()
-  if (!note) errors.note = 'Ghi tô hỏng thế nào (ví dụ “móp nắp, rỉ nước”).'
+  if (!note) errors.note = 'Ghi hộp hỏng thế nào (ví dụ “móp nắp, rỉ nước”).'
   else if (note.length > TASK_TEXT_MAX) errors.note = `Tối đa ${TASK_TEXT_MAX} ký tự.`
   return Object.keys(errors).length ? { errors } : { body: { count: count!, note } }
 }
@@ -211,17 +218,17 @@ export function inspectionBody(values: { count: string; note: string }): { body?
 export function resultCompareText(count: number, expected: number | null | undefined): string {
   if (expected === null || expected === undefined) return ''
   if (count === expected) return 'Khớp với số hệ thống ghi nhận'
-  return count < expected ? `Ít hơn ${expected - count} tô so với hệ thống` : `Nhiều hơn ${count - expected} tô so với hệ thống`
+  return count < expected ? `Ít hơn ${expected - count} hộp so với hệ thống` : `Nhiều hơn ${count - expected} hộp so với hệ thống`
 }
 /** Body of POST .../result: the bowls taken out; a count different from the expected one needs a note. */
 export function resultBody(values: { count: string; note: string }, expected: number | null | undefined, present?: number): { body?: { count: number; note?: string }; errors?: Record<string, string> } {
   const errors: Record<string, string> = {}
   const count = parseWhole(values.count)
-  if (count === null) errors.count = 'Nhập số tô đã lấy ra (0 nếu không lấy tô nào).'
-  else if (present !== undefined && count > present) errors.count = `Ngăn chỉ có ${present} tô.`
+  if (count === null) errors.count = 'Nhập số hộp đã lấy ra (0 nếu không lấy hộp nào).'
+  else if (present !== undefined && count > present) errors.count = `Ngăn chỉ có ${present} hộp.`
   const note = values.note.trim()
   if (note.length > TASK_TEXT_MAX) errors.note = `Tối đa ${TASK_TEXT_MAX} ký tự.`
-  else if (count !== null && typeof expected === 'number' && count !== expected && !note) errors.note = 'Số tô khác số hệ thống ghi nhận: ghi lý do để quản trị viên đối chiếu.'
+  else if (count !== null && typeof expected === 'number' && count !== expected && !note) errors.note = 'Số hộp khác số hệ thống ghi nhận: ghi lý do để quản trị viên đối chiếu.'
   if (Object.keys(errors).length) return { errors }
   return { body: note ? { count: count!, note } : { count: count! } }
 }
@@ -229,14 +236,24 @@ export function resultBody(values: { count: string; note: string }, expected: nu
 /** One line of progress under a task. */
 export function taskProgressText(task: WorkOrderTask): string {
   const parts: string[] = []
-  if (typeof task.inspectedCount === 'number') parts.push(`kiểm tra: ${task.inspectedCount} tô hỏng cần bỏ`)
+  if (typeof task.inspectedCount === 'number') parts.push(`kiểm tra: ${task.inspectedCount} hộp hỏng cần bỏ`)
   if (typeof task.reportedCount === 'number') {
-    parts.push(`đã lấy ra ${task.reportedCount} tô${typeof task.expectedCount === 'number' ? ` (hệ thống: ${task.expectedCount})` : ''}`)
+    parts.push(`đã lấy ra ${task.reportedCount} hộp${typeof task.expectedCount === 'number' ? ` (hệ thống: ${task.expectedCount})` : ''}`)
     return parts.join(' · ')
   }
   if (typeof task.removedCount === 'number' && task.type !== 'GATE_SERVICE') parts.push(`đã rút ${task.removedCount} hộp`)
   if (typeof task.remaining === 'number') parts.push(task.remaining ? `còn ${task.remaining} hộp cần xử lý` : 'ngăn không còn hộp cần xử lý')
   return parts.join(' · ')
+}
+
+/**
+ * X3 (decided 2026-12-15): an OPEN jammed-bowl task whose column has no jammed bowl left (someone already handed it over,
+ * or the task was added by mistake). The backend finishes it once a bowl lies in the selling position, so say how.
+ */
+export function jamClearedText(task: Pick<WorkOrderTask, 'type' | 'status' | 'remaining' | 'headReady' | 'slotCode'>): string {
+  if (task.type !== 'REMOVE_JAMMED' || task.status !== 'OPEN' || task.remaining !== 0) return ''
+  const feed = task.headReady === false ? ' Bấm “Đưa hộp xuống vị trí bán” để việc tự xong.' : ' Bấm “Đánh dấu xong” để đóng việc.'
+  return `Ngăn ${task.slotCode} không còn hộp kẹt.${feed} Nếu việc này được tạo nhầm, bấm “Bỏ qua” và ghi lý do.`
 }
 
 /** "2 việc mở · 1 xong · 0 bỏ qua", or '' when the work order has no task. */
@@ -270,12 +287,12 @@ const TASK_ERRORS: Readonly<Record<string, string>> = {
   TASK_CONDITION_NOT_MET: 'Việc chưa đạt điều kiện xong (ngăn còn hộp cần xử lý, hoặc cổng nạp/cột còn mở). Làm tiếp, hoặc “Bỏ qua” kèm lý do.',
   TASK_NOT_REOPENABLE: 'Việc được hệ thống tự đánh dấu xong nên không mở lại được.',
   TASKS_INCOMPLETE: 'Phiếu còn việc chưa xong. Làm xong hoặc bỏ qua (kèm lý do) từng việc trong mục Việc theo cột rồi gửi lại.',
-  ASSIGNEE_CANNOT_OPERATE: 'Phiếu có việc theo cột chỉ giao được cho nhân viên thao tác máy (Quản trị viên không thao tác cột). Giao phiếu cho nhân viên trước.',
+  ASSIGNEE_CANNOT_OPERATE: 'Phiếu có việc theo cột chỉ giao được cho người có quyền thao tác cột máy. Chọn người khác trong danh sách.',
   WORK_ORDER_NOT_IN_PROGRESS: 'Phiếu không còn ở trạng thái đang thực hiện. Trang đã tải lại.',
   STALE_VERSION: 'Việc vừa được sửa ở nơi khác. Trang đã tải lại; xem bản mới rồi sửa lại.',
   COLUMN_OPEN: 'Ngăn còn cổng đang mở. Đóng hết cổng của ngăn rồi gửi lại.',
-  RESULT_REQUIRED: 'Việc này xong khi bạn nhập số tô đã lấy ra: bấm “Sang bước tiếp theo”.',
-  INSPECTION_REQUIRED: 'Kiểm tra cả ngăn và ghi số tô hỏng cần bỏ trước.',
+  RESULT_REQUIRED: 'Việc này xong khi bạn nhập số hộp đã lấy ra: bấm “Sang bước tiếp theo”.',
+  INSPECTION_REQUIRED: 'Kiểm tra cả ngăn và ghi số hộp hỏng cần bỏ trước.',
 }
 /** Task API errors (and TASKS_INCOMPLETE / ASSIGNEE_CANNOT_OPERATE of other endpoints) in Vietnamese. */
 export function describeTaskError(error: unknown): unknown {
@@ -310,11 +327,11 @@ export function describePlanTaskError(error: unknown): Error {
 /** #89 canOperateMachine of a work order: a warning when its assignee may not do column work. */
 export function operateWarning(workOrder: Pick<WorkOrder, 'canOperateMachine' | 'assignee'>): string {
   if (workOrder.canOperateMachine !== false) return ''
-  return `${workOrder.assignee?.fullName ?? 'Người phụ trách'} không có quyền thao tác cột (rút hộp, xả cột, cổng nạp, đối soát lệnh), nên không làm được phần việc tại máy của phiếu này. Giao phiếu cho một nhân viên thao tác máy.`
+  return `${workOrder.assignee?.fullName ?? 'Người phụ trách'} không có quyền thao tác cột (rút hộp, xả cột, cổng nạp, đối soát lệnh), nên không làm được phần việc tại máy của phiếu này. Giao phiếu cho người có quyền thao tác cột máy.`
 }
 
 /** #91 columnOpen of the cancel response: columns left open (the cancel succeeded). */
 export function cancelColumnWarning(columns: readonly string[] | null | undefined): string {
   if (!columns?.length) return ''
-  return `Phiếu đã hủy nhưng cột ${columns.join(', ')} của máy vẫn đang mở để xả: máy không bán cho tới khi có người đóng cột (bước 2) theo một phiếu khác.`
+  return `Phiếu đã hủy nhưng cột ${columns.join(', ')} của máy vẫn đang mở để xả: máy không bán cho tới khi có người đóng cổng (nút “Đóng tất cả”) trong một phiếu khác.`
 }
