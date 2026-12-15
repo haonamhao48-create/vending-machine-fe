@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react'
 import type { ReactNode } from 'react'
 import '@fontsource-variable/inter/wght.css'
-import { endSession, expireSession, loadMe, loginPathFor, setLoginRedirect } from '../api/session.ts'
+import { expireSession, loadMe, loginPathFor, logout as endLoginSession, setLoginRedirect } from '../api/session.ts'
 import { ROUTE_MESSAGE } from '../lib/route-message.ts'
 import { areaOf, confirmLeave, navigate, publicPath, setArea, useLocation } from '../lib/router.ts'
 import { Forbidden, Link, PageSkeleton } from './kit.tsx'
@@ -122,7 +122,7 @@ function AdminApp() {
   function logout() {
     // Asked before the session ends: a screen with unsaved changes (A3) may keep the user here.
     if (!confirmLeave()) return
-    endSession()
+    endLoginSession()
     navigate('/login', { replace: true, force: true })
   }
 

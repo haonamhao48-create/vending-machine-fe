@@ -18,7 +18,7 @@ import { navigate } from '../lib/router.ts'
 import { ConfirmDialog, FormSheet, Link, useForm } from './kit.tsx'
 import { useMachineOptions, useProductOptions, useStaffOptions } from './options.ts'
 import { StaffCombobox } from './staff-combobox.tsx'
-import { NEW_LINE, manualRestockLines, planConflictText, restockPath, suggestedProductOf, suggestionText } from './restock.ts'
+import { EMPTY_COLUMN_LABEL, NEW_LINE, manualRestockLines, planConflictText, restockPath, suggestedProductOf, suggestionText } from './restock.ts'
 import type { LineValues } from './restock.ts'
 import { errorMessage, useApi } from './useApi.ts'
 import { useSession } from './useSession.ts'
@@ -461,6 +461,11 @@ function RestockRows({ machineId, lines, setLines, onSlots }: { machineId: strin
         <Input aria-label={`Số hộp dự kiến của dòng nạp ${index + 1}`} value={line.plannedQuantity} inputMode="numeric" placeholder={capacity ? `≤ ${capacity}` : 'Số hộp'}
           className="max-sm:h-11 max-sm:text-base" onChange={event => set(index, { plannedQuantity: event.target.value })} />
         <Button type="button" variant="outline" size="sm" className="max-sm:h-11" aria-label={`Bỏ dòng nạp ${index + 1}`} onClick={() => setLines(lines.filter((_, at) => at !== index))}>Bỏ</Button>
+        <label className="flex min-h-9 cursor-pointer items-center gap-2 text-[13px] sm:col-span-4 max-sm:min-h-11">
+          <input type="checkbox" checked={line.emptyColumn === 'true'} className="size-4 shrink-0 cursor-pointer accent-primary"
+            onChange={event => set(index, { emptyColumn: event.target.checked ? 'true' : '' })} />
+          {EMPTY_COLUMN_LABEL} (nạp được tới sức chứa của ngăn)
+        </label>
       </div>
     })}
     <Button type="button" variant="outline" size="sm" className="justify-self-start max-sm:h-11" disabled={lines.length >= 50}

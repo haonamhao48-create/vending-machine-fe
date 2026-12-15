@@ -7,15 +7,17 @@ import { resolvePage } from './routing'
 const PurchasePage = lazy(() => import('./pages/PurchasePage'))
 const AdminApp = lazy(() => import('./admin/AdminApp'))
 const LoginPage = lazy(() => import('./pages/LoginPage'))
+const PasswordPage = lazy(() => import('./pages/PasswordPage'))
 const IncidentReportPage = lazy(() => import('./pages/IncidentReportPage'))
 
 function App() {
   const { pathname } = useLocation()
   const page = resolvePage(pathname)
   useEffect(() => {
-    document.title = page === 'incident' ? 'Báo sự cố | Fruit Vending' : page === 'purchase' ? 'Chọn trái cây | Fruit Vending' : page === 'admin' ? 'Quản trị | Fruit Vending' : page === 'login' ? 'Đăng nhập | Fruit Vending' : page === 'home' ? 'Fruit Vending — Trái cây tươi. Gần bạn hơn.' : 'Không tìm thấy trang | Fruit Vending'
+    document.title = page === 'incident' ? 'Báo sự cố | Fruit Vending' : page === 'purchase' ? 'Chọn trái cây | Fruit Vending' : page === 'admin' ? 'Quản trị | Fruit Vending' : page === 'login' ? 'Đăng nhập | Fruit Vending' : page === 'password' ? 'Mật khẩu | Fruit Vending' : page === 'home' ? 'Fruit Vending — Trái cây tươi. Gần bạn hơn.' : 'Không tìm thấy trang | Fruit Vending'
   }, [page])
   if (page === 'login') return <Suspense fallback={<main className={ROUTE_MESSAGE} role="status">Đang mở trang đăng nhập…</main>}><LoginPage /></Suspense>
+  if (page === 'password') return <Suspense fallback={<main className={ROUTE_MESSAGE} role="status">Đang mở trang…</main>}><PasswordPage /></Suspense>
   if (page === 'admin') return <Suspense fallback={<main className={ROUTE_MESSAGE} role="status">Đang mở khu quản trị…</main>}><AdminApp /></Suspense>
   if (page === 'incident') return <Suspense fallback={<main className={ROUTE_MESSAGE} role="status">Đang mở trang báo sự cố…</main>}><IncidentReportPage /></Suspense>
   if (page === 'purchase') return <Suspense fallback={<main className={ROUTE_MESSAGE} role="status">Đang mở máy bán trái cây…</main>}><PurchasePage /></Suspense>

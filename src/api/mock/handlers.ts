@@ -320,6 +320,45 @@ const OPTION_ROUTES: Route[] = [
   }),
 ]
 
+// ---- auth sessions (BE #141, #143), kept per store in memory only
+const REFRESH_SECONDS = 7 * 24 * 3600
+const ACCESS_SECONDS = 900
+const PASSWORD_MIN = 12
+interface MockRefresh { userId: string; family: string; endsAt: number; used: boolean; revoked: boolean }
+interface MockResetLink { token: string; userId: string; expiresAt: number; used: boolean }
+const refreshByStore = new WeakMap<object, Map<string, MockRefresh>>()
+const resetByStore = new WeakMap<object, Map<string, MockResetLink>>()
+function refreshSessions(store: object): Map<string, MockRefresh> {
+  let map = refreshByStore.get(store)
+  if (!map) { map = new Map(); refreshByStore.set(store, map) }
+  return map
+}
+function resetTokens(store: object): Map<string, MockResetLink> {
+  let map = resetByStore.get(store)
+  if (!map) { map = new Map(); resetByStore.set(store, map) }
+  return map
+}
+/** The latest reset link sent to `email` (mock only: stands in for the email). */
+export function mockResetToken(store: object, email: string): string | undefined {
+  return resetTokens(store).get(email.toLowerCase())?.token
+}
+function validResetLink(store: object, token: string, now: number): MockResetLink {
+  const link = [...resetTokens(store).values()].find(candidate => candidate.token === token)
+  if (!link || link.used || link.expiresAt <= now) throw new MockHttpError(400, 'INVALID_RESET_TOKEN: The password reset link is invalid, used or expired')
+  return link
+}
+function issuePair(store: object, user: MockUser, now: number, endsAt: number, family = `fam-${randomCode(10)}`) {
+  const iat = Math.floor(now / 1000), expiresIn = ACCESS_SECONDS
+  // `iatMs` (mock only) keeps the exact issue time: `iat` is in whole seconds, too coarse for the `expire` scenario.
+  const claims = { sub: user.id, email: user.email, roles: user.roles.map(role => `ROLE_${role}`), iat, iatMs: now, exp: iat + expiresIn }
+  const refreshToken = `rt-${randomCode(40)}`
+  refreshSessions(store).set(refreshToken, { userId: user.id!, family, endsAt, used: false, revoked: false })
+  return {
+    accessToken: `${base64Url(JSON.stringify({ alg: 'none', typ: 'JWT' }))}.${base64Url(JSON.stringify(claims))}.mock`,
+    tokenType: 'Bearer' as const, expiresIn, refreshToken, refreshExpiresAt: new Date(endsAt).toISOString(),
+  }
+}
+
 export const routes: Route[] = [
   ...OPTION_ROUTES,
   // ---- auth
@@ -329,10 +368,79 @@ export const routes: Route[] = [
     form.done()
     const user = ctx.store.users.find(candidate => candidate.email === email)
     if (!user || user.password !== password || user.status !== 'ACTIVE') throw new MockHttpError(401, 'Invalid email or password')
-    const iat = Math.floor(ctx.now / 1000), expiresIn = 3600
-    // `iatMs` (mock only) keeps the exact issue time: `iat` is in whole seconds, too coarse for the `expire` scenario.
-    const claims = { sub: user.id, email: user.email, roles: user.roles.map(role => `ROLE_${role}`), iat, iatMs: ctx.now, exp: iat + expiresIn }
-    return ok({ accessToken: `${base64Url(JSON.stringify({ alg: 'none', typ: 'JWT' }))}.${base64Url(JSON.stringify(claims))}.mock`, tokenType: 'Bearer', expiresIn })
+    return ok(issuePair(ctx.store, user, ctx.now, ctx.now + REFRESH_SECONDS * 1000))
+  }),
+  // BE #141: refresh rotates the token; a reused one ends the whole session (family).
+  route('POST', '/auth/refresh', 'public', ctx => {
+    const form = new Form(ctx.body, ['refreshToken'])
+    const token = form.text('refreshToken', 128)
+    form.done()
+    const sessions = refreshSessions(ctx.store)
+    const found = sessions.get(token)
+    if (!found) throw new MockHttpError(401, 'INVALID_REFRESH_TOKEN: The refresh token is unknown, used or revoked')
+    if (found.used || found.revoked) {
+      for (const other of sessions.values()) if (other.family === found.family) other.revoked = true
+      throw new MockHttpError(401, 'INVALID_REFRESH_TOKEN: The refresh token is unknown, used or revoked')
+    }
+    if (found.endsAt <= ctx.now) throw new MockHttpError(401, 'REFRESH_TOKEN_EXPIRED: The session ended; sign in again')
+    const user = ctx.store.users.find(candidate => candidate.id === found.userId)
+    if (!user || user.status !== 'ACTIVE') throw new MockHttpError(401, 'INVALID_REFRESH_TOKEN: The refresh token is unknown, used or revoked')
+    found.used = true
+    return ok(issuePair(ctx.store, user, ctx.now, found.endsAt, found.family))
+  }),
+  route('POST', '/auth/logout', 'public', ctx => {
+    const form = new Form(ctx.body, ['refreshToken'])
+    const token = form.text('refreshToken', 128)
+    form.done()
+    const sessions = refreshSessions(ctx.store)
+    const found = sessions.get(token)
+    if (found) for (const other of sessions.values()) if (other.family === found.family) other.revoked = true
+    return { status: 204, data: undefined }
+  }),
+  route('POST', '/auth/change-password', 'any', ctx => {
+    const form = new Form(ctx.body, ['currentPassword', 'newPassword', 'confirmNewPassword'])
+    const current = form.password('currentPassword'), next = form.password('newPassword'), confirm = form.password('confirmNewPassword')
+    form.done()
+    const user = ctx.user! as MockUser
+    const errors: Record<string, string> = {}
+    if (user.password && current !== user.password) errors.currentPassword = 'CURRENT_PASSWORD_WRONG: The current password is wrong'
+    else if (next.length < PASSWORD_MIN) errors.newPassword = `PASSWORD_POLICY: Use at least ${PASSWORD_MIN} characters`
+    else if (next === current) errors.newPassword = 'PASSWORD_UNCHANGED: The new password equals the current one'
+    if (!errors.newPassword && confirm !== next) errors.confirmNewPassword = 'PASSWORD_MISMATCH: The two new passwords differ'
+    if (Object.keys(errors).length) throw new MockHttpError(400, 'Validation Failed', errors)
+    user.password = next
+    for (const other of refreshSessions(ctx.store).values()) if (other.userId === user.id) other.revoked = true
+    return ok(issuePair(ctx.store, user, ctx.now, ctx.now + REFRESH_SECONDS * 1000))
+  }),
+  // BE #143: always 202; the mock keeps the latest link of each email (read by tests through mockResetToken).
+  route('POST', '/auth/forgot-password', 'public', ctx => {
+    const form = new Form(ctx.body, ['email'])
+    const email = form.email('email')
+    form.done()
+    const user = ctx.store.users.find(candidate => candidate.email?.toLowerCase() === email.toLowerCase() && candidate.status === 'ACTIVE')
+    if (user) resetTokens(ctx.store).set(email.toLowerCase(), { token: `reset-${randomCode(16)}`, userId: user.id!, expiresAt: ctx.now + 15 * 60_000, used: false })
+    return { status: 202, data: null }
+  }),
+  route('POST', '/auth/reset-password/verify', 'public', ctx => {
+    const form = new Form(ctx.body, ['token'])
+    const link = validResetLink(ctx.store, form.text('token', 128), ctx.now)
+    form.done()
+    return ok({ expiresAt: new Date(link.expiresAt).toISOString() })
+  }),
+  route('POST', '/auth/reset-password', 'public', ctx => {
+    const form = new Form(ctx.body, ['token', 'newPassword', 'confirmNewPassword'])
+    const link = validResetLink(ctx.store, form.text('token', 128), ctx.now)
+    const next = form.password('newPassword'), confirm = form.password('confirmNewPassword')
+    form.done()
+    const errors: Record<string, string> = {}
+    if (next.length < PASSWORD_MIN) errors.newPassword = `PASSWORD_POLICY: Use at least ${PASSWORD_MIN} characters`
+    else if (confirm !== next) errors.confirmNewPassword = 'PASSWORD_MISMATCH: The two new passwords differ'
+    if (Object.keys(errors).length) throw new MockHttpError(400, 'Validation Failed', errors)
+    const user = ctx.store.users.find(candidate => candidate.id === link.userId)
+    if (user) user.password = next
+    link.used = true
+    for (const other of refreshSessions(ctx.store).values()) if (other.userId === link.userId) other.revoked = true
+    return { status: 204, data: undefined }
   }),
   route('GET', '/auth/me', 'any', ctx => {
     const { id, email, fullName, phone, status, roles } = ctx.user!

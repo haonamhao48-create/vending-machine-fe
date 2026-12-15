@@ -132,8 +132,10 @@ test('mock flow with path keys: discount percent and a blank ticket note reach t
 
 test('N15 of the manual test: the restock capacity 400 in Vietnamese, and unmatched field errors keep their reason', () => {
   const backend = 'plannedQuantity 6 exceeds the free space 2 of slot A1 (capacity 6, 4 bowl(s) staying)'
+  // BE #146 appends what to do; the Vietnamese text is the same.
+  assert.equal(restockCapacityText(`${backend}; empty the column in this work order (emptyColumn: true) to plan up to the capacity`), restockCapacityText(backend))
   const text = restockCapacityText(backend)
-  assert.equal(text, 'Ngăn A1 chỉ còn chỗ cho 2 hộp (sức chứa 6, 4 hộp đang ở trong ngăn), không nạp được 6 hộp. Giảm xuống tối đa 2 hộp. Muốn xả cột rồi nạp đầy: tạo phiếu bảo trì có việc “Xả cả cột” cho ngăn A1, làm xong rồi mới tạo phiếu nạp.')
+  assert.equal(text, 'Ngăn A1 chỉ còn chỗ cho 2 hộp (sức chứa 6, 4 hộp đang ở trong ngăn), không nạp được 6 hộp. Giảm xuống tối đa 2 hộp, hoặc chọn “Xả cả cột trước khi nạp” để nạp tới 6 hộp.')
   assert.equal(fieldMessageVi(backend), text)
   assert.match(restockCapacityText('plannedQuantity 3 exceeds the free space 0 of slot B2 (capacity 6, 6 bowl(s) staying)'), /^Ngăn B2 chỉ còn chỗ cho 0 hộp.*Bỏ dòng nạp của ngăn này/)
   assert.equal(restockCapacityText('must not be null'), undefined)

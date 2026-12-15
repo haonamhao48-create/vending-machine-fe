@@ -13,7 +13,9 @@ export class ApiError extends Error {
    */
   readonly code?: string
   readonly params?: Readonly<Record<string, unknown>>
-  constructor(status: number, message: string, fieldErrors: Record<string, string> = {}, retryAfterSeconds?: number, extra: { code?: string; params?: Record<string, unknown> } = {}) {
+  /** B5 (#147): the stable code of each field error (field → code, e.g. currentPassword → CURRENT_PASSWORD_WRONG). */
+  readonly fieldCodes: Readonly<Record<string, string>>
+  constructor(status: number, message: string, fieldErrors: Record<string, string> = {}, retryAfterSeconds?: number, extra: { code?: string; params?: Record<string, unknown>; fieldCodes?: Record<string, string> } = {}) {
     super(message)
     this.name = 'ApiError'
     this.status = status
@@ -21,6 +23,7 @@ export class ApiError extends Error {
     if (retryAfterSeconds !== undefined) this.retryAfterSeconds = retryAfterSeconds
     if (extra.code) this.code = extra.code
     if (extra.params) this.params = extra.params
+    this.fieldCodes = extra.fieldCodes ?? {}
   }
 }
 
@@ -64,6 +67,10 @@ export interface ClientConfig {
   getToken: () => string | null
   /** 401 on an authenticated call. `token` is the one that request sent, so a late 401 from an old session can be ignored. */
   onUnauthorized: (token: string | null) => void
+  /** Before an authenticated call (BE #141): refreshes a session whose access token is about to expire. */
+  beforeRequest: () => Promise<void>
+  /** After a 401 for `token`: whether a newer access token is available, so the call is sent once more with it. */
+  retryAfterUnauthorized: (token: string | null) => Promise<boolean>
 }
 
 const API_PREFIX = '/api/v1'
@@ -81,6 +88,8 @@ const config: ClientConfig = {
   fetcher: (...args) => fetch(...args),
   getToken: () => null,
   onUnauthorized: () => {},
+  beforeRequest: async () => {},
+  retryAfterUnauthorized: async () => false,
 }
 
 export function configureClient(patch: Partial<ClientConfig>) {
@@ -109,11 +118,15 @@ async function readError(response: Response): Promise<ApiError> {
   let body: { message?: unknown; fieldErrors?: unknown; code?: unknown; params?: unknown } = {}
   try { body = await response.json() } catch { /* body is not JSON; never surface it */ }
   const fieldErrors: Record<string, string> = {}
+  const fieldCodes: Record<string, string> = {}
   if (Array.isArray(body.fieldErrors)) {
-    // B5: a list of {field, code, params, message}; the screens still read field → message.
+    // B5: a list of {field, code, params, message}; the screens still read field → message, and field → code when they need it.
     for (const entry of body.fieldErrors as unknown[]) {
       const row = (entry && typeof entry === 'object' ? entry : {}) as Record<string, unknown>
-      if (typeof row.field === 'string' && typeof row.message === 'string' && !(row.field in fieldErrors)) fieldErrors[row.field] = row.message
+      if (typeof row.field === 'string' && typeof row.message === 'string' && !(row.field in fieldErrors)) {
+        fieldErrors[row.field] = row.message
+        if (typeof row.code === 'string' && CODE.test(row.code)) fieldCodes[row.field] = row.code
+      }
     }
   } else if (body.fieldErrors && typeof body.fieldErrors === 'object') {
     for (const [field, message] of Object.entries(body.fieldErrors)) if (typeof message === 'string') fieldErrors[field] = message
@@ -127,7 +140,7 @@ async function readError(response: Response): Promise<ApiError> {
   // The backend's generic "Request validation failed" says nothing: a 400 then gets one Vietnamese line with the next step.
   const backendMessage = (status === 400 || status === 409) && typeof body.message === 'string' && body.message.trim() && !isValidationFailedMessage(body.message) ? body.message : ''
   const message = backendMessage || GENERIC_MESSAGES[status] || (status >= 500 ? 'Hệ thống đang gặp sự cố. Vui lòng thử lại.' : status === 400 ? INVALID_REQUEST : 'Yêu cầu không hợp lệ.')
-  return new ApiError(status, message, fields, status === 429 ? retryAfterOf(response.headers.get('Retry-After')) : undefined, { code, params })
+  return new ApiError(status, message, fields, status === 429 ? retryAfterOf(response.headers.get('Retry-After')) : undefined, { code, params, fieldCodes })
 }
 
 export async function request<T>(method: string, path: string, options: RequestOptions = {}): Promise<T> {
@@ -147,12 +160,13 @@ export async function requestWithMeta<T>(method: string, path: string, options: 
   try { return await send<T>(method, path, options) } finally { done() }
 }
 
-async function send<T>(method: string, path: string, options: RequestOptions): Promise<ApiResult<T>> {
+async function send<T>(method: string, path: string, options: RequestOptions, retried = false): Promise<ApiResult<T>> {
   const { query, body, signal, auth = true, timeoutMs = TIMEOUT_MS } = options
   const headers: Record<string, string> = { Accept: 'application/json', ...options.headers }
   // FormData (multipart, e.g. the public incident report with a photo) goes as is: the browser sets the boundary.
   const multipart = typeof FormData !== 'undefined' && body instanceof FormData
   if (body !== undefined && !multipart) headers['Content-Type'] = 'application/json'
+  if (auth) await config.beforeRequest()
   const token = auth ? config.getToken() : null
   if (token) headers.Authorization = `Bearer ${token}`
   const timeout = AbortSignal.timeout(timeoutMs)
@@ -170,7 +184,11 @@ async function send<T>(method: string, path: string, options: RequestOptions): P
   }
   if (!response.ok) {
     const error = await readError(response)
-    if (response.status === 401 && auth) config.onUnauthorized(token)
+    if (response.status === 401 && auth) {
+      // The access token was refused: once, with the session's newer token (refreshed now or by another tab).
+      if (!retried && await config.retryAfterUnauthorized(token)) return send<T>(method, path, options, true)
+      config.onUnauthorized(token)
+    }
     throw error
   }
   if (response.status === 204) return { data: undefined as T, status: 204 }
@@ -233,9 +251,17 @@ export function fileNameFromDisposition(header: string | null | undefined): stri
 export async function requestFile(path: string, options: { query?: RequestOptions['query']; accept?: string; signal?: AbortSignal; timeoutMs?: number } = {}): Promise<FileResult> {
   const { query, accept = '*/*', signal, timeoutMs = TIMEOUT_MS } = options
   const done = beginProgress()
+  try {
+    return await fetchFile(path, { query, accept, signal, timeoutMs }, false)
+  } finally { done() }
+}
+
+async function fetchFile(path: string, options: { query?: RequestOptions['query']; accept: string; signal?: AbortSignal; timeoutMs: number }, retried: boolean): Promise<FileResult> {
+  const { query, accept, signal, timeoutMs } = options
+  await config.beforeRequest()
   const token = config.getToken()
   const timeout = AbortSignal.timeout(timeoutMs)
-  try {
+  {
     let response: Response
     try {
       response = await config.fetcher(buildUrl(path, query), {
@@ -248,12 +274,15 @@ export async function requestFile(path: string, options: { query?: RequestOption
     }
     if (!response.ok) {
       const error = await readError(response)
-      if (response.status === 401) config.onUnauthorized(token)
+      if (response.status === 401) {
+        if (!retried && await config.retryAfterUnauthorized(token)) return fetchFile(path, options, true)
+        config.onUnauthorized(token)
+      }
       throw error
     }
     const blob = await response.blob()
     return { blob, fileName: fileNameFromDisposition(response.headers.get('Content-Disposition')), contentType: response.headers.get('Content-Type') ?? blob.type }
-  } finally { done() }
+  }
 }
 
 export const api = {
