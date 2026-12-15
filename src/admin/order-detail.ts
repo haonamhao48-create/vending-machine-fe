@@ -196,7 +196,7 @@ export function orderTimeline(order: OrderDetail): TimelineStep[] {
       return [created, paid, dispenseStep(order), completion]
     case 'COMPLETED':
       return [created, paid, dispenseStep(order), { ...completion, state: 'done', at: order.completedAt,
-        detail: order.deliveredManually ? `Nhân viên mở ngăn dưới và giao tay tô kẹt cho khách. ${manualHandoverText(order)}`
+        detail: order.deliveredManually ? `Nhân viên mở ngăn dưới và giao tay hộp kẹt cho khách. ${manualHandoverText(order)}`
           : failedBowls(order) ? 'Đơn hoàn tất vì máy đã nhả được hộp sau cùng; hộp nhả lỗi vẫn cần xử lý.' : 'Khách đã nhận hộp.' }]
     case 'DISPENSE_FAILED':
       return [created, paid, dispenseStep(order)]

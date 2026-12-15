@@ -17,7 +17,7 @@ import { formatDateTime } from '../lib/format.ts'
 import { ConfirmDialog, FormSheet, Link, useForm } from './kit.tsx'
 import { useMachineOptions, useProductOptions, useStaffOptions } from './options.ts'
 import { StaffCombobox } from './staff-combobox.tsx'
-import { NEW_LINE, manualRestockLines, planConflictText, restockPath, suggestionText } from './restock.ts'
+import { NEW_LINE, manualRestockLines, planConflictText, restockPath, suggestedProductOf, suggestionText } from './restock.ts'
 import type { LineValues } from './restock.ts'
 import { errorMessage, useApi } from './useApi.ts'
 import { useSession } from './useSession.ts'
@@ -95,7 +95,7 @@ function staffHint(canUsers: boolean, staff: ReturnType<typeof useStaffOptions>,
   if (!canUsers) return 'Tài khoản này không có quyền xem danh sách nhân viên (Xem tài khoản) nên không chọn được người. Nhờ quản trị viên cấp quyền.'
   if (staff.error) return 'Không tải được danh sách nhân viên. Đóng rồi mở lại để thử lại.'
   if (staff.loading) return 'Đang tải danh sách nhân viên…'
-  return staff.options.length ? 'Chỉ tài khoản nhân viên đang hoạt động, có quyền thực hiện phiếu.' : empty
+  return staff.options.length ? 'Nhân viên và quản trị viên đang hoạt động; chọn chính bạn (Tôi) để tự làm.' : empty
 }
 
 /** OPEN/ASSIGNED/IN_PROGRESS → ASSIGNED (IN_PROGRESS keeps its status): pick an active staff account. */
@@ -108,15 +108,15 @@ export function AssignSheet(props: ActionProps) {
   return <FormSheet title={reassign ? 'Đổi người phụ trách' : 'Phân công phiếu'} submitLabel={reassign ? 'Đổi người' : 'Phân công'} close={close} onFieldErrors={form.setErrors}
     successMessage={reassign ? 'Đã đổi người phụ trách' : 'Đã phân công phiếu'} successDescription={summary(ticket)}
     onSubmit={async () => {
-      if (!form.values.assigneeId) form.fail({ assigneeId: 'Chọn nhân viên phụ trách.' })
+      if (!form.values.assigneeId) form.fail({ assigneeId: 'Chọn người phụ trách.' })
       // #93: a work order with column tasks only goes to someone who operates the machine (400 ASSIGNEE_CANNOT_OPERATE).
       if (form.values.assigneeId === ticket.assignee?.id) form.fail({ assigneeId: 'Đây đã là người phụ trách hiện tại. Chọn người khác.' })
       await act(props, 'assign', () => workOrdersApi.assign(ticket.id!, { assigneeId: form.values.assigneeId, version: ticket.version ?? 0 }))
     }}>
     <TicketFacts ticket={ticket} />
-    {(ticket.taskSummary?.open ?? 0) + (ticket.taskSummary?.done ?? 0) + (ticket.taskSummary?.skipped ?? 0) > 0 && <p className="mb-3 rounded-lg border bg-muted/40 px-3.5 py-2.5 text-[13px]">Phiếu có việc theo cột: chỉ giao được cho nhân viên thao tác máy (Quản trị viên không thao tác cột).</p>}
+    {(ticket.taskSummary?.open ?? 0) + (ticket.taskSummary?.done ?? 0) + (ticket.taskSummary?.skipped ?? 0) > 0 && <p className="mb-3 rounded-lg border bg-muted/40 px-3.5 py-2.5 text-[13px]">Phiếu có việc theo cột: người nhận phải có quyền thao tác cột máy (nhân viên hoặc quản trị viên).</p>}
     {operateWarning(ticket) && <p role="alert" className="mb-3 rounded-lg border border-status-warning-foreground/30 bg-status-warning px-3.5 py-2.5 text-[13px] text-status-warning-foreground">{operateWarning(ticket)}</p>}
-    <FormField label="Nhân viên phụ trách" required error={form.errors.assigneeId} className="mb-2"
+    <FormField label="Người phụ trách" required error={form.errors.assigneeId} className="mb-2"
       hint={staffHint(canUsers, staff, 'Chưa có tài khoản nhân viên đang hoạt động. Tạo ở màn Tài khoản.')}>
       <StaffCombobox value={form.values.assigneeId} enabled={canUsers} empty={null} currentLabel={ticket.assignee?.id ? assigneeText(ticket) : undefined} onChange={form.set('assigneeId')} />
     </FormField>
@@ -332,7 +332,8 @@ function SuggestionPreview({ machineId }: { machineId: string }) {
   if (!machineId) return <p className="mb-4 text-[13px] text-muted-foreground">Chọn máy để xem gợi ý nạp hàng.</p>
   if (state.error && !state.data) return <p role="alert" className="mb-4 text-[13px] text-destructive">Không tải được gợi ý nạp hàng: {errorMessage(state.error)}</p>
   if (!state.data) return <p role="status" className="mb-4 text-[13px] text-muted-foreground">Đang tính gợi ý nạp hàng…</p>
-  const planned = (state.data.slots ?? []).filter((slot: SlotSuggestion) => slot.suggestedAction && slot.suggestedAction !== 'NONE' && slot.currentProduct?.id)
+  // Issue #110: an empty column is planned with the last product it held (suggestedProduct), not only with the one in it now.
+  const planned = (state.data.slots ?? []).filter((slot: SlotSuggestion) => slot.suggestedAction && slot.suggestedAction !== 'NONE' && suggestedProductOf(slot)?.id)
   return <div className="mb-4 grid gap-1.5 rounded-lg border bg-muted/40 px-3.5 py-2.5 text-[13px]" role="status">
     <p className="font-medium">Gợi ý nạp hàng của máy {state.data.machineCode}</p>
     {planned.length

@@ -37,6 +37,30 @@ export function listFieldOf(key: string): { list: string; index: number; field: 
  */
 export const INVALID_REQUEST = 'Dữ liệu gửi lên chưa hợp lệ. Kiểm tra lại các ô rồi gửi lại; nếu vẫn lỗi, hãy tải lại trang.'
 
+/**
+ * Issue #130: `plannedQuantity 6 exceeds the free space 2 of slot A1 (capacity 6, 4 bowl(s) staying)` (create a work
+ * order with restock lines, add or change a line) in Vietnamese, with what to do; undefined for any other message.
+ */
+export function restockCapacityText(message: string): string | undefined {
+  const match = /plannedQuantity (\d+) exceeds the free space (\d+) of slot (\S+) \(capacity (\d+), (\d+) bowl/i.exec(message)
+  if (!match) return undefined
+  const [, planned, free, slot, capacity, staying] = match
+  const fix = Number(free) > 0 ? `Giảm xuống tối đa ${free} hộp` : 'Bỏ dòng nạp của ngăn này'
+  // L7 of the manual test (backend): the free space ignores an “Xả cả cột” task of the same work order, so adding one does
+  // not help yet; emptying first takes a work order of its own. Say "thêm việc Xả cả cột" again once the backend counts it.
+  return `Ngăn ${slot} chỉ còn chỗ cho ${free} hộp (sức chứa ${capacity}, ${staying} hộp đang ở trong ngăn), không nạp được ${planned} hộp. ${fix}. Muốn xả cột rồi nạp đầy: tạo phiếu bảo trì có việc “Xả cả cột” cho ngăn ${slot}, làm xong rồi mới tạo phiếu nạp.`
+}
+
+/**
+ * Form-level text of field errors no field on the form shows (N15 of the manual test): the specific Vietnamese
+ * messages, once each; INVALID_REQUEST when they are all generic ("Giá trị chưa hợp lệ.", "Không được để trống.").
+ */
+export function unmatchedFieldText(fieldErrors: Readonly<Record<string, string>> | undefined): string {
+  const generic = new Set(['Giá trị chưa hợp lệ.', 'Không được để trống.', 'Lựa chọn không hợp lệ. Chọn lại.'])
+  const specific = [...new Set(Object.values(fieldErrors ?? {}).map(fieldMessageVi).filter(message => message && !generic.has(message)))]
+  return specific.length ? specific.join(' ') : INVALID_REQUEST
+}
+
 /** The backend's generic 400 line (`Request validation failed`): it says nothing the person can act on. */
 export function isValidationFailedMessage(message: string): boolean {
   return /^(request )?validation failed\.?$/i.test(message.trim())
@@ -52,6 +76,8 @@ export function fieldMessageVi(message: string): string {
   if (!text) return text
   // Non-ASCII: Vietnamese already (or at least not one of the backend's English lines).
   if (/[^ -~]/.test(text)) return text
+  const capacity = restockCapacityText(text)
+  if (capacity) return capacity
   const size = /size must be between (\d+) and (\d+)/i.exec(text)
   if (size) return Number(size[1]) <= 1 ? `Tối đa ${size[2]} ký tự.` : `Từ ${size[1]} đến ${size[2]} ký tự.`
   if (/must not be (blank|null|empty)|is required|required/i.test(text)) return 'Không được để trống.'

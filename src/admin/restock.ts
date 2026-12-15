@@ -11,7 +11,7 @@ import type {
   InventorySummary, LineVariance, LinkedMaintenanceCommand, MaintenanceOperation, RestockLine, RestockLineInput, Slot, SlotSuggestion,
   UpdateRestockLineBody, WorkOrder,
 } from '../api/resources.ts'
-import { ValidationError, errorCode, listFieldOf } from './form-error.ts'
+import { ValidationError, errorCode, listFieldOf, restockCapacityText } from './form-error.ts'
 import type { LoadRoom } from './inventory-load.ts'
 import { LOAD_MAX_PER_REQUEST, QUANTITY_INVALID, fitConflictText, loadMax, parseBoxCount, quantityProblem } from './inventory-load.ts'
 import type { FitConflict } from './inventory-load.ts'
@@ -34,7 +34,7 @@ export type RestockStepKey = typeof RESTOCK_STEPS[number]
 export type RestockStep = RestockStepKey | 'done'
 
 export const STEP_LABELS: Readonly<Record<RestockStepKey, string>> = {
-  start: 'Check-in', operate: 'Thao tác ngăn', count: 'Nhập số tô đã nạp', reconcile: 'Đối chiếu, check-out',
+  start: 'Check-in', operate: 'Thao tác ngăn', count: 'Nhập số hộp đã nạp', reconcile: 'Đối chiếu, check-out',
 }
 /** Steps the person may move between while the work order is IN_PROGRESS. */
 export const WORK_STEPS: readonly RestockStepKey[] = ['operate', 'count', 'reconcile']
@@ -145,9 +145,15 @@ export function removedText(removedByReason: Record<string, number> | undefined)
   return `Đã rút ${bowls(total)} trong phiếu này (${entries.map(([reason, value]) => `${REASON_LABELS[reason as keyof typeof REASON_LABELS] ?? reason}: ${n(value)}`).join(', ')}).`
 }
 
+/**
+ * Product a suggestion loads (issue #110): `suggestedProduct` (the current one, or the last one an empty column held),
+ * else `currentProduct` for an older backend; undefined when the column never held one.
+ */
+export const suggestedProductOf = (slot: Pick<SlotSuggestion, 'suggestedProduct' | 'currentProduct'>) => slot.suggestedProduct ?? slot.currentProduct ?? undefined
+
 /** A suggestion of GET /machines/{id}/restock-suggestions in words, for planning. */
-export function suggestionText(slot: Pick<SlotSuggestion, 'slotCode' | 'currentProduct' | 'suggestedAction' | 'suggestedLoadQuantity' | 'expiredCount' | 'dispenseFailedCount' | 'expiringTodayCount'>): string {
-  const what = `Ngăn ${slot.slotCode} · ${slot.currentProduct?.name ?? 'chưa rõ sản phẩm'}`
+export function suggestionText(slot: Pick<SlotSuggestion, 'slotCode' | 'currentProduct' | 'suggestedProduct' | 'suggestedAction' | 'suggestedLoadQuantity' | 'expiredCount' | 'dispenseFailedCount' | 'expiringTodayCount'>): string {
+  const what = `Ngăn ${slot.slotCode} · ${suggestedProductOf(slot)?.name ?? 'chưa rõ sản phẩm'}`
   const quantity = bowls(slot.suggestedLoadQuantity ?? 0)
   if (slot.suggestedAction === 'EMPTY_THEN_LOAD') {
     const old = (slot.expiredCount ?? 0) + (slot.dispenseFailedCount ?? 0) + (slot.expiringTodayCount ?? 0)
@@ -364,15 +370,15 @@ export function validateLine(values: LineValues, capacity?: number, freeSpace?: 
 
 /** 409 REMOVAL_RESULT_REQUIRED: the column still has a removal task without its result. */
 export const removalRequiredText = (slotCode?: string) =>
-  `${slotCode ? `Ngăn ${slotCode}` : 'Ngăn này'} còn việc xả ngăn chưa ghi kết quả. Lấy hết tô ra, đóng cổng, ghi số tô đã lấy ra ở mục “Việc theo cột” rồi mới nạp.`
-const REMOVAL_TYPE_TEXT: Readonly<Record<string, string>> = { EMPTY_COLUMN: 'Xả ngăn', REMOVE_EXPIRED: 'Bỏ tô hết hạn', REMOVE_DAMAGED: 'Bỏ tô hỏng' }
+  `${slotCode ? `Ngăn ${slotCode}` : 'Ngăn này'} còn việc xả ngăn chưa ghi kết quả. Lấy hết hộp ra, đóng cổng, ghi số hộp đã lấy ra ở mục “Việc theo cột” rồi mới nạp.`
+const REMOVAL_TYPE_TEXT: Readonly<Record<string, string>> = { EMPTY_COLUMN: 'Xả ngăn', REMOVE_EXPIRED: 'Bỏ hộp hết hạn', REMOVE_DAMAGED: 'Bỏ hộp hỏng' }
 /** One line on the removal task of a restock line, or undefined when the column has none. */
 export function removalTaskText(line: Pick<RestockLine, 'removalTask'>): { text: string; open: boolean } | undefined {
   const task = line.removalTask
   if (!task) return undefined
-  const what = REMOVAL_TYPE_TEXT[task.type ?? ''] ?? 'Lấy tô ra'
+  const what = REMOVAL_TYPE_TEXT[task.type ?? ''] ?? 'Lấy hộp ra'
   if (task.status === 'OPEN') {
-    const count = typeof task.expectedCount === 'number' ? ` (hệ thống ghi nhận ${task.expectedCount} tô trong ngăn)` : ''
+    const count = typeof task.expectedCount === 'number' ? ` (hệ thống ghi nhận ${task.expectedCount} hộp trong ngăn)` : ''
     return { text: `${what} trước khi nạp: chưa xong${count}. Ghi kết quả việc này rồi mới nạp được.`, open: true }
   }
   if (task.status === 'DONE') return { text: `${what} trước khi nạp: đã xong.`, open: false }
@@ -380,8 +386,8 @@ export function removalTaskText(line: Pick<RestockLine, 'removalTask'>): { text:
 }
 /** A count above the free space of the column: the server would refuse it (409 SLOT_CAPACITY_EXCEEDED). */
 export const loadOverFreeText = (slotCode: string | undefined, free: number) => free > 0
-  ? `${slotCode ? `Ngăn ${slotCode}` : 'Ngăn'} chỉ còn ${bowls(free)} chỗ trống: nhập tối đa ${free}. Nếu thực tế ngăn còn chỗ, kiểm tra lại số tô đã ghi khi xả ngăn.`
-  : `${slotCode ? `Ngăn ${slotCode}` : 'Ngăn'} đã đầy theo hệ thống nên không nạp thêm được. Nếu thực tế ngăn còn chỗ, kiểm tra lại số tô đã ghi khi xả ngăn.`
+  ? `${slotCode ? `Ngăn ${slotCode}` : 'Ngăn'} chỉ còn ${bowls(free)} chỗ trống: nhập tối đa ${free}. Nếu thực tế ngăn còn chỗ, kiểm tra lại số hộp đã ghi khi xả ngăn.`
+  : `${slotCode ? `Ngăn ${slotCode}` : 'Ngăn'} đã đầy theo hệ thống nên không nạp thêm được. Nếu thực tế ngăn còn chỗ, kiểm tra lại số hộp đã ghi khi xả ngăn.`
 /** Bowls a line can still take right now: the free space of its column (undefined when not known). */
 export const freeSpaceOf = (line: Pick<RestockLine, 'slotStock'>) => (line.slotStock ? Number(line.slotStock.freeSpace) : undefined)
 /** Body of POST .../restock-lines. */
@@ -435,7 +441,8 @@ export function describePlanError(error: unknown): { error: unknown; stale: bool
     const fields: Record<string, string> = {}
     if (error.fieldErrors.slotId) fields.slotId = 'Ngăn đã chọn không hợp lệ. Chọn lại ngăn.'
     if (error.fieldErrors.productId) fields.productId = 'Sản phẩm đã chọn không hợp lệ. Chọn lại sản phẩm.'
-    if (error.fieldErrors.plannedQuantity) fields.plannedQuantity = `Số hộp dự kiến phải là số nguyên từ 1 đến ${PLAN_LINE_MAX}, không vượt chỗ trống của ngăn (hoặc sức chứa nếu ngăn được xả trong phiếu này).`
+    if (error.fieldErrors.plannedQuantity) fields.plannedQuantity = restockCapacityText(error.fieldErrors.plannedQuantity)
+      ?? `Số hộp dự kiến phải là số nguyên từ 1 đến ${PLAN_LINE_MAX}, không vượt chỗ trống của ngăn (hoặc sức chứa nếu ngăn được xả trong phiếu này).`
     if (Object.keys(fields).length) return { error: new ValidationError(fields), stale: false }
   }
   if (error.status === 409) return { error: new ApiError(409, (code && PLAN_CONFLICTS[code]) || 'Kế hoạch vừa thay đổi ở nơi khác. Trang đã tải lại; kiểm tra rồi thử lại.'), stale: true }

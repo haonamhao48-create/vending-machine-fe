@@ -8,7 +8,7 @@
 // /report/o/{token}, 7 days from the order's creation, then 410); Form 1 by order needs name, phone, details and the
 // bank account (a photo for WRONG_ITEM / SPOILED_FRUIT), a second report of the order is added to the open one. The
 // machine form (Form 2) lists MACHINE_FAULT, SCREEN_FAULT, OTHER with kind MACHINE, and still takes the older types the
-// current backend accepts. Admin: confirm-refund (the refund recorded from the report), reject NOT_VALID with a note,
+// current backend accepts. Admin: confirm-refund (the refund recorded from the report), reject (SPAM, DUPLICATE) with a note,
 // check-batch (batch off sale + a work order per machine holding its bowls); 2 SPOILED_FRUIT reports of one batch in
 // 24 hours stop the batch by themselves.
 import { conflict, created, fixedPage, Form, MockHttpError, notFound, ok } from './http.ts'
@@ -32,7 +32,7 @@ export type ReportType = NonNullable<S['PublicReportRequest']['type']> | 'WRONG_
 const wireType = (type: ReportType): Exclude<ReportType, 'PRODUCT_QUALITY'> => (type === 'PRODUCT_QUALITY' ? 'SPOILED_FRUIT' : type)
 export type ReportStatus = NonNullable<S['CustomerReportSummaryResponse']['status']>
 export type ReportVerdict = NonNullable<S['CustomerReportSummaryResponse']['verdict']>
-export type ReportResolution = NonNullable<S['CustomerReportSummaryResponse']['resolution']> | 'NOT_VALID'
+export type ReportResolution = NonNullable<S['CustomerReportSummaryResponse']['resolution']>
 
 /** A file part of a multipart body, as fetcher.ts passes it to handlers. */
 export interface MockUploadedFile { name: string; type: string; size: number; bytes?: Uint8Array }
@@ -57,8 +57,9 @@ export const ORDER_TYPES: readonly ReportType[] = ['PAID_NOT_RECEIVED', 'WRONG_I
 export const ORDER_REPORT_DAYS = 7
 const STATUSES: readonly ReportStatus[] = ['NEW', 'IN_REVIEW', 'RESOLVED', 'REJECTED']
 const VERDICTS: readonly ReportVerdict[] = ['NOT_APPLICABLE', 'ORDER_NOT_FOUND', 'REFUND_ELIGIBLE', 'DISPENSE_PENDING', 'DELIVERED_PER_MACHINE', 'ALREADY_REFUNDED', 'NOT_PAID']
-const RESOLVE: readonly ReportResolution[] = ['FIXED', 'NO_ACTION_NEEDED', 'REFUNDED']
-const REJECT: readonly ReportResolution[] = ['SPAM', 'DUPLICATE', 'NOT_VALID']
+// Issue #134 (X6c): REFUNDED is set only by a recorded refund (confirm-refund, payment refund).
+const RESOLVE: readonly ReportResolution[] = ['FIXED', 'NO_ACTION_NEEDED']
+const REJECT: readonly ReportResolution[] = ['SPAM', 'DUPLICATE']
 /** app.public-report limits of the backend (defaults). */
 export const REPORT_LIMITS = { perMinute: 5, perMachineHour: 60, formPerMinute: 30, maxPhotos: 3, maxPhotoBytes: 2 * 1024 * 1024, maxRequestBytes: 7 * 1024 * 1024, maxPixels: 4000 } as const
 /** Form path of the web (PUBLIC_REPORT_BASE_URL in the backend's configuration). */
@@ -261,7 +262,7 @@ export function resolveReportsOnRefund(store: MockStore, orderId: string, userId
 export function resolveReportsOnHandover(store: MockStore, orderId: string, userId: string, now: number) {
   for (const report of store.customerReports) {
     if (report.orderId !== orderId || !OPEN.includes(report.status)) continue
-    Object.assign(report, { status: 'RESOLVED', resolution: 'FIXED', resolutionNote: 'Nhân viên đã giao tay tô bị kẹt cho khách.', resolvedById: userId, resolvedAt: iso(now), updatedAt: iso(now) })
+    Object.assign(report, { status: 'RESOLVED', resolution: 'FIXED', resolutionNote: 'Nhân viên đã giao tay hộp bị kẹt cho khách.', resolvedById: userId, resolvedAt: iso(now), updatedAt: iso(now) })
     syncLinked(store, report)
   }
 }
@@ -438,10 +439,10 @@ function autoBlockBatch(store: MockStore, report: MockCustomerReport, now: numbe
   const recent = store.customerReports.filter(other => other.type === 'SPOILED_FRUIT' && other.batchCode === report.batchCode && Date.parse(other.createdAt) > now - AUTO_BLOCK.windowMs)
   const batch = store.batches.find(candidate => candidate.batchCode === report.batchCode)
   if (!batch || batch.saleBlocked || recent.length < AUTO_BLOCK.reports) return
-  Object.assign(batch, { saleBlocked: true, saleBlockedAt: iso(now), saleBlockedReason: `${recent.length} phản ánh trái cây hư trong 24 giờ` })
+  Object.assign(batch, { saleBlocked: true, saleBlockedAt: iso(now), saleBlockReason: `${recent.length} phản ánh trái cây hư trong 24 giờ` })
   notify(store, adminIds(store), {
     type: 'CUSTOMER_REPORT', targetType: 'CUSTOMER_REPORT', targetId: report.id, machineId: report.machineId, alertId: null, workOrderId: null,
-    title: `Lô ${batch.batchCode} tự tạm ngừng bán`, message: `${recent.length} phản ánh trái cây hư trong 24 giờ. Kiểm tra lô và lấy tô ra khỏi máy.`, severity: 'CRITICAL',
+    title: `Lô ${batch.batchCode} tự tạm ngừng bán`, message: `${recent.length} phản ánh trái cây hư trong 24 giờ. Kiểm tra lô và lấy hộp ra khỏi máy.`, severity: 'CRITICAL',
   }, now)
 }
 
@@ -598,15 +599,15 @@ function checkBatch(ctx: HandlerContext): Reply {
   const batch = report.batchCode ? store.batches.find(candidate => candidate.batchCode === report.batchCode) : undefined
   if (!batch) throw conflict('REPORT_HAS_NO_BATCH: the report has no batch to check')
   if (batch.saleBlocked) throw conflict('BATCH_ALREADY_BLOCKED: the batch is already off sale')
-  Object.assign(batch, { saleBlocked: true, saleBlockedAt: iso(now), saleBlockedReason: `Kiểm tra lô từ phản ánh ${report.code}` })
+  Object.assign(batch, { saleBlocked: true, saleBlockedAt: iso(now), saleBlockReason: `Kiểm tra lô từ phản ánh ${report.code}` })
   const present = store.items.filter(item => item.batchId === batch.id && ['AVAILABLE', 'RESERVED', 'EXPIRED', 'DISPENSE_FAILED'].includes(item.status))
   const machines = [...new Set(present.map(item => item.machineId))]
   const workOrders = machines.map(machineId => {
     const machine = store.machines.find(candidate => candidate.id === machineId)
     const bowls = present.filter(item => item.machineId === machineId).length
     const order = createWorkOrder(store, {
-      type: 'INCIDENT', source: 'CUSTOMER_REPORT', machineId, title: `[${report.code}] Lấy ${bowls} tô lô ${batch.batchCode}`, priority: 'HIGH', dueAt: iso(now + DAY), createdById: ctx.user!.id,
-      description: `Lô ${batch.batchCode} tạm ngừng bán (phản ánh trái cây hư). "Mở tất cả", lấy hết tô của lô (lý do Hỏng), "Đóng tất cả", rồi check-out.`, linkedReports: [linkedView(report)],
+      type: 'INCIDENT', source: 'CUSTOMER_REPORT', machineId, title: `[${report.code}] Lấy ${bowls} hộp lô ${batch.batchCode}`, priority: 'HIGH', dueAt: iso(now + DAY), createdById: ctx.user!.id,
+      description: `Lô ${batch.batchCode} tạm ngừng bán (phản ánh trái cây hư). "Mở tất cả", lấy hết hộp của lô (lý do Hỏng), "Đóng tất cả", rồi check-out.`, linkedReports: [linkedView(report)],
     }, now)
     return { id: order.id, code: order.code, machineCode: machine?.code ?? '', bowls }
   })
@@ -692,10 +693,15 @@ function decide(ctx: HandlerContext, allowed: readonly ReportResolution[], statu
   if (!(RESOLVE as readonly unknown[]).concat(REJECT).includes(value)) form.reject('resolution', `Must be one of: ${[...RESOLVE, ...REJECT].join(', ')}`)
   else if (!allowed.includes(value as ReportResolution)) form.reject('resolution', `Must be one of: ${allowed.join(', ')}`)
   const note = form.optionalText('note', 1000)
-  if (value === 'NOT_VALID' && !note) form.reject('note', 'is required for NOT_VALID')
+  if (status === 'REJECTED' && note === null) form.reject('note', 'note is required to reject a report')
   form.done()
   const report = findReport(ctx)
   if (!OPEN.includes(report.status)) throw conflict('REPORT_ALREADY_CLOSED: the report is already closed')
+  // Issue #134 (X6c): a failed, paid, unrefunded order (bowl not handed over) closes only by recording the refund.
+  const order = report.orderId ? ctx.store.orders.find(candidate => candidate.id === report.orderId) : undefined
+  if (status === 'RESOLVED' && order?.status === 'DISPENSE_FAILED' && !order.deliveredManually
+    && ctx.store.payments.some(payment => payment.orderId === order.id && payment.status === 'SUCCESS'))
+    throw conflict(`REFUND_REQUIRED: the order failed to dispense and is paid; record the refund (POST /customer-reports/${report.id}/confirm-refund) to close the report`)
   Object.assign(report, { status, resolution: value as ReportResolution, resolutionNote: note, resolvedById: ctx.user!.id, resolvedAt: iso(ctx.now), updatedAt: iso(ctx.now) })
   syncLinked(ctx.store, report)
   return ok(detailView(ctx, report))

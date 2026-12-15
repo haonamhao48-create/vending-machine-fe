@@ -25,7 +25,7 @@ import { HEADING, HINT, PANEL } from './payment-parts.tsx'
 import type { TicketViewer } from './tickets.ts'
 import { errorMessage, useApi } from './useApi.ts'
 import {
-  TASK_LIMIT, TASK_TEXT_MAX, TASK_TYPES, TASK_TYPE_LABELS, blockedText, describeTaskError, duplicateTask, inspectionBody, isLegacy,
+  TASK_LIMIT, TASK_TEXT_MAX, TASK_TYPES, TASK_TYPE_LABELS, blockedText, describeTaskError, duplicateTask, inspectionBody, isLegacy, jamClearedText,
   needsInspection, needsResult, operateWarning, resultBody, resultCompareText, taskInputBody, taskProgressText, taskStatusLabel, taskSummaryText, taskTypeLabel,
 } from './work-order-tasks.ts'
 
@@ -64,6 +64,9 @@ export function TasksPanel({ ticket, viewer, changed, gatesElsewhere = false }: 
   // A column whose gate is still open, with no OPEN task showing its buttons: its close stays reachable.
   const taskSlots = new Set(list.filter(task => task.status === 'OPEN').map(task => task.slotId))
   const strayOpen = working && !gatesElsewhere ? gates.openSlots.filter(slot => !taskSlots.has(slot.id)) : []
+  // Issue #118: a column of the machine left without a bowl in the selling position (lower gate closed last) and no OPEN
+  // task: “Đưa hộp xuống vị trí bán” stays reachable (the backend allows it without a task while that position is empty).
+  const strayNotReady = working && !gatesElsewhere ? (gates.slots ?? []).filter(slot => !taskSlots.has(slot.id) && slot.headReady === false && !anyOpen(gatesOf(slot))) : []
 
   async function run(task: WorkOrderTask, what: 'done' | 'reopen') {
     if (busy) return
@@ -85,9 +88,9 @@ export function TasksPanel({ ticket, viewer, changed, gatesElsewhere = false }: 
     </h2>
     {warning && <p role="alert" className={WARN_BOX}>{warning}</p>}
     <p className={HINT}>{working && gatesElsewhere
-      ? 'Mở, đóng cổng bằng các nút ở bước “Thao tác ngăn”. Lấy tô ra xong và đóng hết cổng thì bấm “Sang bước tiếp theo” ở việc của ngăn đó, nhập số tô đã lấy ra. Ngăn còn việc xả chưa ghi kết quả thì chưa nạp được.'
+      ? 'Mở, đóng cổng bằng các nút ở bước “Thao tác ngăn”. Lấy hộp ra xong và đóng hết cổng thì bấm “Sang bước tiếp theo” ở việc của ngăn đó, nhập số hộp đã lấy ra. Ngăn còn việc xả chưa ghi kết quả thì chưa nạp được.'
       : working
-      ? 'Mỗi ngăn có đủ 6 nút: mở/đóng ngăn trên, mở/đóng ngăn dưới, mở/đóng tất cả, bấm bao nhiêu lần cũng được. Làm xong và đóng hết cổng thì bấm “Sang bước tiếp theo”, nhập số tô đã lấy ra và đối chiếu. Việc rút tô hỏng cần kiểm tra cả ngăn và ghi số tô cần bỏ trước. Check-out cần mọi việc xong hoặc bỏ qua và mọi cổng đã đóng.'
+      ? 'Mỗi ngăn có đủ 6 nút: mở/đóng ngăn trên, mở/đóng ngăn dưới, mở/đóng tất cả, bấm bao nhiêu lần cũng được. Làm xong và đóng hết cổng thì bấm “Sang bước tiếp theo”, nhập số hộp đã lấy ra và đối chiếu. Việc rút hộp hỏng cần kiểm tra cả ngăn và ghi số hộp cần bỏ trước. Check-out cần mọi việc xong hoặc bỏ qua và mọi cổng đã đóng.'
       : 'Mỗi việc nói rõ nhân viên được làm gì trên ngăn nào (rút hộp hết hạn / kẹt / hỏng, xả cả cột, kiểm tra cổng nạp). Ngoài các việc này nhân viên chỉ được đóng cột và đóng cổng nạp.'}</p>
     {planning && <div className="mb-3 flex flex-wrap items-center gap-2">
       <Button type="button" variant="outline" size="sm" className={TOUCH} data-focus-key={`ticket-task-add-${ticket.id}`}
@@ -96,8 +99,12 @@ export function TasksPanel({ ticket, viewer, changed, gatesElsewhere = false }: 
     </div>}
     {working && !gatesElsewhere && <TicketGatesState gates={gates} />}
     {strayOpen.length > 0 && <div className="mb-3 grid gap-2 rounded-lg border border-destructive/30 px-3.5 py-3">
-      <p className="text-[13px] font-medium text-destructive">Cổng còn mở: ngăn {strayOpen.map(slot => slot.slotCode).join(', ')}. Đóng lại trước khi check-out.</p>
+      {/* X1: the banner above already names every open column; here only the buttons to close the ones without an open task. */}
+      <p className="text-[13px] text-muted-foreground">Ngăn {strayOpen.map(slot => slot.slotCode).join(', ')} không còn việc mở: đóng cổng ở đây.</p>
       {strayOpen.map(slot => <div key={slot.id}>{gates.control(slot.id, [])}</div>)}
+    </div>}
+    {strayNotReady.length > 0 && <div className="mb-3 grid gap-2 rounded-lg border px-3.5 py-3">
+      {strayNotReady.map(slot => <div key={slot.id}>{gates.control(slot.id, [])}</div>)}
     </div>}
     {failure && <p role="alert" className="mb-3 rounded-lg border border-destructive/30 bg-destructive/8 px-3.5 py-2.5 text-[13px] text-destructive">{failure}</p>}
     {tasks.error && !tasks.data ? <ErrorState error={tasks.error} retry={tasks.reload} />
@@ -112,6 +119,7 @@ export function TasksPanel({ ticket, viewer, changed, gatesElsewhere = false }: 
           </div>
           {task.instructions && <p className="text-[13px] whitespace-pre-wrap break-words">Hướng dẫn: {task.instructions}</p>}
           {taskProgressText(task) && <p className="text-[13px] text-muted-foreground">{taskProgressText(task)}{task.commands?.length ? ` · ${task.commands.length} lệnh` : ''}</p>}
+          {working && jamClearedText(task) && <p className="rounded-lg border bg-muted/40 px-3 py-2 text-[13px]" role="status">{jamClearedText(task)}</p>}
           {task.status === 'OPEN' && working && task.blockedReason && <p className="text-[13px] text-muted-foreground">Chưa thao tác được: {blockedText(task.blockedReason)}</p>}
           {task.status === 'SKIPPED' && <p className="text-[13px]">Lý do bỏ qua: {task.skipReason || '—'}</p>}
           {task.status === 'DONE' && <p className="text-xs text-muted-foreground">{task.doneBy?.fullName ? `Xong bởi ${task.doneBy.fullName}` : 'Hệ thống tự đánh dấu xong khi ngăn đã ổn'} · {formatDateTime(task.doneAt)}</p>}
@@ -184,7 +192,7 @@ function InspectForm({ ticket, task, changed }: { ticket: WorkOrder; task: WorkO
     setPending(true); setFailure(''); setErrors({})
     try {
       await workOrderTasksApi.inspect(ticket.id!, task.id!, body)
-      toast.success('Đã ghi kết quả kiểm tra', { description: `Ngăn ${task.slotCode}: ${body.count} tô hỏng cần bỏ.` })
+      toast.success('Đã ghi kết quả kiểm tra', { description: `Ngăn ${task.slotCode}: ${body.count} hộp hỏng cần bỏ.` })
       changed()
     } catch (error) {
       setFailure(errorMessage(describeTaskError(error)))
@@ -192,11 +200,11 @@ function InspectForm({ ticket, task, changed }: { ticket: WorkOrder; task: WorkO
     } finally { setPending(false) }
   }
   return <div className="grid gap-3 rounded-lg border border-dashed px-3 py-3">
-    <p className="text-[13px] font-medium">Bước 1: kiểm tra toàn bộ tô trong ngăn {task.slotCode}</p>
-    <FormField label="Số tô hỏng cần bỏ" required error={errors.count || undefined}>
+    <p className="text-[13px] font-medium">Bước 1: kiểm tra toàn bộ hộp trong ngăn {task.slotCode}</p>
+    <FormField label="Số hộp hỏng cần bỏ" required error={errors.count || undefined}>
       <Input value={values.count} inputMode="numeric" className="h-11 text-base sm:w-32 sm:text-sm" onChange={event => { const count = event.target.value; setValues(previous => ({ ...previous, count })); setErrors(previous => ({ ...previous, count: '' })) }} />
     </FormField>
-    <FormField label="Tô hỏng thế nào" required error={errors.note || undefined}>
+    <FormField label="Hộp hỏng thế nào" required error={errors.note || undefined}>
       <Textarea value={values.note} maxLength={TASK_TEXT_MAX} className="max-sm:text-base" onChange={event => { const note = event.target.value; setValues(previous => ({ ...previous, note })); setErrors(previous => ({ ...previous, note: '' })) }} />
     </FormField>
     {failure && <p role="alert" className="text-[13px] text-destructive">{failure}</p>}
@@ -221,18 +229,18 @@ function ResultForm({ ticket, task, present, back, changed }: { ticket: WorkOrde
     setPending(true); setFailure(''); setErrors({})
     try {
       await workOrderTasksApi.result(ticket.id!, task.id!, body)
-      toast.success('Đã đối chiếu, việc đã xong', { description: `Ngăn ${task.slotCode}: lấy ra ${body.count} tô.` })
+      toast.success('Đã đối chiếu, việc đã xong', { description: `Ngăn ${task.slotCode}: lấy ra ${body.count} hộp.` })
       changed()
     } catch (error) {
       setFailure(errorMessage(describeTaskError(error)))
       changed()
     } finally { setPending(false) }
   }
-  const what = task.type === 'REMOVE_EXPIRED' ? 'tô hết hạn' : task.type === 'REMOVE_DAMAGED' ? 'tô hỏng cần bỏ (theo lúc kiểm tra)' : 'tô trong ngăn'
+  const what = task.type === 'REMOVE_EXPIRED' ? 'hộp hết hạn' : task.type === 'REMOVE_DAMAGED' ? 'hộp hỏng cần bỏ (theo lúc kiểm tra)' : 'hộp trong ngăn'
   return <div className="grid gap-3 rounded-lg border border-dashed px-3 py-3">
-    <p className="text-[13px] font-medium">Nhập số tô đã lấy ra và đối chiếu</p>
+    <p className="text-[13px] font-medium">Nhập số hộp đã lấy ra và đối chiếu</p>
     {typeof expected === 'number' && <p className="text-[13px]">Hệ thống ghi nhận <strong className="font-semibold">{expected}</strong> {what}.</p>}
-    <FormField label="Số tô đã lấy ra" required error={errors.count || undefined} hint={compare || 'Nhập 0 nếu không lấy tô nào.'}>
+    <FormField label="Số hộp đã lấy ra" required error={errors.count || undefined} hint={compare || 'Nhập 0 nếu không lấy hộp nào.'}>
       <Input value={values.count} inputMode="numeric" className="h-11 text-base sm:w-32 sm:text-sm" onChange={event => { const count = event.target.value; setValues(previous => ({ ...previous, count })); setErrors(previous => ({ ...previous, count: '' })) }} />
     </FormField>
     {differs && <FormField label="Lý do lệch" required error={errors.note || undefined}>

@@ -289,7 +289,7 @@ test('head "Rút hộp": locked with why by machine rules first, then refill gat
   assert.equal(headRemoveLock({ ...base, running: { operation: 'OPEN_REFILL', status: 'ACCEPTED', createdAt: '2026-12-05T08:00:00Z' } }).code, 'running')
   assert.equal(headRemoveLock({ ...base, canMaintain: false }).code, 'permission')
   assert.equal(headRemoveLock({ ...base, refillGateOpen: true }).code, 'gate')
-  assert.match(headRemoveLock({ ...base, refillGateOpen: true }).next, /Đóng cổng nạp/)
+  assert.match(headRemoveLock({ ...base, refillGateOpen: true }).next, /Đóng ngăn trên/, 'N16: points at a button that exists')
   assert.equal(headRemoveLock({ ...base, reservedInSlot: 1 }).code, 'reserved')
   assert.equal(headRemoveLock({ ...base, machineStatus: 'ACTIVE', refillGateOpen: true }).code, 'status', 'machine rules come first')
   assert.match(headRemoveWarning('A1'), /Cửa dưới của ngăn A1 sẽ mở .* Đứng tránh cửa\./)
@@ -336,4 +336,10 @@ test('mock: REMOVE_ITEM followed by watchCommand ends COMPLETED with the head RE
   const end = await watchCommand(sent, { sleep: async ms => { state.clock += ms }, now: () => state.clock })
   assert.deepEqual([end.status, end.removedCount], ['COMPLETED', 1])
   assert.equal((await inventoryApi.list({ slotId: M1_A1, status: 'REMOVED', page: 0, size: 5 })).content.some(item => item.id === head.id), true)
+})
+
+test('BE #134 (X7): JAM_LOWER_GATE_ONLY and GATES_OPEN are explained in Vietnamese with the next step', () => {
+  const jam = describeMaintenanceError(new ApiError(409, 'JAM_LOWER_GATE_ONLY: ngăn A1 chỉ có việc rút hộp kẹt: dùng Mở / Đóng ngăn dưới'))
+  assert.match(jam.message, /chỉ mở được ngăn dưới/)
+  assert.match(describeMaintenanceError(new ApiError(409, 'GATES_OPEN: slot B2 has its lower gate open')).message, /Đóng cổng đó trước/)
 })

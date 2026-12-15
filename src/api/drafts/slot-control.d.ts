@@ -17,10 +17,12 @@ import type { components } from '../schema'
 type S = components['schemas']
 
 export type GateOperation = 'OPEN_LOWER' | 'CLOSE_LOWER' | 'OPEN_UPPER' | 'CLOSE_UPPER' | 'OPEN_ALL' | 'CLOSE_ALL'
+/** Issue #118: drops one bowl into the selling position (gates closed, at least one bowl); not one of the six gate buttons. */
+export type FeedOperation = 'FEED_ONE'
 /** Operations as read: commands written before V33 keep their old names. */
 /** Names of commands sent before #118, still found in the history of a machine. */
 export type LegacyOperation = 'OPEN_REFILL' | 'CLOSE_REFILL' | 'EMPTY_COLUMN' | 'CLOSE_COLUMN'
-export type MaintenanceOperationV33 = NonNullable<S['MaintenanceCommandResponse']['operation']> | GateOperation | LegacyOperation
+export type MaintenanceOperationV33 = NonNullable<S['MaintenanceCommandResponse']['operation']> | GateOperation | FeedOperation | LegacyOperation
 export type RemovalReason = NonNullable<S['CreateMaintenanceCommandRequest']['reason']>
 
 export interface RemovedBowls { count: number; reason: RemovalReason; note?: string }
@@ -29,7 +31,7 @@ export interface HandedToCustomer { orderId: string }
 
 /** Request of a gate command. Close commands carry at most one of removed / loads / handedToCustomer. */
 export interface GateCommandBody {
-  operation: GateOperation
+  operation: GateOperation | FeedOperation
   workOrderId: string
   taskId?: string
   note?: string

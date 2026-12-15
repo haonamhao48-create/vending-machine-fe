@@ -69,11 +69,12 @@ test('route guard: STAFF typing an ADMIN URL is refused before the screen (and i
     assert.equal(canOpen(['STAFF'], route), false, path)
     assert.equal(canOpen(['ADMIN'], route), true, path)
   }
-  for (const path of ['/admin/machines', '/admin/machines/m-1', '/admin/products', '/admin/batches', '/admin/tickets', '/admin/tickets/t-1', '/admin/maintenance-schedules', '/admin/my-work']) {
+  // X4 (decided 2026-12-15): STAFF reads Tồn kho again (read-only, the machines of its open work orders).
+  for (const path of ['/admin/machines', '/admin/machines/m-1', '/admin/products', '/admin/batches', '/admin/tickets', '/admin/tickets/t-1', '/admin/maintenance-schedules', '/admin/my-work', '/admin/inventory', '/admin/inventory/history']) {
     assert.equal(canOpen(['STAFF'], matchRoute(path)), true, path)
   }
-  // Đợt 4: stock, orders, alerts and customer reports are Admin screens; STAFF cannot open them even by link.
-  for (const path of ['/admin/inventory', '/admin/inventory/history', '/admin/orders', '/admin/orders/o-1', '/admin/alerts', '/admin/alerts/a-1', '/admin/customer-reports', '/admin/customer-reports/r-1', '/admin/overview']) {
+  // Đợt 4: orders, alerts and customer reports are Admin screens; STAFF cannot open them even by link.
+  for (const path of ['/admin/orders', '/admin/orders/o-1', '/admin/alerts', '/admin/alerts/a-1', '/admin/customer-reports', '/admin/customer-reports/r-1', '/admin/overview']) {
     assert.equal(canOpen(['STAFF'], matchRoute(path)), false, path)
     assert.equal(canOpen(['ADMIN'], matchRoute(path)), true, path)
   }

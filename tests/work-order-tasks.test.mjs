@@ -10,7 +10,7 @@ import { createMockFetcher, parseSelection } from '../src/api/mock/fetcher.ts'
 import { MOCK_ACCOUNTS, MOCK_PASSWORDS, SEED_STAFF_PERMISSIONS } from '../src/api/mock/seed.ts'
 import { checkInWork, pngBlob } from './helpers.mjs'
 import {
-  TASK_TYPES, cancelColumnWarning, commandScope, describePlanTaskError, describeTaskError, duplicateTask, inTaskScope, manualRemoveBody, operateWarning,
+  JAM_UPPER_LOCKED, TASK_TYPES, cancelColumnWarning, commandScope, jamClearedText, describePlanTaskError, describeTaskError, duplicateTask, inTaskScope, manualRemoveBody, operateWarning,
   planTaskBody, planTaskDraft, planTasksChanged, removalTasks, taskInputBody, taskProgressText, taskReason, taskSummaryText,
 } from '../src/admin/work-order-tasks.ts'
 import { createTicketBody, ticketSteps } from '../src/admin/tickets.ts'
@@ -226,9 +226,11 @@ test('#91 wording elsewhere: machine events, activation and submission refusals,
   assert.match(eventView({ eventType: 'MAINTENANCE_EMPTY_COLUMN_REJECTED', payload: { details: { reason: 'COLUMN_OPEN' } } }).summary, /một cột đang mở để xả/)
   assert.match(eventView({ eventType: 'BOOT', payload: { details: { resetReason: 'POWERON', openColumns: ['A'] } } }).summary, /Cột đang mở: A\./)
   assert.equal(eventView({ eventType: 'BOOT', payload: { details: { resetReason: 'POWERON', openColumns: [] } } }).tone, 'normal')
-  assert.match(describeStatusError(new ApiError(409, 'COLUMN_OPEN: column A of machine X is open')).message, /đang mở để xả/)
-  assert.match(describeSlotStatusError(new ApiError(409, 'COLUMN_OPEN: x')).message, /đang mở để xả/)
-  assert.match(ticketActionError(new ApiError(409, 'COLUMN_OPEN: x'), 'checkOut').message, /Đóng cột/)
+  // N16 of the manual test: the steps point at “Đóng tất cả” of the column task, not the old “Đóng cột, hoàn tất xả (bước 2)”.
+  assert.match(describeStatusError(new ApiError(409, 'COLUMN_OPEN: column A of machine X is open')).message, /còn mở cổng.*“Đóng tất cả”/)
+  assert.match(describeSlotStatusError(new ApiError(409, 'COLUMN_OPEN: x')).message, /còn mở cổng.*“Đóng tất cả”/)
+  assert.match(ticketActionError(new ApiError(409, 'COLUMN_OPEN: x'), 'checkOut').message, /“Đóng tất cả”/)
+  assert.doesNotMatch(ticketActionError(new ApiError(409, 'COLUMN_OPEN: x'), 'checkOut').message, /bước 2/)
   assert.match(ticketActionError(new ApiError(409, 'TASKS_INCOMPLETE: 1 task(s) still open'), 'checkOut').message, /Việc theo cột/)
   assert.match(ticketActionError(new ApiError(400, 'ASSIGNEE_CANNOT_OPERATE: x'), 'assign').message, /quyền thao tác máy/)
   const lines = [{ plannedQuantity: 2, loadedQuantity: 0 }]
@@ -273,4 +275,27 @@ test('a close belongs to the OPEN task that lists it now: the jammed bowl is ask
   assert.equal(commandScope(wo, [jam], 's1', 'OPEN_LOWER').allowed, false)
   assert.deepEqual([commandScope(wo, [], 's1', 'CLOSE_LOWER').allowed, commandScope(wo, [], 's1', 'CLOSE_LOWER').task], [true, undefined])
   assert.equal(commandScope(wo, undefined, 's1', 'CLOSE_ALL').allowed, true, 'closing never waits for the tasks')
+})
+
+test('X7: a jammed-bowl task opens only the lower gate; another task of the column still opens the upper one', () => {
+  const wo = { type: 'INCIDENT', legacyColumnScope: false }
+  const all = ['OPEN_LOWER', 'OPEN_UPPER', 'OPEN_ALL', 'FEED_ONE']
+  const jam = { id: 'j1', slotId: 's1', type: 'REMOVE_JAMMED', status: 'OPEN', allowedOperations: all }
+  assert.equal(commandScope(wo, [jam], 's1', 'OPEN_LOWER').allowed, true)
+  for (const operation of ['OPEN_UPPER', 'OPEN_ALL']) {
+    const scope = commandScope(wo, [jam], 's1', operation)
+    assert.deepEqual([scope.allowed, scope.blocked], [false, JAM_UPPER_LOCKED], operation)
+  }
+  const expired = { id: 'e1', slotId: 's1', type: 'REMOVE_EXPIRED', status: 'OPEN', allowedOperations: all }
+  assert.equal(commandScope(wo, [jam, expired], 's1', 'OPEN_ALL').task?.id, 'e1', 'the expired-bowl task opens both gates')
+  assert.equal(commandScope({ type: 'RESTOCK', legacyColumnScope: false }, [jam], 's1', 'OPEN_UPPER').allowed, true, 'restock lines load through the upper gate')
+})
+
+test('X3: wording of a jammed-bowl task whose column has no jam left', () => {
+  const task = { type: 'REMOVE_JAMMED', status: 'OPEN', remaining: 0, headReady: false, slotCode: 'A2' }
+  assert.equal(jamClearedText(task), 'Ngăn A2 không còn hộp kẹt. Bấm “Đưa hộp xuống vị trí bán” để việc tự xong. Nếu việc này được tạo nhầm, bấm “Bỏ qua” và ghi lý do.')
+  assert.match(jamClearedText({ ...task, headReady: true }), /Bấm “Đánh dấu xong” để đóng việc/)
+  assert.equal(jamClearedText({ ...task, remaining: 1 }), '')
+  assert.equal(jamClearedText({ ...task, status: 'DONE' }), '')
+  assert.equal(jamClearedText({ ...task, type: 'REMOVE_EXPIRED' }), '')
 })

@@ -142,18 +142,18 @@ function ChoreRow({ chore, canMaintain, path }: { chore: Chore; canMaintain: boo
   const noRight = <p className="text-xs text-muted-foreground">Tài khoản của bạn chưa có quyền điều khiển ngăn. Liên hệ quản trị viên.</p>
   if (chore.kind === 'jammed') return <div data-chore="jammed" className="grid gap-1.5">
     <p id={describedBy} className="text-[13px]"><PackageX aria-hidden="true" className="mr-1 inline size-4 align-text-bottom text-destructive" />
-      <strong>Ngăn <span className="font-mono">{column.slot.slotCode}</span>: tô kẹt</strong> (nhả hàng thất bại) · {chore.item.productName}. “Mở ngăn dưới”, lấy tô, “Đóng ngăn dưới” rồi chọn Giao tay cho khách hoặc Bỏ đi.</p>
+      <strong>Ngăn <span className="font-mono">{column.slot.slotCode}</span>: hộp kẹt</strong> (nhả hàng thất bại) · {chore.item.productName}. “Mở ngăn dưới”, lấy hộp, “Đóng ngăn dưới” rồi chọn Giao tay cho khách hoặc Bỏ đi.</p>
     {canMaintain
-      ? <Link to={path} className={cn(buttonVariants({ size: 'sm', variant: 'destructive' }), 'w-fit no-underline max-sm:h-11')} aria-describedby={describedBy}>Gỡ tô kẹt</Link>
+      ? <Link to={path} className={cn(buttonVariants({ size: 'sm', variant: 'destructive' }), 'w-fit no-underline max-sm:h-11')} aria-describedby={describedBy}>Gỡ hộp kẹt</Link>
       : noRight}
   </div>
   const count = chore.items.length
   return <div data-chore="expired" className="grid gap-1.5">
     <p id={describedBy} className="text-[13px]"><TriangleAlert aria-hidden="true" className="mr-1 inline size-4 align-text-bottom text-status-warning-foreground" />
-      <strong>Ngăn <span className="font-mono">{column.slot.slotCode}</span>: {count} tô hết hạn</strong>{column.state.kind === 'blocked' && column.state.reason === 'expired' ? ' · đang chặn ngăn' : ''}.
-      {' '}“Mở tất cả”, lấy tô hết hạn ra, “Đóng tất cả” và ghi số tô.</p>
+      <strong>Ngăn <span className="font-mono">{column.slot.slotCode}</span>: {count} hộp hết hạn</strong>{column.state.kind === 'blocked' && column.state.reason === 'expired' ? ' · đang chặn ngăn' : ''}.
+      {' '}“Mở tất cả”, lấy hộp hết hạn ra, “Đóng tất cả” và ghi số hộp.</p>
     {canMaintain
-      ? <Link to={path} className={cn(buttonVariants({ size: 'sm', variant: 'destructive' }), 'w-fit no-underline max-sm:h-11')} aria-describedby={describedBy}>Lấy tô hết hạn</Link>
+      ? <Link to={path} className={cn(buttonVariants({ size: 'sm', variant: 'destructive' }), 'w-fit no-underline max-sm:h-11')} aria-describedby={describedBy}>Lấy hộp hết hạn</Link>
       : noRight}
   </div>
 }

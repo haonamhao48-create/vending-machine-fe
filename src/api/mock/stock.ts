@@ -54,7 +54,7 @@ export function slotStock(store: MockStore, slot: MockSlot, now: number) {
   const machine = store.machines.find(candidate => candidate.id === slot.machineId)
   const activeProducts = new Set(store.products.filter(product => product.status === 'ACTIVE').map(product => product.id))
   const available = present.filter(item => item.status === 'AVAILABLE' && !isExpired(item, now))
-  const sellable = headBlocked || slot.status !== 'ACTIVE' || machine?.status !== 'ACTIVE' ? 0 : available.filter(item => activeProducts.has(item.productId)).length
+  const sellable = headBlocked || slot.headReady === false || slot.status !== 'ACTIVE' || machine?.status !== 'ACTIVE' ? 0 : available.filter(item => activeProducts.has(item.productId)).length
   const counts = {
     available: available.length, reserved: present.filter(item => item.status === 'RESERVED').length,
     expired: present.filter(item => item.status === 'EXPIRED' || (item.status === 'AVAILABLE' && isExpired(item, now))).length,
@@ -96,17 +96,30 @@ export function refillSuggestion(store: MockStore, slot: MockSlot, now: number):
 }
 export const suggestedQty = (store: MockStore, slot: MockSlot, now: number) => refillSuggestion(store, slot, now).quantity
 
+/** One row of GET /machines/{id}/stock-map in the shape of api.yaml (StockMapSlot, issues #110 and #118). */
 export function stockMapSlot(store: MockStore, slot: MockSlot, now: number): StockMapSlot {
   const stock = slotStock(store, slot, now)
-  const quantity = suggestedQty(store, slot, now)
+  const threshold = thresholdOf(store, slot)
+  const head = stock.head
+  const byProduct = new Map<string, number>()
+  for (const item of stock.present) byProduct.set(item.productId, (byProduct.get(item.productId) ?? 0) + 1)
+  // The backend's belowThreshold ignores the machine status: sellable bowls counted as if the machine were ACTIVE.
+  const activeProducts = new Set(store.products.filter(product => product.status === 'ACTIVE').map(product => product.id))
+  const sellableIfActive = stock.headBlocked ? 0 : stock.present.filter(item => item.status === 'AVAILABLE' && !isExpired(item, now) && activeProducts.has(item.productId)).length
   return {
-    slotId: slot.id!, columnCode: slot.slotCode ?? '', capacity: slot.capacity ?? 0, status: slot.status,
-    product: stock.product ? { id: stock.product.id!, name: stock.product.name ?? '' } : null,
-    counts: stock.counts, sellable: stock.sellable,
-    head: stock.head ? { status: stock.head.status, expired: stock.headExpired } : null,
+    slotId: slot.id!, slotCode: slot.slotCode ?? '', status: slot.status, capacity: slot.capacity ?? 0,
+    lowStockThreshold: slot.lowStockThreshold ?? null, effectiveLowStockThreshold: threshold,
+    refillTarget: slot.refillTarget ?? null, effectiveRefillTarget: refillTargetOf(slot),
+    belowThreshold: slot.status === 'ACTIVE' && sellableIfActive <= threshold,
     lowerOpen: slot.lowerOpen ?? !!slot.columnOpen, upperOpen: slot.upperOpen ?? (!!slot.refillGateOpen || !!slot.columnOpen),
-    lowStockThreshold: thresholdOf(store, slot), refillTarget: refillTargetOf(slot), suggestedQty: quantity,
-    suggestedBatch: quantity ? fefoBatch(store, stock.product?.id, quantity, now) : null,
+    headReady: slot.headReady ?? true,
+    counts: { ...stock.counts, sellable: stock.sellable },
+    head: head ? {
+      itemId: head.id, status: head.status,
+      productId: head.productId, productName: store.products.find(product => product.id === head.productId)?.name ?? '',
+      batchCode: store.batches.find(batch => batch.id === head.batchId)?.batchCode ?? '', expiresAt: head.expiresAt,
+    } : undefined,
+    products: [...byProduct].map(([productId, count]) => ({ productId, name: store.products.find(product => product.id === productId)?.name ?? '', count })),
   }
 }
 
@@ -114,10 +127,7 @@ export function stockMap(store: MockStore, machineId: string, now: number): Stoc
   const machine = store.machines.find(candidate => candidate.id === machineId)
   if (!machine) throw new MockHttpError(404, 'Machine not found')
   const slots = store.slots.filter(slot => slot.machineId === machineId).sort((a, b) => (a.slotCode ?? '').localeCompare(b.slotCode ?? ''))
-  return {
-    machine: { id: machine.id!, code: machine.code ?? '', name: machine.name ?? '', status: machine.status },
-    slots: slots.map(slot => stockMapSlot(store, slot, now)), asOf: iso(now),
-  }
+  return { machineId: machine.id!, machineCode: machine.code ?? '', generatedAt: iso(now), slots: slots.map(slot => stockMapSlot(store, slot, now)) }
 }
 
 /** `details` of a LOW_STOCK alert, computed now (the backend writes them when it raises the alert). */
@@ -125,8 +135,10 @@ export function lowStockDetails(store: MockStore, alert: MockAlert, now: number)
   if (alert.type !== 'LOW_STOCK' || !alert.slotId) return null
   const slot = store.slots.find(candidate => candidate.id === alert.slotId)
   if (!slot) return null
-  const row = stockMapSlot(store, slot, now)
-  return { sellable: row.sellable, threshold: row.lowStockThreshold, suggestedQty: row.suggestedQty, productId: row.product?.id ?? null, batchId: row.suggestedBatch?.id ?? null, batchCode: row.suggestedBatch?.batchCode ?? null }
+  const stock = slotStock(store, slot, now)
+  const quantity = suggestedQty(store, slot, now)
+  const batch = quantity ? fefoBatch(store, stock.product?.id, quantity, now) : null
+  return { sellable: stock.sellable, threshold: thresholdOf(store, slot), suggestedQty: quantity, productId: stock.product?.id ?? null, batchId: batch?.id ?? null, batchCode: batch?.batchCode ?? null }
 }
 
 /** The two optional slot fields of PUT /machines/{id}/slots/{slotId}; `capacity` is the new capacity. */

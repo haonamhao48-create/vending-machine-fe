@@ -297,7 +297,8 @@ const CONFLICTS: Readonly<Record<string, string>> = {
   MACHINE_INACTIVE: 'Máy đang Ngừng hoạt động nên không đặt lịch hay tạo phiếu được. Bật máy (Hoạt động hoặc Bảo trì) rồi thử lại.',
   MAINTENANCE_PLAN_INACTIVE: 'Lịch đang tắt nên không tạo phiếu được. Bật lại lịch trước.',
   PLAN_HAS_OPEN_WORK_ORDER: 'Lịch đang có phiếu bảo trì chưa xong. Hoàn tất hoặc hủy phiếu đó trước khi tạo phiếu mới.',
-  OCCURRENCE_ALREADY_GENERATED: 'Lần đến hạn này đã có phiếu (có thể đã xong hoặc đã hủy). Lần sau hệ thống sẽ tự tạo phiếu.',
+  // Issue #134 (X5): a cancelled work order no longer holds the occurrence (generate-now re-creates it).
+  OCCURRENCE_ALREADY_GENERATED: 'Lần đến hạn này đã có phiếu (đang làm hoặc đã xong). Lần sau hệ thống sẽ tự tạo phiếu.',
 }
 
 /** Vietnamese explanation of a 409 with the next step; a missing endpoint is explained; other errors keep their message. */

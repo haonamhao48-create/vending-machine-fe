@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { ApiError, api, buildUrl, configureClient } from '../src/api/client.ts'
+import { ApiError, api, buildUrl, configureClient, errorCodeOf, hasErrorCode } from '../src/api/client.ts'
 import { productsApi, slotsApi } from '../src/api/resources.ts'
 import { jsonResponse } from './helpers.mjs'
 
@@ -76,4 +76,15 @@ test('foreground requests run the top progress bar; requests on a background (po
   assert.deepEqual(seen, [true, false])
   release(); await poll
   assert.equal(hasPendingWork(), false)
+})
+
+test('B5 ready: a code field (and a list of field errors) is read; without it the CODE: prefix still names the code', async () => {
+  setup(() => jsonResponse(409, { status: 409, message: 'the version changed', code: 'VERSION_CONFLICT', params: { current: 4 } }))
+  await assert.rejects(productsApi.create({ sku: 'A', name: 'A', price: 1 }), error => errorCodeOf(error) === 'VERSION_CONFLICT' && error.params.current === 4)
+  setup(() => jsonResponse(400, { status: 400, message: 'Validation failed', fieldErrors: [{ field: 'price', code: 'MIN', message: 'must be greater than 0' }] }))
+  await assert.rejects(productsApi.create({ sku: 'A', name: 'A', price: 0 }), error => error.fieldErrors.price === 'must be greater than 0')
+  setup(() => jsonResponse(409, { status: 409, message: 'ALERT_ALREADY_HANDLED: the alert is handled by work order WO-1' }))
+  await assert.rejects(productsApi.create({ sku: 'A', name: 'A', price: 1 }), error => errorCodeOf(error) === 'ALERT_ALREADY_HANDLED' && hasErrorCode(error, 'ALERT_ALREADY_HANDLED') && !hasErrorCode(error, 'ALERT'))
+  setup(() => jsonResponse(409, { status: 409, message: 'nope', code: 'lower case' }))
+  await assert.rejects(productsApi.create({ sku: 'A', name: 'A', price: 1 }), error => errorCodeOf(error) === undefined && error.params === undefined)
 })

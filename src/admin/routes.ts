@@ -15,11 +15,12 @@ export type PageKey =
 export interface RouteMatch { page: PageKey; id?: string; permission: Permission; roles: readonly Role[] }
 
 /**
- * Đợt 4: Admin coordination screens that field work (STAFF) does not open at all, even by link: stock and orders. STAFF
- * still holds INVENTORY_READ / ORDER_READ because the work order screens read the stock map and the stuck orders.
+ * Đợt 4: Admin coordination screens that field work (STAFF) does not open at all, even by link: orders. STAFF still
+ * holds ORDER_READ because the work order screens read the stuck orders. X4 (decided 2026-12-15): Tồn kho is open to
+ * STAFF again, read-only and only on the machines of their open work orders (InventoryPage, useOnSiteMachines).
  * Alerts and customer reports are closed to STAFF by permission (they no longer hold ALERT_READ / CUSTOMER_REPORT_READ).
  */
-const NOT_ON_SITE: ReadonlySet<PageKey> = new Set(['inventory', 'inventory-batches', 'inventory-history', 'orders', 'order-detail'])
+const NOT_ON_SITE: ReadonlySet<PageKey> = new Set(['orders', 'order-detail'])
 
 const ROUTES: { pattern: RegExp; page: PageKey; permission: Permission }[] = [
   // Việc của tôi: work orders assigned to the caller, jammed and expired boxes on their machines. STAFF home; an ADMIN
@@ -103,7 +104,7 @@ export const NAV: NavItem[] = [
   // Máy & hàng hóa, in the order of the flow: create the product, then its batch, see the stock, load the machines.
   { to: '/admin/products', label: 'Sản phẩm', group: 'Máy & hàng hóa', permission: 'PRODUCT_READ', match: ['products'], onSite: true },
   { to: '/admin/batches', label: 'Lô hàng', group: 'Máy & hàng hóa', permission: 'BATCH_READ', match: ['batches'], onSite: true },
-  { to: '/admin/inventory', label: 'Tồn kho', group: 'Máy & hàng hóa', permission: 'INVENTORY_READ', match: ['inventory', 'inventory-batches', 'inventory-history'] },
+  { to: '/admin/inventory', label: 'Tồn kho', group: 'Máy & hàng hóa', permission: 'INVENTORY_READ', match: ['inventory', 'inventory-batches', 'inventory-history'], onSite: true },
   { to: '/admin/machines', label: 'Máy bán hàng', group: 'Máy & hàng hóa', permission: 'MACHINE_READ', match: ['machines', 'machine-detail'], onSite: true },
   // Bán hàng: orders and money.
   { to: '/admin/orders', label: 'Đơn hàng', group: 'Bán hàng', permission: 'ORDER_READ', match: ['orders', 'order-detail'] },

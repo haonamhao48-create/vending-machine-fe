@@ -35,11 +35,11 @@ test('filters: product id, stock state and sort from the URL; first expiring fir
   assert.equal(BATCH_STOCK_SORT.fallback, 'expiresAt,asc')
 })
 
-test('route: admin opens Kho lô hàng; staff (field work) does not', () => {
+test('route: admin and (X4, read-only) staff open Kho lô hàng', () => {
   const route = matchRoute('/admin/inventory/batches')
   assert.equal(route?.page, 'inventory-batches')
   assert.ok(canOpen(['ADMIN'], route))
-  assert.ok(!canOpen(['STAFF'], route))
+  assert.ok(canOpen(['STAFF'], route))
 })
 
 test('mock: warehouse stock follows creating a batch and loading boxes from it', async () => {

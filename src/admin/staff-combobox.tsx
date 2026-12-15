@@ -1,6 +1,6 @@
 // Người phụ trách: one control that opens like a dropdown and searches as you type. The list comes from
-// GET /users/options?role=STAFF&q= (at most 20 active staff, matched on name or email by the server), so typing narrows it
-// without loading every account. The chosen person stays shown even when the current search no longer finds them.
+// GET /users/options?q= (at most 20 active staff and admins, matched on name or email by the server; the signed-in person
+// first, marked "(Tôi)"), so typing narrows it without loading every account. The chosen person stays shown even when the current search no longer finds them.
 import { CheckIcon, ChevronDownIcon } from 'lucide-react'
 import { useState } from 'react'
 import type { ComponentProps } from 'react'
@@ -50,7 +50,7 @@ export function StaffCombobox({ value, onChange, enabled, empty, placeholder = '
     </PopoverTrigger>
     <PopoverContent align="start" className="w-(--radix-popover-trigger-width) min-w-64">
       <Command shouldFilter={false}>
-        {enabled && <CommandInput value={typed} onValueChange={setTyped} placeholder="Gõ tên hoặc email nhân viên" aria-label="Tìm nhân viên" />}
+        {enabled && <CommandInput value={typed} onValueChange={setTyped} placeholder="Gõ tên hoặc email người phụ trách" aria-label="Tìm người phụ trách" />}
         <CommandList>
           <CommandGroup>
             {empty !== null && !typed.trim() && <CommandItem value="__none__" onSelect={() => choose('')}>

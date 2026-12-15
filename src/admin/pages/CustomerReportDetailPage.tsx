@@ -150,9 +150,9 @@ function DecisionDialog({ kind, report, close, done }: { kind: 'resolve' | 'reje
         </label>)}
       </div>
       {form.errors.resolution && <small className="mt-1 block text-xs font-medium text-destructive">{form.errors.resolution}</small>}
-      {kind === 'resolve' && <p className={`${HINT} mt-2!`}>Chọn “Đã hoàn tiền” chỉ khi tiền đã được ghi nhận hoàn ở màn Hoàn tiền; ghi nhận hoàn tiền ở đó tự giải quyết phản ánh.</p>}
+      {kind === 'resolve' && <p className={`${HINT} mt-2!`}>Khách cần được hoàn tiền: đóng hộp thoại này, chuyển khoản rồi bấm “Xác nhận hoàn tiền” (hoặc ghi nhận ở màn Hoàn tiền); phản ánh tự chuyển sang “Đã hoàn tiền”.</p>}
     </fieldset>
-    <FormField label={form.values.resolution === 'NOT_VALID' ? 'Lý do từ chối' : 'Ghi chú (không bắt buộc)'} required={form.values.resolution === 'NOT_VALID'} error={form.errors.note}>
+    <FormField label={kind === 'reject' ? 'Lý do từ chối' : 'Ghi chú (không bắt buộc)'} required={kind === 'reject'} error={form.errors.note}>
       <Textarea value={form.values.note} maxLength={DECISION_NOTE_MAX} onChange={event => form.set('note')(event.target.value)} />
     </FormField>
     <p className={`${HINT} mt-3!`}>Không hoàn tác được: phản ánh đã giải quyết hoặc từ chối không mở lại.</p>
@@ -190,7 +190,7 @@ function ConfirmRefundDialog({ report, close, done }: { report: CustomerReportDe
 /** KM-05 step 5: the batch stops selling; one work order per machine holding its bowls takes them out. */
 function CheckBatchDialog({ report, close, done }: { report: CustomerReportDetail; close: () => void; done: (result?: CheckBatchResult) => void }) {
   return <ConfirmDialog title={`Kiểm tra lô ${report.batch?.batchCode ?? ''}?`} confirmLabel="Tạm ngừng bán lô" danger close={close} successDescription={null}
-    message={<>Kiosk ngừng bán mọi tô của lô <strong>{report.batch?.batchCode}</strong> ({report.batch?.productName}). Hệ thống tạo phiếu cho nhân viên ra máy “Mở tất cả” lấy tô cùng lô rồi check-out. Mở bán lại ở màn Lô hàng khi đã kiểm tra xong.</>}
+    message={<>Kiosk ngừng bán mọi hộp của lô <strong>{report.batch?.batchCode}</strong> ({report.batch?.productName}). Hệ thống tạo phiếu cho nhân viên ra máy “Mở tất cả” lấy hộp cùng lô rồi check-out. Mở bán lại ở màn Lô hàng khi đã kiểm tra xong.</>}
     onConfirm={async () => {
       try { done(await customerReportsApi.checkBatch(report.id ?? '')) } catch (error) {
         if (error instanceof ApiError && error.status === 409) done()
@@ -203,9 +203,9 @@ function CheckBatchDialog({ report, close, done }: { report: CustomerReportDetai
 function BatchResult({ result }: { result: CheckBatchResult }) {
   return <section role="status" aria-labelledby="batch-result" className="mb-5 rounded-xl border border-status-danger-foreground/40 bg-status-danger/40 p-4 text-[14px]">
     <h2 id="batch-result" className="mb-1! text-base font-semibold">Lô {result.batch.batchCode} đã tạm ngừng bán</h2>
-    <p>{result.workOrders.length ? 'Đã tạo phiếu lấy tô cùng lô ra khỏi máy:' : 'Không máy nào còn tô của lô này.'}</p>
+    <p>{result.workOrders.length ? 'Đã tạo phiếu lấy hộp cùng lô ra khỏi máy:' : 'Không máy nào còn hộp của lô này.'}</p>
     {!!result.workOrders.length && <ul className="mt-1 grid gap-0.5">{result.workOrders.map(order => <li key={order.id}>
-      <Link to={ticketPath(order.id)} className={LINK}>{order.code}</Link> · máy {order.machineCode} · {order.bowls} tô</li>)}</ul>}
+      <Link to={ticketPath(order.id)} className={LINK}>{order.code}</Link> · máy {order.machineCode} · {order.bowls} hộp</li>)}</ul>}
   </section>
 }
 

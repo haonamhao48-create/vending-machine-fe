@@ -315,7 +315,8 @@ const OPTION_ROUTES: Route[] = [
   route('GET', '/users/options', 'admin', ctx => {
     const reply = optionRows(ctx.store.users.filter(user => user.status === 'ACTIVE' && (!ctx.query.get('role') || user.roles.some(role => role.replace(/^ROLE_/, '') === ctx.query.get('role')))),
       ctx.query, user => ({ id: user.id!, code: user.email, name: user.fullName ?? user.email ?? '' }))
-    return ok((reply.data as { id: string; code?: string | null; name: string }[]).map(row => ({ id: row.id, fullName: row.name, email: row.code, roles: [ctx.query.get('role') ?? 'STAFF'] })))
+    const rolesOf = (userId: string) => (ctx.store.users.find(user => user.id === userId)?.roles ?? []).map(role => role.replace(/^ROLE_/, '')).sort()
+    return ok((reply.data as { id: string; code?: string | null; name: string }[]).map(row => ({ id: row.id, fullName: row.name, email: row.code, roles: rolesOf(row.id) })))
   }),
 ]
 
@@ -566,12 +567,16 @@ export const routes: Route[] = [
     const rows = ctx.store.batches.filter(batch => eq(ctx.query, 'productId', batch.productId))
     return ok(paginate(rows, ctx.query, { sorts: { id: row => row.id, batchCode: row => row.batchCode, manufacturedAt: row => row.manufacturedAt, expiresAt: row => row.expiresAt, quantity: row => row.quantity, createdAt: row => row.createdAt }, defaultSort: 'createdAt,desc' }))
   }),
-  // Đợt 3 (ĐX-7): sell a batch again after "Kiểm tra lô" or the automatic stop.
-  route('POST', '/product-batches/:id/resume-sale', 'admin', ctx => {
+  // Issue #114: POST /product-batches/{id}/unblock-sale sells a batch again after "Kiểm tra lô" or the automatic stop;
+  // body { note } (required, at most 500 characters, unknown fields refused), then 404, then 409 BATCH_NOT_BLOCKED.
+  route('POST', '/product-batches/:id/unblock-sale', 'admin', ctx => {
+    const form = new Form(ctx.body, ['note'])
+    form.text('note', 500)
+    form.done()
     const batch = ctx.store.batches.find(candidate => candidate.id === decodeURIComponent(ctx.params.id))
     if (!batch) throw notFound('Batch not found')
     if (!batch.saleBlocked) throw conflict('BATCH_NOT_BLOCKED: the batch is on sale')
-    Object.assign(batch, { saleBlocked: false, saleBlockedReason: null, saleBlockedAt: null })
+    Object.assign(batch, { saleBlocked: false, saleBlockReason: null, saleBlockedAt: null })
     return ok(batch)
   }),
   route('POST', '/product-batches', { permission: 'BATCH_CREATE' }, ctx => {

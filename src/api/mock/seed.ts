@@ -29,7 +29,7 @@ export const MOCK_ACCOUNTS = { admin: 'admin@freshvend.test', staff: 'staff@fres
 export type MockUser = S['UserResponse'] & { password: string }
 /** Backend #78: issuedVia (keys issued before #78 are ADMIN), deviceLabel and lastUsedAt are null when absent. */
 export type MockCredential = Omit<S['KioskCredentialResponse'], 'deviceLabel' | 'lastUsedAt' | 'revokedBy'> & { credentialId: string; machineId: string; apiKey: string; deviceLabel?: string | null; lastUsedAt?: string | null; revokedBy?: string | null }
-export type MockBatch = S['ProductBatchResponse'] & { id: string; productId: string; batchCode: string; expiresAt: string; quantity: number; createdAt: string; saleBlocked?: boolean; saleBlockedReason?: string | null; saleBlockedAt?: string | null }
+export type MockBatch = S['ProductBatchResponse'] & { id: string; productId: string; batchCode: string; expiresAt: string; quantity: number; createdAt: string; saleBlocked?: boolean; saleBlockReason?: string | null; saleBlockedAt?: string | null }
 export type MockItem = Omit<S['InventoryItemResponse'], 'expired'> & { id: string; batchId: string; slotId: string; machineId: string; productId: string; status: NonNullable<S['InventoryItemResponse']['status']>; expiresAt: string; loadedAt: string }
 export type MockTransaction = S['InventoryTransactionResponse'] & { id: string; createdAt: string }
 export type MockOrderItem = S['OrderItemDetailResponse'] & { productId: string; quantity: number; totalPrice: number; allocations: S['OrderAllocationResponse'][] }

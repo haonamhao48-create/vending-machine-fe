@@ -17,7 +17,7 @@ import type { Attempts, Lock } from './maintenance-commands.ts'
 import { REASON_OPTIONS, reasonLabel } from './maintenance-commands.ts'
 import { useBatchOptions } from './options.ts'
 import {
-  GATE_LABELS, GATE_PURPOSE, buttonState, bowlsText, closeKindOf, gateCommandBody, gateStateText, gatesOf, isOpening, sendGateCommand, validateJam, validateLoads,
+  FEED_HINT, GATE_LABELS, GATE_PURPOSE, buttonState, canFeed, bowlsText, closeKindOf, gateCommandBody, gateStateText, gatesOf, isOpening, sendGateCommand, validateJam, validateLoads,
   validateRemove,
 } from './slot-control.ts'
 import type { CloseKind, Gate, GateContext, JamOutcome, LoadRow } from './slot-control.ts'
@@ -72,6 +72,13 @@ export function SlotControl({ machineId, slot, summary, workOrderId, scopeOf, lo
     const scope = scopeOf?.(opening(operation))
     return { workOrderId, taskId: taskOf(operation)?.id, reason: scope?.reason }
   }
+  const [feeding, setFeeding] = useState(false)
+  async function feed() {
+    if (lock) { onLocked?.(); return }
+    if (feeding || busy) return
+    setFeeding(true)
+    try { sent(await sendGateCommand(attempts, machineId, slot.id!, { operation: 'FEED_ONE', workOrderId: workOrderId ?? '' })) } catch (error) { failed(error) } finally { setFeeding(false) }
+  }
   async function send(operation: GateOperation) {
     if (busy) return
     setBusy(operation)
@@ -107,6 +114,11 @@ export function SlotControl({ machineId, slot, summary, workOrderId, scopeOf, lo
           blocked={blockedOf(operation)} next={buttonState(operation, gates, summary).next} pending={busy === operation} busy={!!busy} onPress={() => press(operation)} />)}
       </li>)}
     </ul>
+    {!readOnly && canFeed(slot, summary) && <div className="grid gap-2 rounded-lg border border-status-warning-foreground/30 bg-status-warning px-3 py-3 text-status-warning-foreground">
+      <p className="text-[13px]">{FEED_HINT}</p>
+      <Button type="button" variant="default" className={cn('h-11 w-full justify-center sm:w-fit', (!!lock || feeding) && LOCKED)} aria-disabled={!!lock || feeding || undefined}
+        aria-describedby={lock ? lockId : undefined} onClick={() => void feed()}>{lock && <LockIcon aria-hidden="true" />}{feeding ? 'Đang gửi…' : 'Đưa hộp xuống vị trí bán'}</Button>
+    </div>}
     {closing && <CloseDialog kind={closeKindOf(closing)!} operation={closing} machineId={machineId} slot={slot} summary={summary} lines={lines}
       reason={context(closing).reason} close={() => setClosing(null)}
       send={async values => {
@@ -153,7 +165,7 @@ function RemoveDialog({ title, present, reason, close, send }: { title: string; 
     if (Object.keys(problems).length) throw new ApiError(400, 'Kiểm tra lại các ô được đánh dấu.', problems)
     await send({ kind: 'remove', values })
   }}>
-    <FormField label="Số tô đã lấy ra" required error={errors.count}>
+    <FormField label="Số hộp đã lấy ra" required error={errors.count}>
       <Input value={values.count} inputMode="numeric" autoComplete="off" className="h-11 text-base sm:text-sm" onChange={event => setValues({ ...values, count: event.target.value })} />
     </FormField>
     {reason
@@ -173,7 +185,7 @@ function RemoveDialog({ title, present, reason, close, send }: { title: string; 
 function LoadDialog({ title, free, lines, close, send }: { title: string; free?: number; lines?: readonly RestockLine[]; close: () => void; send: CloseSend }) {
   const [rows, setRows] = useState<LoadRow[]>(() => lines?.length
     ? lines.map(line => ({ lineId: line.id, label: line.productName ?? '', batchId: '', quantity: String(Math.max(0, (line.plannedQuantity ?? 0) - (line.loadedQuantity ?? 0))), planned: line.plannedQuantity }))
-    : [{ label: 'Tô đã nạp', batchId: '', quantity: '0' }])
+    : [{ label: 'Hộp đã nạp', batchId: '', quantity: '0' }])
   const [errors, setErrors] = useState<Record<string, string>>({})
   const change = (index: number, patch: Partial<LoadRow>) => setRows(rows.map((row, at) => at === index ? { ...row, ...patch } : row))
   return <FormDialog title={title} submitLabel="Đóng ngăn trên" close={close} onFieldErrors={setErrors} onSubmit={async () => {
@@ -182,7 +194,7 @@ function LoadDialog({ title, free, lines, close, send }: { title: string; free?:
     if (Object.keys(problems).length) throw new ApiError(400, problems.total ?? 'Kiểm tra lại các ô được đánh dấu.', problems)
     await send({ kind: 'load', rows })
   }}>
-    <p className="text-[13px] text-muted-foreground">Máy đóng cổng trên. Ghi số tô đã xếp vào theo lô{free !== undefined ? `; ngăn còn ${bowlsText(free)} chỗ trống` : ''}. Nhập 0 nếu chưa nạp tô nào.</p>
+    <p className="text-[13px] text-muted-foreground">Máy đóng cổng trên. Ghi số hộp đã xếp vào theo lô{free !== undefined ? `; ngăn còn ${bowlsText(free)} chỗ trống` : ''}. Nhập 0 nếu chưa nạp hộp nào.</p>
     {errors.total && <p role="alert" className="text-[13px] text-destructive">{errors.total}</p>}
     {rows.map((row, index) => <LoadRowFields key={row.lineId ?? index} row={row} index={index} productId={lines?.[index]?.productId ?? ''} errors={errors} change={patch => change(index, patch)} />)}
   </FormDialog>
@@ -198,7 +210,7 @@ function LoadRowFields({ row, index, productId, errors, change }: { row: LoadRow
         {batches.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
       </NativeSelect>
     </FormField>
-    <FormField label="Số tô đã nạp" required error={errors[`quantity.${index}`]}>
+    <FormField label="Số hộp đã nạp" required error={errors[`quantity.${index}`]}>
       <Input value={row.quantity} inputMode="numeric" autoComplete="off" className="h-11 text-base sm:text-sm" onChange={event => change({ quantity: event.target.value })} />
     </FormField>
   </fieldset>
@@ -206,8 +218,8 @@ function LoadRowFields({ row, index, productId, errors, change }: { row: LoadRow
 
 const JAM_CHOICES: readonly { value: JamOutcome; label: string; help: string }[] = [
   { value: 'HANDED', label: 'Giao tay cho khách', help: 'Khách còn ở máy: đơn hoàn tất (Đã giao tay), không cần hoàn tiền, phản ánh của đơn tự đóng.' },
-  { value: 'REMOVED', label: 'Bỏ đi', help: 'Tô bị hỏng hoặc khách đã đi: tô ghi Đã rút, đơn chờ hoàn tiền.' },
-  { value: 'NONE', label: 'Không lấy tô nào', help: 'Chỉ đóng cổng dưới.' },
+  { value: 'REMOVED', label: 'Bỏ đi', help: 'Hộp bị hỏng hoặc khách đã đi: hộp ghi Đã rút, đơn chờ hoàn tiền.' },
+  { value: 'NONE', label: 'Không lấy hộp nào', help: 'Chỉ đóng cổng dưới.' },
 ]
 
 function JamDialog({ title, machineId, close, send }: { title: string; machineId: string; close: () => void; send: CloseSend }) {
@@ -222,7 +234,7 @@ function JamDialog({ title, machineId, close, send }: { title: string; machineId
     await send({ kind: 'jam', values })
   }}>
     <fieldset className="grid gap-2 text-[14px]" aria-invalid={!!errors.outcome || undefined}>
-      <legend className="mb-1 font-medium">Tô bị kẹt<span aria-hidden="true" className="text-destructive"> *</span></legend>
+      <legend className="mb-1 font-medium">Hộp bị kẹt<span aria-hidden="true" className="text-destructive"> *</span></legend>
       {JAM_CHOICES.map(choice => <label key={choice.value} className="flex items-start gap-2">
         <input type="radio" name="jam-outcome" value={choice.value} checked={values.outcome === choice.value} className="mt-1 size-4 accent-primary"
           onChange={() => setValues({ ...values, outcome: choice.value })} />

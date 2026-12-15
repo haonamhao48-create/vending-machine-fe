@@ -18,7 +18,7 @@ import { addTasks, alertTasks, commandTaskScope, copyPlanTasks, planTaskViews, r
 import { refillSuggestion, settingsOf, thresholdOf } from './stock.ts'
 import { adminIds, notify, notifyWorkOrderEvent } from './notifications.ts'
 import { resolveReportsOnHandover } from './customer-reports.ts'
-import type { GateOperation, HandedToCustomer, LoadedBowls, RemovedBowls } from '../drafts/slot-control'
+import type { FeedOperation, GateOperation, HandedToCustomer, LoadedBowls, RemovedBowls } from '../drafts/slot-control'
 
 type S = components['schemas']
 type Status = WorkOrderStatusRead
@@ -27,7 +27,7 @@ type Source = NonNullable<S['WorkOrderResponse']['source']>
 type Priority = NonNullable<S['WorkOrderResponse']['priority']>
 /** The mock still runs the pre-#118 column commands its older tests use; the backend refuses them. */
 type LegacyOperation = NonNullable<S['MaintenanceCommandResponse']['operation']> | 'EMPTY_COLUMN' | 'CLOSE_COLUMN' | 'OPEN_REFILL' | 'CLOSE_REFILL'
-type Operation = LegacyOperation | GateOperation
+type Operation = LegacyOperation | GateOperation | FeedOperation
 type CommandStatus = NonNullable<S['MaintenanceCommandResponse']['status']>
 type Reason = NonNullable<S['MaintenanceCommandResponse']['reason']>
 
@@ -85,7 +85,8 @@ const TYPES: readonly WorkOrderType[] = ['RESTOCK', 'MAINTENANCE', 'INCIDENT']
 const SOURCES: readonly Source[] = ['MANUAL', 'ALERT', 'SCHEDULE', 'CUSTOMER_REPORT']
 const PRIORITIES: readonly Priority[] = ['LOW', 'NORMAL', 'HIGH', 'URGENT']
 const PRIORITY_RANK: Record<Priority, number> = { URGENT: 0, HIGH: 1, NORMAL: 2, LOW: 3 }
-const GATE_OPERATIONS: readonly GateOperation[] = ['OPEN_LOWER', 'CLOSE_LOWER', 'OPEN_UPPER', 'CLOSE_UPPER', 'OPEN_ALL', 'CLOSE_ALL']
+/** The six gate buttons and FEED_ONE (issue #118), all sent as column commands of an IN_PROGRESS work order. */
+const GATE_OPERATIONS: readonly (GateOperation | FeedOperation)[] = ['OPEN_LOWER', 'CLOSE_LOWER', 'OPEN_UPPER', 'CLOSE_UPPER', 'OPEN_ALL', 'CLOSE_ALL', 'FEED_ONE']
 const OPERATIONS: readonly Operation[] = ['REMOVE_ITEM', 'EMPTY_COLUMN', 'CLOSE_COLUMN', 'OPEN_REFILL', 'CLOSE_REFILL', 'RESET', ...GATE_OPERATIONS]
 const COLUMN_OPERATIONS: readonly LegacyOperation[] = ['REMOVE_ITEM', 'EMPTY_COLUMN', 'CLOSE_COLUMN', 'OPEN_REFILL', 'CLOSE_REFILL']
 const COMMAND_STATUSES: readonly CommandStatus[] = ['PENDING', 'SENT', 'ACCEPTED', 'COMPLETED', 'FAILED', 'NEEDS_RECONCILIATION', 'RECONCILED']
@@ -285,7 +286,7 @@ function checkLine(ctx: HandlerContext, order: Pick<MockWorkOrder, 'id' | 'machi
   const slot = ctx.store.slots.find(candidate => candidate.id === slotId)
   if (slotId && (!slot || slot.machineId !== order.machineId)) form.reject('slotId', 'Slot does not belong to the machine of the work order')
   if (slot && planned > (slot.capacity ?? 0)) form.reject('plannedQuantity', `Must be at most the slot capacity (${slot.capacity})`)
-  else if (slot && planned > plannedLimit(ctx.store, order.id, slot, ctx.now)) form.reject('plannedQuantity', `Must be at most the free space of the slot (${plannedLimit(ctx.store, order.id, slot, ctx.now)})`)
+  else if (slot && planned > plannedLimit(ctx.store, order.id, slot, ctx.now)) form.reject('plannedQuantity', capacityMessage(ctx.store, order.id, slot, planned, ctx.now))
   if (field && Object.keys(form.errors).length) throw new MockHttpError(400, 'Validation Failed', Object.fromEntries(Object.entries(form.errors).map(([key, message]) => [`${field}.${key}`, message])))
   form.done()
   if (slot!.status === 'INACTIVE') throw conflict(`SLOT_INACTIVE: slot ${slot!.slotCode} is INACTIVE`)
@@ -392,6 +393,11 @@ function ensureRemovalTask(store: MockStore, workOrderId: string, slotId: string
     doneAt: null, doneById: null, manualDone: false, createdById: null, version: 0, createdAt: iso(now),
   })
 }
+/** The backend's 400 line of a plan over the free space (RestockPlanningService.requireCapacity, issue #130). */
+function capacityMessage(store: MockStore, workOrderId: string, slot: MockStore['slots'][number], planned: number, now: number): string {
+  const free = plannedLimit(store, workOrderId, slot, now), capacity = slot.capacity ?? 0
+  return `plannedQuantity ${planned} exceeds the free space ${free} of slot ${slot.slotCode} (capacity ${capacity}, ${capacity - free} bowl(s) staying)`
+}
 /** Planned bowls of a line: up to the capacity of a column emptied in the work order, else up to its free space (400). */
 function plannedLimit(store: MockStore, workOrderId: string, slot: MockStore['slots'][number], now: number): number {
   const capacity = slot.capacity ?? 0
@@ -451,13 +457,17 @@ function slotSuggestion(store: MockStore, slot: MockStore['slots'][number], now:
   const sellable = headBlocked ? 0 : present.filter(item => item.status === 'AVAILABLE' && !isExpired(item, now)).length
   const newest = [...present].sort((a, b) => b.loadedAt.localeCompare(a.loadedAt))[0]
   const product = newest && store.products.find(candidate => candidate.id === newest.productId)
+  // Issue #110: an empty column suggests the last product it held (its newest bowl, whatever its status now).
+  const lastHeld = newest ?? store.items.filter(item => item.slotId === slot.id).sort((a, b) => b.loadedAt.localeCompare(a.loadedAt))[0]
+  const suggested = lastHeld && store.products.find(candidate => candidate.id === lastHeld.productId)
   const capacity = slot.capacity ?? 0
   // Đợt 2 (ĐX-4): one rule with the stock map (threshold: slot, else default; target: slot, else capacity).
   const { action, quantity } = refillSuggestion(store, slot, now)
   return {
     slotId: slot.id, slotCode: slot.slotCode, capacity, slotStatus: slot.status, refillGateOpen: !!slot.refillGateOpen, physicalCount: present.length, sellableCount: sellable,
     expiredCount: expired.length, expiringTodayCount: expiringToday.length, dispenseFailedCount: failed.length, headStatus,
-    currentProduct: product ? { id: product.id, name: product.name } : null, suggestedAction: action, suggestedLoadQuantity: quantity,
+    currentProduct: product ? { id: product.id, name: product.name } : null, suggestedProduct: suggested ? { id: suggested.id, name: suggested.name } : null,
+    suggestedAction: action, suggestedLoadQuantity: quantity,
     openAlerts: store.alerts.filter(alert => alert.slotId === slot.id && alert.status !== 'RESOLVED').map(alert => alert.type),
   }
 }
@@ -932,6 +942,16 @@ function createGateCommand(ctx: HandlerContext): Reply {
   if (order.status !== 'IN_PROGRESS') throw conflict(`WORK_ORDER_NOT_IN_PROGRESS: work order ${order.code} is ${order.status}`)
   machineReady(ctx, machine)
   const present = presentItems(store, slot.id!)
+  if (operation === 'FEED_ONE') {
+    // Issue #118: both gates closed and at least one bowl; also without a task while the selling position is empty.
+    if (records) throw new MockHttpError(400, 'Validation Failed', { operation: 'FEED_ONE records nothing' })
+    if (lowerOf(slot) || upperOf(slot)) throw conflict(`COLUMN_OPEN: close every gate of slot ${slot.slotCode} first`)
+    if (!present.length) throw conflict(`SLOT_EMPTY: slot ${slot.slotCode} holds no bowl`)
+    const feedTask = tasksOf(store, order.id).find(candidate => candidate.id === taskId && candidate.slotId === slot.id && candidate.status === 'OPEN')
+    const feed = newCommand(ctx, { machineId: machine.id!, slotId: slot.id!, operation, reason: null, note, targetItemId: null, workOrderId: order.id, idempotencyKey: key, signature })
+    Object.assign(feed, { taskId: feedTask?.id ?? null, parentCommandId: null, removed: null, loads: null, handedToCustomer: null })
+    return created(commandView(store, feed))
+  }
   const opening = operation.startsWith('OPEN_')
   // The close inherits the task of the opening it finishes; an opening needs a task of the column (#93) unless legacy.
   const parent = opening ? undefined : [...store.maintenanceCommands].reverse().find(command => command.slotId === slot.id && command.operation === operation.replace('CLOSE_', 'OPEN_'))
@@ -995,6 +1015,7 @@ function applyGateEffect(store: MockStore, command: MockMaintenanceCommand, now:
   const slot = store.slots.find(candidate => candidate.id === command.slotId)
   if (!slot) return
   const lower = lowerOf(slot), upper = upperOf(slot)
+  if (command.operation === 'FEED_ONE') { slot.headReady = true; return }
   const operation = command.operation as GateOperation
   if (operation === 'OPEN_LOWER') setGates(slot, true, upper, now)
   else if (operation === 'OPEN_UPPER') setGates(slot, lower, true, now)
@@ -1054,6 +1075,8 @@ function applyGateEffect(store: MockStore, command: MockMaintenanceCommand, now:
       }
     }
   }
+  // Issue #118: the lower gate closed last with bowls left: none lies in the selling position until FEED_ONE.
+  if (operation === 'CLOSE_LOWER' || operation === 'CLOSE_ALL') slot.headReady = !presentItems(store, slot.id!).length
 }
 
 function createReset(ctx: HandlerContext): Reply {
@@ -1075,7 +1098,7 @@ function createReset(ctx: HandlerContext): Reply {
 /** Effect of a command the machine (or a reconciliation DONE) says was done. Returns false when a REMOVE_ITEM head changed. */
 function applyEffect(store: MockStore, command: MockMaintenanceCommand, now: number): boolean {
   const slot = store.slots.find(candidate => candidate.id === command.slotId)
-  if (GATE_OPERATIONS.includes(command.operation as GateOperation)) {
+  if (GATE_OPERATIONS.includes(command.operation as GateOperation | FeedOperation)) {
     applyGateEffect(store, command, now)
     if (slot) settleTasks(store, slot.id!, now)
     return true
@@ -1432,7 +1455,7 @@ export const workOrderRoutes: Route[] = [
     form.done()
     const machine = store.machines.find(candidate => candidate.id === uuidParam(ctx.params.machineId, 'machineId'))
     if (!machine) throw notFound('Machine not found')
-    const slots = suggestions(store, machine, now).slots.filter(slot => slot.suggestedAction !== 'NONE' && slot.currentProduct && slot.suggestedLoadQuantity > 0)
+    const slots = suggestions(store, machine, now).slots.filter(slot => slot.suggestedAction !== 'NONE' && slot.suggestedProduct && slot.suggestedLoadQuantity > 0)
     if (!slots.length) throw conflict(`NOTHING_TO_RESTOCK: no slot of machine ${machine.code} needs restocking`)
     const alertIds = store.alerts.filter(alert => alert.machineId === machine.id && alert.status !== 'RESOLVED' && slots.some(slot => slot.slotId === alert.slotId)
       && (alert.type === 'LOW_STOCK' || alert.type === 'PRODUCT_EXPIRED' || alert.type === 'PRODUCT_EXPIRING') && !activeWorkOrderOf(store, alert.id!)).map(alert => alert.id!)
@@ -1442,7 +1465,7 @@ export const workOrderRoutes: Route[] = [
     }, now)
     for (const slot of slots) {
       store.restockLines.push({
-        id: newId(), workOrderId: order.id, slotId: slot.slotId!, slotCode: slot.slotCode ?? '', productId: slot.currentProduct!.id!, productName: slot.currentProduct!.name ?? '',
+        id: newId(), workOrderId: order.id, slotId: slot.slotId!, slotCode: slot.slotCode ?? '', productId: slot.suggestedProduct!.id!, productName: slot.suggestedProduct!.name ?? '',
         plannedQuantity: slot.suggestedLoadQuantity, loadedQuantity: 0, varianceReason: null, loads: [],
       })
     }
@@ -1471,7 +1494,10 @@ export const workOrderRoutes: Route[] = [
     if (line.loadedQuantity > 0) throw conflict(`LINE_ALREADY_LOADED: bowls were already loaded against the line of slot ${line.slotCode}`)
     const slot = ctx.store.slots.find(candidate => candidate.id === line.slotId)
     if (planned !== undefined && planned > (slot?.capacity ?? 0)) throw new MockHttpError(400, 'Validation Failed', { plannedQuantity: `Must be at most the slot capacity (${slot?.capacity})` })
-    if (planned !== undefined && slot && planned > plannedLimit(ctx.store, order.id, slot, ctx.now)) throw new MockHttpError(400, 'Validation Failed', { plannedQuantity: `Must be at most the free space of the slot (${plannedLimit(ctx.store, order.id, slot, ctx.now)})` })
+    if (planned !== undefined && slot && planned > plannedLimit(ctx.store, order.id, slot, ctx.now)) {
+      const message = capacityMessage(ctx.store, order.id, slot, planned, ctx.now)
+      throw new MockHttpError(400, message, { plannedQuantity: message })
+    }
     if (productId !== undefined && productId !== line.productId) {
       const product = ctx.store.products.find(candidate => candidate.id === productId)
       if (!product) throw notFound('Product not found')

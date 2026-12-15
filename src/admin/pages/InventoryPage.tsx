@@ -35,7 +35,8 @@ import { useApi } from '../useApi.ts'
 import { useLiveLastSeen } from '../useConnection.ts'
 import { isRestock, newRestockPath, ticketPath } from '../tickets.ts'
 import { restockPath } from '../restock.ts'
-import { useMachineWork } from '../machine-work.ts'
+import { ON_SITE_NO_MACHINE, ON_SITE_OTHER_MACHINE, ON_SITE_STOCK_NOTE, useMachineWork, useOnSiteMachines } from '../machine-work.ts'
+import { worksOnSite } from '../permissions.ts'
 import { useSession } from '../useSession.ts'
 import { DiscountSetting } from '../pricing-parts.tsx'
 import { LowStockSetting } from '../stock-settings-parts.tsx'
@@ -63,16 +64,27 @@ export function InventoryTabs({ current }: { current: 'items' | 'batches' | 'his
 const slotHistoryPath = (machineId: string | undefined, slotId: string | undefined) => `/admin/inventory/history?machineId=${machineId ?? ''}&slotId=${slotId ?? ''}`
 const boxHistoryPath = (itemId: string | undefined) => `/admin/inventory/history?inventoryItemId=${itemId ?? ''}`
 
+/** X4: the machines field work may look at (undefined for an Admin, who sees every machine). */
+type OnSiteScope = ReturnType<typeof useOnSiteMachines>
+/** Whether `machineId` is outside the scope (false while it loads, and for an Admin). */
+const outsideScope = (scope: OnSiteScope | undefined, machineId: string) => !!scope?.machines && !!machineId && !scope.machines.some(machine => machine.value === machineId)
+
 function InventoryPage() {
   const { params, update } = useQueryParams()
   const { view } = readMapQuery(params)
-  const canMaintain = useSession().can('MAINTENANCE_COMMAND_EXECUTE')
+  const { can, subject } = useSession()
+  const canMaintain = can('MAINTENANCE_COMMAND_EXECUTE')
+  // X4 (decided 2026-12-15): STAFF reads the stock of the machines of its open work orders, nothing else, and changes nothing here.
+  const onSite = worksOnSite(subject)
+  const onSiteScope = useOnSiteMachines(onSite)
+  const scope = onSite ? onSiteScope : undefined
 
   return <>
     <PageHead title="Tồn kho" />
     <InventoryTabs current="items" />
     <DiscountSetting />
     <LowStockSetting />
+    {onSite && <p role="note" className="mb-4 rounded-lg border bg-muted/40 px-3.5 py-2.5 text-[13px]">{ON_SITE_STOCK_NOTE}</p>}
     <div className="mb-4 flex flex-wrap items-center gap-2">
       <span id="inventory-view-label" className="text-[13px] text-muted-foreground">Cách xem</span>
       <div role="group" aria-labelledby="inventory-view-label" className="inline-flex gap-1 rounded-lg border bg-muted p-1">
@@ -81,19 +93,22 @@ function InventoryPage() {
           onClick={() => update({ view: name === 'map' ? undefined : name })}>{VIEW_LABELS[name]}</Button>)}
       </div>
     </div>
-    {view === 'map' ? <MapView canMaintain={canMaintain} /> : <ListView />}
+    {view === 'map' ? <MapView canMaintain={canMaintain} scope={scope} /> : <ListView scope={scope} />}
   </>
 }
 
 // ---- map
 
-function MapView({ canMaintain }: { canMaintain: boolean }) {
+function MapView({ canMaintain, scope }: { canMaintain: boolean; scope?: OnSiteScope }) {
   const { params, update } = useQueryParams()
   const { machineId, slotId } = readMapQuery(params)
-  const machines = useMachineOptions()
+  const allMachines = useMachineOptions()
+  const machines = scope ? scope.machines ?? [] : allMachines
+  const outside = outsideScope(scope, machineId)
+  const readable = !!machineId && (!scope || !!scope.machines) && !outside
   const work = useMachineWork(machineId, canMaintain)
   const workPath = workPathOf(work.selected)
-  const state = useApi(signal => machineId ? loadMachineMap(machineId, signal) : Promise.resolve(undefined), machineId)
+  const state = useApi(signal => readable ? loadMachineMap(machineId, signal) : Promise.resolve(undefined), `${machineId}|${readable}`)
   // While another machine loads, the previous one's map (and its slots in the Ngăn filter) is not shown.
   const data = machineId && state.data?.machine.id === machineId ? state.data : undefined
   const forbidden = state.error instanceof ApiError && state.error.status === 403
@@ -104,9 +119,30 @@ function MapView({ canMaintain }: { canMaintain: boolean }) {
       {machineId && <SelectFilter label="Ngăn" value={slotId} empty="Tất cả ngăn" onChange={value => update({ slotId: value || undefined })} options={slotOptions} />}
     </FilterBar>}
     {!machineId
-      ? <MachinePicker choose={id => update({ machineId: id })} />
+      ? scope ? <OnSitePicker scope={scope} choose={id => update({ machineId: id })} /> : <MachinePicker choose={id => update({ machineId: id })} />
+      : outside ? <p role="alert" className="rounded-xl border px-4 py-8 text-center text-muted-foreground">{ON_SITE_OTHER_MACHINE}</p>
+      : scope && !scope.machines ? <OnSitePicker scope={scope} choose={id => update({ machineId: id })} />
       : <MapBody state={state} data={data} slotId={slotId} canMaintain={canMaintain} workPath={workPath} showAll={() => update({ slotId: undefined })} />}
   </>
+}
+
+/** X4: field work chooses among the machines of its open work orders. */
+function OnSitePicker({ scope, choose }: { scope: OnSiteScope; choose: (machineId: string) => void }) {
+  const titleId = useId()
+  if (scope.error && !scope.machines) return <ErrorState error={scope.error} retry={scope.reload} />
+  if (!scope.machines) return <Loading label="Đang tải máy của phiếu công việc…" rows={2} />
+  return <section aria-labelledby={titleId} className="rounded-xl border bg-card p-5 shadow-xs max-[680px]:p-4">
+    <h2 id={titleId}>Chọn máy để xem tồn kho</h2>
+    {scope.machines.length
+      ? <ul className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-2">
+        {scope.machines.map(machine => <li key={machine.value}>
+          <Button type="button" variant="outline" className="h-auto min-h-11 w-full justify-start px-3 py-2.5 text-left whitespace-normal" onClick={() => choose(machine.value)}>
+            <span className="grid min-w-0 gap-0.5"><span className="font-medium">{machine.name}</span>{machine.code && machine.code !== machine.name && <span className="font-mono text-xs text-muted-foreground">{machine.code}</span>}</span>
+          </Button>
+        </li>)}
+      </ul>
+      : <p className="mt-1! text-[13px] text-muted-foreground">{ON_SITE_NO_MACHINE}</p>}
+  </section>
 }
 
 /** No machine in the URL yet: the machines to choose from, as buttons. */
@@ -246,8 +282,8 @@ function Column({ column, canMaintain, workPath }: { column: SlotColumn; canMain
         <span className="flex items-center gap-2">
           <span className="text-[13px] tabular-nums text-muted-foreground">{column.occupied}/{slot.capacity} hộp</span>
           {loadable && <Button asChild size="sm" variant="outline" className="max-sm:h-11">
-            <a href={workPath} onClick={linkHandler(workPath!)} aria-label={`Nạp tô vào ngăn ${slot.slotCode}: mở phiếu đang làm`} className="no-underline">
-              <ArrowDownToLine aria-hidden="true" />Nạp tô</a>
+            <a href={workPath} onClick={linkHandler(workPath!)} aria-label={`Nạp hộp vào ngăn ${slot.slotCode}: mở phiếu đang làm`} className="no-underline">
+              <ArrowDownToLine aria-hidden="true" />Nạp hộp</a>
           </Button>}
         </span>
       </div>
@@ -323,10 +359,10 @@ function Box({ item, position, column, canMaintain, workPath }: { item: Inventor
         // Đợt 4 (ĐX-5): an expired head comes out with "Mở tất cả", a stuck one with "Mở ngăn dưới" (maintenance tab).
         ? <Button asChild size="sm" variant="destructive" className="justify-self-start max-sm:h-11">
           <a href={workPath} onClick={linkHandler(workPath)} aria-describedby={describedBy} className="no-underline">
-            <PackageMinus aria-hidden="true" />{state.reason === 'dispenseFailed' ? 'Gỡ tô kẹt (Mở ngăn dưới)' : 'Lấy tô hết hạn (Mở tất cả)'}</a>
+            <PackageMinus aria-hidden="true" />{state.reason === 'dispenseFailed' ? 'Gỡ hộp kẹt (Mở ngăn dưới)' : 'Lấy hộp hết hạn (Mở tất cả)'}</a>
         </Button>
         : canMaintain
-          ? <p className="text-xs text-muted-foreground">Bạn chưa có phiếu đang làm của máy này. Bắt đầu phiếu ở <Link to="/admin/my-work" className="font-medium text-primary underline underline-offset-4">Việc của tôi</Link> rồi lấy tô ra trong phiếu.</p>
+          ? <p className="text-xs text-muted-foreground">Bạn chưa có phiếu đang làm của máy này. Bắt đầu phiếu ở <Link to="/admin/my-work" className="font-medium text-primary underline underline-offset-4">Việc của tôi</Link> rồi lấy hộp ra trong phiếu.</p>
           : <p className="text-xs text-muted-foreground">{REMOVE_LOCKED} {lockedNextStep(isAdmin)}</p>}
     </div>}
   </li>
@@ -345,14 +381,18 @@ const LIST_EXPIRED_OPTIONS = [{ value: 'true', label: 'Đã quá hạn' }, { val
  * Boxes with server-side filters kept in the URL. Values GET /inventory would refuse (non-UUID ids, unknown status,
  * expiry flag or sort) are not sent; a note lists them and can drop them from the URL (rules: readListQuery).
  */
-function ListView() {
+function ListView({ scope }: { scope?: OnSiteScope }) {
   const { params, update } = useQueryParams()
   const { query, ignored } = readListQuery(params)
   const { machineId, slotId, batchId, status, expired, sort } = query
   const page = pageParam(params)
-  const machines = useMachineOptions(), slots = useSlotOptions(machineId), batches = useBatchOptions()
+  const allMachines = useMachineOptions(), slots = useSlotOptions(machineId), batches = useBatchOptions()
+  const machines = scope ? scope.machines ?? [] : allMachines
+  // X4: field work lists the bowls of one of its machines at a time, never the whole fleet.
+  const outside = outsideScope(scope, machineId)
+  const readable = !scope || (!!scope.machines && !!machineId && !outside)
   const apiQuery = listApiQuery(query, page, PAGE_SIZE)
-  const state = useApi(signal => inventoryApi.list(apiQuery, signal), JSON.stringify(apiQuery))
+  const state = useApi(signal => readable ? inventoryApi.list(apiQuery, signal) : Promise.resolve(undefined), `${JSON.stringify(apiQuery)}|${readable}`)
   const forbidden = state.error instanceof ApiError && state.error.status === 403
   const filters = listFilterCount(query)
   const clearFilters = () => update(Object.fromEntries(LIST_FILTER_KEYS.map(key => [key, undefined])))
@@ -385,8 +425,10 @@ function ListView() {
       <SelectFilter label="Hạn dùng" value={expired} onChange={value => update({ expired: value || undefined })} options={LIST_EXPIRED_OPTIONS} />
       <SelectFilter label="Sắp xếp" value={sort} onChange={value => update({ sort: value && value !== LIST_SORT.fallback ? value : undefined })} options={SORTS} empty="Mặc định" />
     </FilterBar>}
-    {!forbidden && machineId && slotId && <SlotSummaryPanel machineId={machineId} slotId={slotId} />}
-    <DataTable state={state} rows={state.data?.content} rowKey={item => item.id ?? ''} caption="Danh sách hộp" empty={empty} columns={[
+    {!forbidden && machineId && slotId && readable && <SlotSummaryPanel machineId={machineId} slotId={slotId} />}
+    {scope && !readable ? outside ? <p role="alert" className="rounded-xl border px-4 py-8 text-center text-muted-foreground">{ON_SITE_OTHER_MACHINE}</p>
+      : <OnSitePicker scope={scope} choose={id => update({ machineId: id, slotId: undefined })} />
+    : <DataTable state={state} rows={state.data?.content} rowKey={item => item.id ?? ''} caption="Danh sách hộp" empty={empty} columns={[
       { head: 'Sản phẩm', cell: item => item.productName },
       { head: 'Lô', cell: item => item.batchCode },
       { head: 'Ngăn', cell: item => item.slotCode },
@@ -398,8 +440,8 @@ function ListView() {
         <Button asChild size="sm" variant="ghost"><a href={boxHistoryPath(item.id)} onClick={linkHandler(boxHistoryPath(item.id))}
           aria-label={['Lịch sử hộp', item.productName, item.slotCode && `ngăn ${item.slotCode}`, item.batchCode && `lô ${item.batchCode}`].filter(Boolean).join(', ')}>Lịch sử</a></Button>
       </div> },
-    ]} />
-    {state.data && <Pagination page={state.data.page} totalPages={state.data.totalPages} totalElements={state.data.totalElements} onPage={next => update({ page: String(next) })} />}
+    ]} />}
+    {readable && state.data && <Pagination page={state.data.page} totalPages={state.data.totalPages} totalElements={state.data.totalElements} onPage={next => update({ page: String(next) })} />}
   </>
 }
 

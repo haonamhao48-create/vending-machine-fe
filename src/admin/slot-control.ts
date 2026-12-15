@@ -27,9 +27,9 @@ export const GATE_LABELS: Readonly<Record<GateOperation, string>> = {
 }
 /** What each pair is for, shown next to the buttons. */
 export const GATE_PURPOSE: Readonly<Record<Gate, string>> = {
-  LOWER: 'Gỡ tô bị kẹt khi máy không nhả cho khách đã trả tiền.',
-  UPPER: 'Nạp tô mới vào ngăn từ phía trên.',
-  ALL: 'Lấy tô ra: hết hạn, hỏng hoặc xả cả cột.',
+  LOWER: 'Gỡ hộp bị kẹt khi máy không nhả cho khách đã trả tiền.',
+  UPPER: 'Nạp hộp mới vào ngăn từ phía trên.',
+  ALL: 'Lấy hộp ra: hết hạn, hỏng hoặc xả cả cột.',
 }
 
 // ---- gates of a column
@@ -81,9 +81,28 @@ export function buttonState(operation: GateOperation, gates: GateState, summary:
   const open = gate === 'LOWER' ? gates.lower : gate === 'UPPER' ? gates.upper : gates.lower && gates.upper
   if (!isOpening(operation)) return { next: gate === 'ALL' ? gates.lower && gates.upper : open }
   if (open) return { blocked: gate === 'ALL' ? 'Cả hai cổng đã mở.' : `Cổng ${gate === 'LOWER' ? 'dưới' : 'trên'} đã mở.` }
-  if ((summary?.reservedCount ?? 0) > 0) return { blocked: `Ngăn có ${summary!.reservedCount} tô đang giữ cho đơn chưa xong. Chờ đơn kết thúc rồi mở.` }
+  if ((summary?.reservedCount ?? 0) > 0) return { blocked: `Ngăn có ${summary!.reservedCount} hộp đang giữ cho đơn chưa xong. Chờ đơn kết thúc rồi mở.` }
   return {}
 }
+
+/**
+ * Issue #118: "Đưa hộp xuống vị trí bán" (FEED_ONE) is offered when the column holds bowls but none lies in the selling
+ * position (headReady false, after the lower gate closed last), with every gate closed. The machine does not sell the
+ * column until then; a REMOVE_JAMMED task finishes by itself once a bowl is in place (X3, decided 2026-12-15).
+ */
+export function canFeed(slot: Pick<Slot, 'headReady'> & Parameters<typeof gatesOf>[0], summary: Pick<InventorySummary, 'occupiedCount'> | undefined): boolean {
+  const gates = gatesOf(slot)
+  return slot?.headReady === false && !gates.lower && !gates.upper && (summary?.occupiedCount ?? 1) > 0
+}
+/**
+ * X1 (decided 2026-12-15): gates of several columns may be open at once, so the page says which ones, at the top.
+ * '' when every gate is closed.
+ */
+export function openGatesText(codes: readonly string[]): string {
+  if (!codes.length) return ''
+  return `Đang mở cổng: ngăn ${codes.join(', ')}. Máy không bán cho tới khi đóng hết cổng; đóng hết mới check-out được.`
+}
+export const FEED_HINT = 'Ngăn còn hộp nhưng chưa có hộp ở vị trí bán: máy chưa bán được ngăn này. Bấm “Đưa hộp xuống vị trí bán” (cần đóng hết cổng).'
 
 // ---- what is asked when closing
 
@@ -93,16 +112,16 @@ export const closeKindOf = (operation: GateOperation): CloseKind | null =>
 
 const COUNT = /^\d{1,3}$/
 const parseCount = (raw: string): number | null => (COUNT.test(raw.trim()) ? Number(raw.trim()) : null)
-export const bowlsText = (count: number) => `${count} tô`
+export const bowlsText = (count: number) => `${count} hộp`
 
 export interface RemoveValues { count: string; reason: MaintenanceReason | ''; note: string }
 /** "Đóng tất cả": how many bowls came out (0 to what the column holds) and why (required once one came out). */
 export function validateRemove(values: RemoveValues, present: number | undefined): Record<string, string> {
   const errors: Record<string, string> = {}
   const count = parseCount(values.count)
-  if (count === null) errors.count = 'Nhập số tô đã lấy ra (0 nếu không lấy tô nào).'
+  if (count === null) errors.count = 'Nhập số hộp đã lấy ra (0 nếu không lấy hộp nào).'
   else if (present !== undefined && count > present) errors.count = `Ngăn chỉ có ${bowlsText(present)}.`
-  if (count && !values.reason) errors.reason = 'Chọn lý do lấy tô ra.'
+  if (count && !values.reason) errors.reason = 'Chọn lý do lấy hộp ra.'
   const note = values.note.trim()
   if (count && values.reason === 'OTHER' && !note) errors.note = 'Ghi rõ lý do khác.'
   if (note.length > NOTE_MAX) errors.note = `Tối đa ${NOTE_MAX} ký tự.`
@@ -116,10 +135,10 @@ export function validateLoads(rows: readonly LoadRow[], free: number | undefined
   let total = 0
   rows.forEach((row, index) => {
     const quantity = parseCount(row.quantity)
-    if (quantity === null) errors[`quantity.${index}`] = 'Nhập số tô đã nạp (0 nếu chưa nạp).'
+    if (quantity === null) errors[`quantity.${index}`] = 'Nhập số hộp đã nạp (0 nếu chưa nạp).'
     else {
       total += quantity
-      if (quantity > 0 && !row.batchId) errors[`batch.${index}`] = 'Chọn lô của các tô đã nạp.'
+      if (quantity > 0 && !row.batchId) errors[`batch.${index}`] = 'Chọn lô của các hộp đã nạp.'
     }
   })
   if (free !== undefined && total > free) errors.total = `Ngăn chỉ còn ${bowlsText(free)} chỗ trống, đã nhập ${bowlsText(total)}.`
@@ -131,8 +150,8 @@ export interface JamValues { outcome: JamOutcome | ''; orderId: string; note: st
 /** "Đóng ngăn dưới": the stuck bowl was handed to the customer of a failed order, thrown away, or none was taken. */
 export function validateJam(values: JamValues): Record<string, string> {
   const errors: Record<string, string> = {}
-  if (!values.outcome) errors.outcome = 'Chọn đã làm gì với tô bị kẹt.'
-  if (values.outcome === 'HANDED' && !values.orderId) errors.orderId = 'Chọn đơn của khách đã nhận tô.'
+  if (!values.outcome) errors.outcome = 'Chọn đã làm gì với hộp bị kẹt.'
+  if (values.outcome === 'HANDED' && !values.orderId) errors.orderId = 'Chọn đơn của khách đã nhận hộp.'
   if (values.note.trim().length > NOTE_MAX) errors.note = `Tối đa ${NOTE_MAX} ký tự.`
   return errors
 }

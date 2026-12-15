@@ -6,7 +6,7 @@ import type { AuditLog } from '../api/resources.ts'
 import { dateRangeToInstants } from '../lib/format.ts'
 import { uuidParam } from '../lib/table-query.ts'
 import { customerReportPath } from './customer-reports.ts'
-import { machinePath } from './alerts.ts'
+import { alertPath, machinePath, workOrderPath } from './alerts.ts'
 import { SCHEDULES_PATH } from './maintenance-schedules.ts'
 import { paymentPath } from './order-detail.ts'
 
@@ -16,6 +16,40 @@ export const AUDIT_FILTER_KEYS = ['action', 'entityType', 'entityId', 'userId', 
 /** Actions written by the backend (audit_logs.action), in Vietnamese. */
 export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   ROLE_PERMISSIONS_CHANGED: 'Đổi quyền của vai trò',
+  // BE #137 (15/12/2026): products, batches, work orders, column tasks, restock lines and alerts.
+  PRODUCT_CREATED: 'Tạo sản phẩm',
+  PRODUCT_UPDATED: 'Sửa sản phẩm',
+  PRODUCT_STATUS_CHANGED: 'Đổi trạng thái bán của sản phẩm',
+  BATCH_CREATED: 'Tạo lô hàng',
+  BATCH_SALE_BLOCKED: 'Tạm ngừng bán lô hàng',
+  BATCH_SALE_UNBLOCKED: 'Mở bán lại lô hàng',
+  MACHINE_ACTIVATED_AUTO: 'Máy tự trở lại Hoạt động',
+  INVENTORY_SETTINGS_UPDATED: 'Đổi ngưỡng sắp hết hàng',
+  WORK_ORDER_CREATED: 'Tạo phiếu công việc',
+  WORK_ORDER_UPDATED: 'Sửa phiếu công việc',
+  WORK_ORDER_ASSIGNED: 'Giao phiếu công việc',
+  WORK_ORDER_UNASSIGNED: 'Bỏ giao phiếu công việc',
+  WORK_ORDER_ACCEPTED: 'Nhận phiếu công việc',
+  WORK_ORDER_DECLINED: 'Từ chối phiếu công việc',
+  WORK_ORDER_CHECKED_IN: 'Check-in tại máy',
+  WORK_ORDER_CHECKED_OUT: 'Check-out khỏi máy',
+  WORK_ORDER_CANCELLED: 'Hủy phiếu công việc',
+  WORK_ORDER_ALERT_LINKED: 'Gắn cảnh báo vào phiếu',
+  WORK_ORDER_ALERT_UNLINKED: 'Gỡ cảnh báo khỏi phiếu',
+  WORK_ORDER_TASK_ADDED: 'Thêm việc theo ngăn',
+  WORK_ORDER_TASK_UPDATED: 'Sửa việc theo ngăn',
+  WORK_ORDER_TASK_DELETED: 'Bỏ việc theo ngăn khỏi phiếu',
+  WORK_ORDER_TASK_DONE: 'Xong việc theo ngăn',
+  WORK_ORDER_TASK_SKIPPED: 'Bỏ qua việc theo ngăn',
+  WORK_ORDER_TASK_REOPENED: 'Mở lại việc theo ngăn',
+  WORK_ORDER_TASK_INSPECTED: 'Kiểm tra hộp của việc theo ngăn',
+  WORK_ORDER_TASK_RESULT: 'Nhập kết quả việc theo ngăn',
+  RESTOCK_LINE_ADDED: 'Thêm dòng nạp hàng',
+  RESTOCK_LINE_UPDATED: 'Sửa dòng nạp hàng',
+  RESTOCK_LINE_DELETED: 'Bỏ dòng nạp hàng',
+  ALERT_ACKNOWLEDGED: 'Tiếp nhận cảnh báo',
+  ALERT_RESOLVED: 'Đóng cảnh báo',
+  CUSTOMER_REPORT_FOLLOW_UP: 'Theo dõi tiếp phản ánh của khách',
   MACHINE_MAINTENANCE_AUTO: 'Máy tự chuyển sang Bảo trì',
   MACHINE_IMAGE_UPDATED: 'Cập nhật ảnh máy',
   MACHINE_IMAGE_REMOVED: 'Gỡ ảnh máy',
@@ -51,6 +85,8 @@ export const AUDIT_ENTITY_LABELS: Readonly<Record<string, string>> = {
   Role: 'Vai trò', Machine: 'Máy', Product: 'Sản phẩm', Payment: 'Thanh toán', DispenseCommand: 'Lệnh nhả hàng',
   MaintenanceCommand: 'Lệnh bảo trì', MAINTENANCE_PLAN: 'Lịch bảo trì', PRICING_SETTINGS: 'Cài đặt giảm giá',
   SalesReport: 'Báo cáo doanh thu', CustomerReport: 'Phản ánh của khách',
+  ProductBatch: 'Lô hàng', WorkOrder: 'Phiếu công việc', WorkOrderTask: 'Việc theo ngăn', RestockLine: 'Dòng nạp hàng',
+  Alert: 'Cảnh báo', INVENTORY_SETTINGS: 'Cài đặt tồn kho',
 }
 
 export const auditActionLabel = (action: string | undefined) => (action && AUDIT_ACTION_LABELS[action]) || action || '—'
@@ -108,6 +144,9 @@ export function auditEntityPath(log: Pick<AuditLog, 'entityType' | 'entityId'>):
     case 'MAINTENANCE_PLAN': return SCHEDULES_PATH
     case 'Role': return '/admin/roles'
     case 'Product': return '/admin/products'
+    case 'ProductBatch': return '/admin/batches'
+    case 'WorkOrder': return workOrderPath(log.entityId) || undefined
+    case 'Alert': return alertPath(log.entityId)
     default: return undefined
   }
 }

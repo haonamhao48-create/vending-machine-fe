@@ -5,12 +5,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ApiError, configureClient } from '../src/api/client.ts'
-import { toOptionRow, authApi, batchesApi, inventoryApi, machinesApi, maintenanceCommandsApi, notificationsApi, optionsApi, ordersApi, slotsApi, workOrdersApi } from '../src/api/resources.ts'
+import { toOptionRow, authApi, batchesApi, inventoryApi, machinesApi, maintenanceCommandsApi, notificationsApi, optionsApi, ordersApi, slotsApi, workOrderTasksApi, workOrdersApi } from '../src/api/resources.ts'
 import { createMockFetcher, parseSelection } from '../src/api/mock/fetcher.ts'
 import { MOCK_ACCOUNTS, MOCK_PASSWORDS } from '../src/api/mock/seed.ts'
 import { createAttempts } from '../src/admin/maintenance-commands.ts'
+import { assigneeOptions } from '../src/admin/options.ts'
+import { jamClearedText } from '../src/admin/work-order-tasks.ts'
 import {
-  GATE_OPEN_LIMIT_MS, buttonState, pairsOfTask, closeKindOf, closeRecordText, gateCommandBody, gateOpenTooLong, gatesOf, sendGateCommand, validateJam, validateLoads,
+  GATE_OPEN_LIMIT_MS, buttonState, canFeed, openGatesText, pairsOfTask, closeKindOf, closeRecordText, gateCommandBody, gateOpenTooLong, gatesOf, sendGateCommand, validateJam, validateLoads,
   validateRemove,
 } from '../src/admin/slot-control.ts'
 import { DELIVERED_MANUALLY_LABEL, manualHandoverText } from '../src/admin/order-detail.ts'
@@ -111,8 +113,8 @@ test('gateCommandBody: only the contract fields, one record per close', () => {
   assert.deepEqual(gateCommandBody('CLOSE_LOWER', { workOrderId: 'wo' }, { kind: 'jam', values: { outcome: 'REMOVED', orderId: '', note: 'dập' } }),
     { operation: 'CLOSE_LOWER', workOrderId: 'wo', removed: { count: 1, reason: 'DISPENSE_FAILED', note: 'dập' } })
   assert.equal(closeRecordText({ handedToCustomer: { orderId: 'o', orderCode: 'OD-1' } }), 'giao tay cho khách đơn OD-1')
-  assert.match(closeRecordText({ removed: { count: 2, reason: 'EXPIRED' } }), /^lấy ra 2 tô/)
-  assert.equal(closeRecordText({ loads: [{ batchId: 'b', batchCode: 'LOT-1', quantity: 3 }] }), 'nạp 3 tô lô LOT-1')
+  assert.match(closeRecordText({ removed: { count: 2, reason: 'EXPIRED' } }), /^lấy ra 2 hộp/)
+  assert.equal(closeRecordText({ loads: [{ batchId: 'b', batchCode: 'LOT-1', quantity: 3 }] }), 'nạp 3 hộp lô LOT-1')
 })
 
 test('"Đã giao tay" label of an order', () => {
@@ -146,12 +148,12 @@ test('fill: Mở ngăn trên → nạp → Đóng ngăn trên records the bowls;
   const closed = await press(state, MACHINE_1, M1_A1, gateCommandBody('CLOSE_UPPER', { workOrderId: WO3 }, { kind: 'load', rows: [{ label: '', batchId: batch.id, quantity: '1' }] }))
   assert.equal(closed.parentCommandId, opened.id)
   assert.equal(closed.loads?.[0]?.quantity, 1)
-  assert.match(closeRecordText(closed), /^nạp 1 tô/)
+  assert.match(closeRecordText(closed), /^nạp 1 hộp/)
   assert.deepEqual(gatesOf(await slotOf(MACHINE_1, M1_A1)), { lower: false, upper: false })
   assert.equal((await slotsApi.summary(MACHINE_1, M1_A1)).occupiedCount, before.occupiedCount + 1)
 })
 
-test('out: Mở tất cả → lấy tô → Đóng tất cả takes the bowls out from the bottom', async () => {
+test('out: Mở tất cả → lấy hộp → Đóng tất cả takes the bowls out from the bottom', async () => {
   const { state } = setup()
   await signIn(state, 'admin')
   await machinesApi.setStatus(MACHINE_1, 'MAINTENANCE')
@@ -176,7 +178,7 @@ async function jamWork(state, fetcher) {
   // The seeded controller of machine 2 is in FAULT: the admin resets it first.
   await maintenanceCommandsApi.reset(MACHINE_2, {}, key())
   state.clock += 4_000
-  const wo = await workOrdersApi.create({ type: 'MAINTENANCE', machineId: MACHINE_2, title: 'Gỡ tô kẹt A1', assigneeId: STAFF, tasks: [{ slotId: M2_A1, type: 'REMOVE_JAMMED' }] })
+  const wo = await workOrdersApi.create({ type: 'MAINTENANCE', machineId: MACHINE_2, title: 'Gỡ hộp kẹt A1', assigneeId: STAFF, tasks: [{ slotId: M2_A1, type: 'REMOVE_JAMMED' }] })
   await signIn(state, 'staff')
   await checkInWork(wo.id)
   return wo
@@ -197,6 +199,35 @@ test('jam handed over: Mở ngăn dưới → giao tay → Đóng ngăn dưới 
   assert.deepEqual([order.status, order.deliveredManually, order.deliveredManuallyBy?.fullName], ['COMPLETED', true, 'Nhân viên vận hành'])
   assert.match(manualHandoverText(order), /bởi Nhân viên vận hành/)
   assert.equal((await inventoryApi.list({ slotId: M2_A1, status: 'DISPENSE_FAILED', page: 0, size: 20 })).totalElements, 0, 'the stuck bowl is gone')
+})
+
+test('issue #118 / X3: after the jam, bowls left wait for "Đưa hộp xuống vị trí bán"; the jam task then finishes by itself', async () => {
+  const { state, fetcher } = setup()
+  const wo = await jamWork(state, fetcher)
+  await press(state, MACHINE_2, M2_A1, { operation: 'OPEN_LOWER', workOrderId: wo.id })
+  await rejects(maintenanceCommandsApi.gate(MACHINE_2, M2_A1, { operation: 'FEED_ONE', workOrderId: wo.id }, key()), 409, error => /COLUMN_OPEN/.test(error.message))
+  await press(state, MACHINE_2, M2_A1, gateCommandBody('CLOSE_LOWER', { workOrderId: wo.id }, { kind: 'jam', values: { outcome: 'HANDED', orderId: STUCK_ORDER, note: '' } }))
+  const left = (await inventoryApi.list({ slotId: M2_A1, status: 'AVAILABLE', page: 0, size: 20 })).totalElements
+  assert.ok(left > 0, 'the column still holds bowls')
+  const slot = await slotOf(MACHINE_2, M2_A1)
+  assert.equal(slot.headReady, false, 'none in the selling position after the lower gate closed last')
+  assert.equal(canFeed(slot, { occupiedCount: left }), true)
+  let [task] = await workOrderTasksApi.list(wo.id)
+  assert.deepEqual([task.status, task.remaining, task.headReady], ['OPEN', 0, false])
+  assert.match(jamClearedText(task), /không còn hộp kẹt\. Bấm “Đưa hộp xuống vị trí bán” để việc tự xong/)
+  await press(state, MACHINE_2, M2_A1, { operation: 'FEED_ONE', workOrderId: wo.id })
+  assert.equal((await slotOf(MACHINE_2, M2_A1)).headReady, true)
+  ;[task] = await workOrderTasksApi.list(wo.id)
+  assert.equal(task.status, 'DONE', 'BE TaskConditions: no jam and a bowl in place')
+  assert.equal(jamClearedText(task), '')
+})
+
+test('canFeed: only with bowls, none in place, every gate closed', () => {
+  assert.equal(canFeed({ headReady: false, lowerOpen: false, upperOpen: false }, { occupiedCount: 3 }), true)
+  assert.equal(canFeed({ headReady: true, lowerOpen: false, upperOpen: false }, { occupiedCount: 3 }), false)
+  assert.equal(canFeed({ headReady: false, lowerOpen: true, upperOpen: false }, { occupiedCount: 3 }), false)
+  assert.equal(canFeed({ headReady: false, lowerOpen: false, upperOpen: false }, { occupiedCount: 0 }), false)
+  assert.equal(canFeed({ lowerOpen: false, upperOpen: false }, undefined), false, 'unknown headReady: no button')
 })
 
 test('jam thrown away: the bowl is REMOVED and the order keeps waiting for its refund', async () => {
@@ -251,6 +282,17 @@ test('options: at most 20 short rows, narrowed by q', async () => {
   const staff = await optionsApi.users({ role: 'STAFF' })
   assert.ok(staff.some(row => row.id === STAFF))
   assert.ok(staff.every(row => row.name), 'every staff choice has a label')
+  // L4 of the manual test: without `role` the list holds the admins too (an admin may take every staff job).
+  const everyone = await optionsApi.users({})
+  assert.ok(everyone.some(row => row.id === STAFF))
+  assert.ok(everyone.length > staff.length, 'admins are offered as assignees')
+})
+
+test('L4: the assignee list puts the signed-in person first, marked (Tôi)', () => {
+  const rows = [{ id: 'a', code: 'a@x.vn', name: 'An' }, { id: 'b', code: null, name: 'Bình' }, { id: 'me', code: 'me@x.vn', name: 'Chi' }]
+  assert.deepEqual(assigneeOptions(rows, 'me').map(option => option.label), ['Chi (me@x.vn) (Tôi)', 'An (a@x.vn)', 'Bình'])
+  assert.deepEqual(assigneeOptions(rows, 'nobody').map(option => option.value), ['a', 'b', 'me'], 'order kept when the signed-in person is not in the list')
+  assert.deepEqual(assigneeOptions(undefined, 'me'), [])
 })
 
 test('options: rows of the real BE get a label (fullName, sku, batchCode)', () => {
@@ -270,4 +312,9 @@ test('work order history is paged, newest first', async () => {
   assert.equal(page.totalElements, all.length)
   assert.equal(page.content.length, Math.min(1, all.length))
   if (all.length) assert.equal(page.content[0].id, all[all.length - 1].id)
+})
+
+test('X1: the page names every column with a gate open', () => {
+  assert.equal(openGatesText([]), '')
+  assert.equal(openGatesText(['A1', 'B2']), 'Đang mở cổng: ngăn A1, B2. Máy không bán cho tới khi đóng hết cổng; đóng hết mới check-out được.')
 })

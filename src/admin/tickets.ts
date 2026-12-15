@@ -73,6 +73,8 @@ export const TICKET_STATUS_FILTER_OPTIONS: readonly { value: string; label: stri
   { value: TICKET_STATUS_ALL, label: 'Tất cả' },
   ...TICKET_STATUSES.map(value => ({ value, label: statusMeta('ticket', value).label })),
 ]
+/** N7 of the manual test: a staff member only sees work orders given to them, so "Chưa phân công" (OPEN) never matches. */
+export const ticketStatusFilterOptions = (readAll: boolean) => (readAll ? TICKET_STATUS_FILTER_OPTIONS : TICKET_STATUS_FILTER_OPTIONS.filter(option => option.value !== 'OPEN'))
 
 export interface TicketFilters {
   status: TicketStatus | typeof TICKET_STATUS_ALL | ''; type: TicketType | ''; source: WorkOrderSource | ''; priority: WorkOrderPriority | ''
@@ -238,7 +240,7 @@ export function nextStepText(ticket: WorkOrder, viewer: TicketViewer): string {
   const executes = mayExecute(ticket, viewer)
   const who = person(ticket.assignee)
   if (isRestock(ticket) && executes && !isClosed(ticket) && ticket.assignee) {
-    if (ticket.status === 'ACCEPTED') return `Khi tới máy, mở “Thực hiện nạp hàng” và làm theo từng bước: check-in (chụp ảnh máy), thao tác 6 nút của ngăn, nhập số tô đã nạp, đối chiếu và check-out (chụp ảnh).`
+    if (ticket.status === 'ACCEPTED') return `Khi tới máy, mở “Thực hiện nạp hàng” và làm theo từng bước: check-in (chụp ảnh máy), thao tác 6 nút của ngăn, nhập số hộp đã nạp, đối chiếu và check-out (chụp ảnh).`
     if (ticket.status === 'IN_PROGRESS') return 'Tiếp tục ở “Thực hiện nạp hàng”: chỉ check-out được khi mọi cổng nạp đã đóng và dòng lệch kế hoạch có lý do.'
   }
   switch (ticket.status) {
@@ -511,7 +513,7 @@ const BLOCKERS: Readonly<Record<string, string>> = {
   CHECKLIST_INCOMPLETE: 'Còn mục kiểm tra bắt buộc chưa đánh dấu (hoặc thiếu ảnh). Hoàn thành danh sách kiểm tra rồi check-out lại.',
   RESTOCK_VARIANCE_REASON_REQUIRED: 'Có dòng nạp khác kế hoạch mà chưa có lý do. Ghi lý do cho từng dòng lệch ở màn Thực hiện nạp hàng.',
   // backend #91 / #93
-  COLUMN_OPEN: 'Một cột của máy đang mở để xả. Đóng cột (bước 2 “Đóng cột, hoàn tất xả”) ở thẻ Bảo trì của máy rồi check-out lại.',
+  COLUMN_OPEN: 'Một cột của máy còn mở cổng. Bấm “Đóng tất cả” ở việc theo cột của phiếu này rồi check-out lại.',
   TASKS_INCOMPLETE: 'Phiếu còn việc theo cột chưa xong. Làm xong hoặc bỏ qua (kèm lý do) từng việc ở mục “Việc theo cột” rồi check-out lại.',
 }
 /** 400 codes of check-in / check-out without the mandatory photo (V33). */

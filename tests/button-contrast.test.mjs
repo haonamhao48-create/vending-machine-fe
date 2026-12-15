@@ -93,7 +93,7 @@ test('each button variant names its own text colour and has no shadow or faded h
 
 test('containers that colour plain links leave button-links alone, and Link keeps the button slot', () => {
   const table = read('src/components/ui/data-table.tsx')
-  assert.doesNotMatch(table, /\[&_a\]:text-/, 'DataTable tô màu mọi <a>, kể cả nút dạng liên kết')
+  assert.doesNotMatch(table, /\[&_a\]:text-/, 'DataTable hộp màu mọi <a>, kể cả nút dạng liên kết')
   assert.match(table, /\[&_a:not\(\[data-slot\]\)\]:text-primary/)
   const kit = read('src/admin/kit.tsx')
   const link = kit.match(/export function Link\([\s\S]*?\n\}/)[0]

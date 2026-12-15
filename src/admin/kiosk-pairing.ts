@@ -3,7 +3,7 @@
 // history statuses, of how a key was issued, and of the backend's English errors (409 MACHINE_INACTIVE on create,
 // 409 PAIRING_CODE_CLOSED on cancel). Contract: api-contract/api.yaml (createKioskPairingCode, listKioskPairingCodes,
 // cancelKioskPairingCode, KioskCredentialResponse.issuedVia / deviceLabel / lastUsedAt).
-import { ApiError } from '../api/client.ts'
+import { ApiError, hasErrorCode } from '../api/client.ts'
 import type { PairingCode } from '../api/resources.ts'
 import { MACHINE_NOT_FOUND } from './machines.ts'
 
@@ -81,7 +81,7 @@ export const PAIRING_NO_CODE = 'Máy chủ đã tạo mã nhưng không gửi m�
 export function describePairingError(error: unknown, action: 'create' | 'cancel'): unknown {
   if (!(error instanceof ApiError)) return error
   if (error.status === 409) {
-    if (/MACHINE_INACTIVE/.test(error.message) || action === 'create') return new ApiError(409, PAIRING_MACHINE_INACTIVE)
+    if (hasErrorCode(error, 'MACHINE_INACTIVE') || action === 'create') return new ApiError(409, PAIRING_MACHINE_INACTIVE)
     return new ApiError(409, PAIRING_CLOSED)
   }
   if (error.status === 404) return new ApiError(404, action === 'create' ? MACHINE_NOT_FOUND : PAIRING_NOT_FOUND)

@@ -79,31 +79,31 @@ export const COMMAND_INFO: Readonly<Record<MaintenanceOperation, CommandInfo>> =
   // Đợt 4 (ĐX-5): the six gate buttons (../slot-control.ts). The four above stay for commands written before V33.
   OPEN_LOWER: {
     label: 'Mở ngăn dưới', confirm: false, danger: false,
-    does: 'Máy mở cổng dưới của ngăn và giữ mở để lấy tô bị kẹt. Trong lúc cổng mở, cả máy không bán.',
+    does: 'Máy mở cổng dưới của ngăn và giữ mở để lấy hộp bị kẹt. Trong lúc cổng mở, cả máy không bán.',
   },
   CLOSE_LOWER: {
     label: 'Đóng ngăn dưới', confirm: true, danger: false,
-    does: 'Máy đóng cổng dưới. Khi đóng, ghi tô kẹt đã giao tay cho khách hay đã bỏ đi.',
+    does: 'Máy đóng cổng dưới. Khi đóng, ghi hộp kẹt đã giao tay cho khách hay đã bỏ đi.',
   },
   OPEN_UPPER: {
     label: 'Mở ngăn trên', confirm: false, danger: false,
-    does: 'Máy mở cổng trên của ngăn và giữ mở để xếp tô vào. Trong lúc cổng mở, cả máy không bán.',
+    does: 'Máy mở cổng trên của ngăn và giữ mở để xếp hộp vào. Trong lúc cổng mở, cả máy không bán.',
   },
   CLOSE_UPPER: {
     label: 'Đóng ngăn trên', confirm: true, danger: false,
-    does: 'Máy đóng cổng trên. Khi đóng, ghi số tô đã nạp theo từng lô.',
+    does: 'Máy đóng cổng trên. Khi đóng, ghi số hộp đã nạp theo từng lô.',
   },
   OPEN_ALL: {
     label: 'Mở tất cả', confirm: false, danger: false,
-    does: 'Máy mở cổng dưới rồi cổng trên của ngăn, giữ cả hai mở để lấy tô ra (hết hạn, hỏng, xả cột).',
+    does: 'Máy mở cổng dưới rồi cổng trên của ngăn, giữ cả hai mở để lấy hộp ra (hết hạn, hỏng, xả cột).',
   },
   CLOSE_ALL: {
     label: 'Đóng tất cả', confirm: true, danger: true,
-    does: 'Máy đóng cổng trên rồi cổng dưới. Khi đóng, ghi số tô đã lấy ra và lý do; tô được ghi Đã rút từ đầu cột.',
+    does: 'Máy đóng cổng trên rồi cổng dưới. Khi đóng, ghi số hộp đã lấy ra và lý do; hộp được ghi Đã rút từ đầu cột.',
   },
   FEED_ONE: {
-    label: 'Đưa tô xuống vị trí bán', confirm: false, danger: false,
-    does: 'Máy thả một tô xuống vị trí bán khi cột còn tô mà vị trí bán đang trống. Cần đóng hết cổng.',
+    label: 'Đưa hộp xuống vị trí bán', confirm: false, danger: false,
+    does: 'Máy thả một hộp xuống vị trí bán khi cột còn hộp mà vị trí bán đang trống. Cần đóng hết cổng.',
   },
   RESET: {
     label: 'Khởi động lại bộ điều khiển', confirm: true, danger: false,
@@ -130,7 +130,7 @@ const FAILURES: Readonly<Record<string, string>> = {
   HEAD_CHANGED: 'Hộp ở đáy ngăn đã đổi so với lúc gửi lệnh nên hệ thống không tự rút hộp nào.',
   ACCEPTED_AFTER_TIMEOUT: 'Máy nhận lệnh sau khi đã quá giờ, có thể máy vẫn đã làm.',
   CONTROLLER_FAULT: 'Bộ điều khiển đang lỗi FAULT nên từ chối lệnh. Khởi động lại bộ điều khiển rồi gửi lại.',
-  COLUMN_OPEN: 'Máy báo đang có cột mở nên từ chối lệnh. Đóng cột (bước 2 của xả cột) rồi gửi lại.',
+  COLUMN_OPEN: 'Máy báo đang có cột mở cổng nên từ chối lệnh. Bấm “Đóng tất cả” ở cột đang mở rồi gửi lại.',
 }
 export function failureText(code: string | null | undefined): string {
   if (!code) return 'Máy không gửi lý do.'
@@ -360,8 +360,12 @@ const CONFLICTS: Readonly<Record<string, string>> = {
   IDEMPOTENCY_KEY_REUSED: 'Lần gửi lại khác nội dung lần trước. Trang đã tải lại; bấm lại nút để gửi lệnh mới.',
   WORK_ORDER_NOT_IN_PROGRESS: 'Phiếu không còn ở trạng thái đang thực hiện (có thể đã hoàn tất hoặc bị hủy). Trang đã tải lại.',
   WORK_ORDER_OTHER_MACHINE: 'Phiếu này thuộc máy khác nên không gắn được với lệnh. Trang đã tải lại.',
-  COLUMN_OPEN: 'Một cột của máy đang mở để xả: máy chỉ nhận lệnh “Đóng cột, hoàn tất xả”. Đóng cột trước rồi gửi lại.',
+  COLUMN_OPEN: 'Một cột của máy đang mở cổng: máy chỉ nhận lệnh đóng cổng. Bấm “Đóng tất cả” ở cột đó rồi gửi lại.',
   COLUMN_NOT_OPEN: 'Cột đang đóng nên không cần đóng cột. Trang đã tải lại; nếu vẫn cần xả cột, gửi bước 1 “Mở cột để xả”.',
+  // Issue #134 (X7): a column whose only work is a jammed bowl opens the lower gate only.
+  JAM_LOWER_GATE_ONLY: 'Ngăn này chỉ có việc rút hộp kẹt nên chỉ mở được ngăn dưới. Dùng “Mở ngăn dưới” rồi “Đóng ngăn dưới”.',
+  GATES_OPEN: 'Một ngăn khác của máy đang mở cổng dưới. Đóng cổng đó trước rồi mở ngăn này.',
+  FIRMWARE_UNSUPPORTED: 'Phần mềm trên máy chưa hỗ trợ lệnh này. Nhờ Quản trị viên cập nhật phần mềm máy, trong lúc chờ thao tác trực tiếp tại máy.',
   OPERATION_NOT_IN_TASKS: 'Phiếu không có việc nào cho phép thao tác này trên ngăn này. Xem danh sách việc của phiếu, hoặc nhờ Quản trị viên thêm việc.',
   NOT_RECONCILABLE: 'Lệnh này đã được đối soát hoặc không cần đối soát nữa. Lịch sử đã được tải lại.',
   EFFECT_NOT_POSSIBLE: 'Không áp dụng được “máy đã làm”: hộp ở đáy ngăn không còn là hộp của lệnh. Chọn “Máy chưa làm” hoặc kiểm tra lại tại máy.',
@@ -461,8 +465,8 @@ export interface HeadRemoveInput extends LockInput { refillGateOpen?: boolean; r
 export function headRemoveLock(input: HeadRemoveInput): Lock | null {
   const machine = machineLock(input)
   if (machine) return machine
-  if (input.machineOpenColumns?.length) return { code: 'column', reason: `Cột ${input.machineOpenColumns.join(', ')} của máy đang mở để xả nên máy không nhận lệnh rút hộp.`, next: 'Gửi “Đóng cột, hoàn tất xả” ở thẻ Bảo trì của máy rồi rút hộp.' }
-  if (input.refillGateOpen) return { code: 'gate', reason: 'Cổng nạp của ngăn đang mở nên máy không rút hộp.', next: 'Gửi “Đóng cổng nạp” ở thẻ Bảo trì của máy rồi rút hộp.' }
+  if (input.machineOpenColumns?.length) return { code: 'column', reason: `Cột ${input.machineOpenColumns.join(', ')} của máy đang mở để xả nên máy không nhận lệnh rút hộp.`, next: 'Đóng cổng bằng nút “Đóng tất cả” ở việc theo cột của phiếu đang làm tại máy rồi rút hộp.' }
+  if (input.refillGateOpen) return { code: 'gate', reason: 'Cổng nạp của ngăn đang mở nên máy không rút hộp.', next: 'Bấm “Đóng ngăn trên” ở việc theo cột của phiếu đang làm tại máy rồi rút hộp.' }
   if ((input.reservedInSlot ?? 0) > 0) return { code: 'reserved', reason: 'Có hộp trong ngăn đang được giữ cho một đơn chưa xong.', next: 'Chờ đơn kết thúc (hoặc hết giờ giữ) rồi rút hộp.' }
   return null
 }

@@ -66,7 +66,7 @@ const number = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 })
 
 function MachineDetailPage({ machineId }: { machineId: string }) {
   const { can, subject } = useSession()
-  // Đợt 4: STAFF reads the slot summary but has no Tồn kho screen to link to.
+  // X4: STAFF opens Tồn kho again (read-only, the machines of its open work orders); the screen says so for another machine.
   const canInventoryScreen = canOpenPath(subject, '/admin/inventory')
   const canWrite = can('MACHINE_WRITE'), canKeys = can('KIOSK_CREDENTIAL_MANAGE'), canInventory = can('INVENTORY_READ'), canReportLink = can('MACHINE_REPORT_LINK_MANAGE')
   // The kiosk tab holds the keys and the pairing codes (backend #78); either permission opens it.

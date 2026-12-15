@@ -62,7 +62,8 @@ function conditionMet(store: MockStore, task: MockTask, slot: Slot | undefined, 
   if (!slot) return false
   const present = presentItems(store, slot.id!)
   if (task.type === 'REMOVE_EXPIRED') return !present.some(item => expired(item, now))
-  if (task.type === 'REMOVE_JAMMED') return !present.some(item => item.status === 'DISPENSE_FAILED')
+  // Backend TaskConditions: no jammed bowl, and a bowl in the selling position (or none left at all).
+  if (task.type === 'REMOVE_JAMMED') return !present.some(item => item.status === 'DISPENSE_FAILED') && (slot.headReady !== false || !present.length)
   if (task.type === 'EMPTY_COLUMN') return !present.length && !slot.columnOpen
   if (task.type === 'GATE_SERVICE') return !slot.refillGateOpen
   return false
@@ -111,6 +112,8 @@ export function taskView(store: MockStore, task: MockTask, now: number) {
   return {
     id: task.id, workOrderId: task.workOrderId, slotId: task.slotId, slotCode: slot?.slotCode ?? '', type: task.type, status: task.status, instructions: task.instructions,
     removedCount: task.removedCount, remaining, headStatus: head ? (expired(head, now) ? 'EXPIRED' : head.status) : null, requiresEmptyColumn,
+    // api.yaml WorkOrderTaskResponse: the gates of the column and whether a bowl lies in the selling position (#118).
+    lowerOpen: !!(slot?.lowerOpen ?? slot?.columnOpen), upperOpen: !!(slot?.upperOpen ?? (slot?.refillGateOpen || slot?.columnOpen)), headReady: slot?.headReady ?? true,
     allowedOperations: operations, blockedReason: operations.length ? null : blocked,
     commands: store.maintenanceCommands.filter(command => command.taskId === task.id).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
       .map(command => ({ id: command.id, commandCode: command.commandCode, operation: command.operation, status: command.status, removedCount: command.removedCount, finishedAt: command.finishedAt })),

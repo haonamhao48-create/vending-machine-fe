@@ -9,7 +9,7 @@ import { createMockFetcher, parseSelection } from '../src/api/mock/fetcher.ts'
 import { MOCK_ACCOUNTS, MOCK_PASSWORDS } from '../src/api/mock/seed.ts'
 import {
   auditActionLabel, auditActorText, auditChangedKeys, auditEntityLabel, auditEntityPath, auditListQuery, auditOptions, auditRangeProblem,
-  auditValueText, readAuditFilters, AUDIT_ACTION_LABELS,
+  auditValueText, readAuditFilters, AUDIT_ACTION_LABELS, AUDIT_ENTITY_LABELS,
 } from '../src/admin/audit-logs.ts'
 
 const ID = '20000000-0000-0000-0000-000000000001'
@@ -69,4 +69,19 @@ test('mock: ADMIN reads newest first with exact filters; STAFF 403; bad range 40
 
   await assert.rejects(auditLogsApi.list({ page: 0, size: 20, from: '2026-12-08T00:00:00Z', to: '2026-12-07T00:00:00Z' }), error => error instanceof ApiError && error.status === 400)
   await assert.rejects(auditLogsApi.list({ page: 0, size: 20, entityId: 'nope' }), error => error instanceof ApiError && error.status === 400)
+})
+
+test('BE #137: every AuditAction and AuditEntityType of the contract has a Vietnamese label; new records link to their screen', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const schema = await readFile(new URL('../src/api/schema.d.ts', import.meta.url), 'utf8')
+  const union = name => [...new RegExp(`\\b${name}: ([^;]+);`).exec(schema)[1].matchAll(/"([^"]+)"/g)].map(match => match[1])
+  const actions = union('AuditAction'), types = union('AuditEntityType')
+  assert.ok(actions.length > 50 && types.length > 10)
+  assert.deepEqual(actions.filter(code => !AUDIT_ACTION_LABELS[code]), [])
+  assert.deepEqual(types.filter(code => !AUDIT_ENTITY_LABELS[code]), [])
+  const id = '11111111-1111-4111-8111-111111111111'
+  assert.equal(auditEntityPath({ entityType: 'WorkOrder', entityId: id }), `/admin/tickets/${id}`)
+  assert.equal(auditEntityPath({ entityType: 'Alert', entityId: id }), `/admin/alerts/${id}`)
+  assert.equal(auditEntityPath({ entityType: 'ProductBatch', entityId: id }), '/admin/batches')
+  assert.equal(auditEntityPath({ entityType: 'RestockLine', entityId: id }), undefined)
 })
