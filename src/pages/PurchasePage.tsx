@@ -630,13 +630,12 @@ export default function PurchasePage() {
         <p className="buy-kicker">Đã nhận thanh toán {money(screen.order.totalAmount)}</p>
         <h1 id="buy-result-title" ref={heading} tabIndex={-1}>{screen.reason === 'dispense-stuck' ? 'Máy chưa báo kết quả nhả hàng' : 'Máy chưa nhả được hàng'}</h1>
         <div role="alert" className="buy-result-description"><p>{screen.reason === 'dispense-stuck'
-          ? 'Bạn đã thanh toán nhưng máy chưa xác nhận đã nhả hộp. Nếu chưa nhận được hộp trong khay, vui lòng chụp lại hoặc ghi mã đơn và báo nhân viên để được hỗ trợ hoặc hoàn tiền. Không thanh toán lại.'
-          : 'Bạn đã thanh toán nhưng máy chưa nhả được hộp trái cây. Vui lòng chụp lại hoặc ghi mã đơn và báo nhân viên để được hỗ trợ hoặc hoàn tiền. Không thanh toán lại.'}</p></div>
-        <OrderCode code={screen.order.orderCode} large machineCode={machine?.machineCode} />
+          ? 'Bạn đã thanh toán nhưng máy chưa xác nhận đã nhả hộp. Nếu chưa nhận được hộp trong khay, quét mã QR để báo sự cố: đơn của bạn được điền sẵn. Không thanh toán lại.'
+          : 'Bạn đã thanh toán nhưng máy chưa nhả được hộp trái cây. Quét mã QR để báo sự cố và nhận hoàn tiền: đơn của bạn được điền sẵn. Không thanh toán lại.'}</p></div>
         <div className="buy-result-actions">
           <div className="buy-result-actions-row">
             {incident.enabled && <button className="buy-incident buy-incident-inline" onClick={() => setDialog(reportOrder?.id ? 'order-incident' : 'incident')}><span aria-hidden="true">!</span> Quét mã QR báo sự cố</button>}
-            <button className="buy-primary" onClick={goHome}>Tôi đã ghi lại mã đơn</button>
+            <button className="buy-primary" onClick={goHome}>Về màn hình chính</button>
           </div>
           <small>Tự về màn hình chính sau {returnLeft} giây</small>
         </div>

@@ -28,7 +28,7 @@ export const REPORT_VERDICTS: readonly ReportVerdict[] = ['NOT_APPLICABLE', 'ORD
 
 /** What the backend found when it checked the order of the report, and what to do about it. */
 export const VERDICT_LABELS: Readonly<Record<ReportVerdict, { label: string; help: string }>> = {
-  NOT_APPLICABLE: { label: 'Không kiểm tra đơn', help: 'Phản ánh không gắn với đơn (máy lỗi, khác, hoặc không ghi mã đơn).' },
+  NOT_APPLICABLE: { label: 'Không kiểm tra đơn', help: 'Phản ánh không gắn với đơn (máy lỗi, màn hình lỗi hoặc khác).' },
   ORDER_NOT_FOUND: { label: 'Không thấy đơn', help: 'Không có đơn với mã này ở máy trong 7 ngày gần nhất. Liên hệ khách để hỏi lại mã đơn.' },
   REFUND_ELIGIBLE: { label: 'Cần hoàn tiền', help: 'Khách đã trả tiền nhưng không nhận hộp (nhả thất bại hoặc tiền về sau khi hủy). Chuyển khoản trả khách rồi ghi nhận ở màn Hoàn tiền.' },
   DISPENSE_PENDING: { label: 'Máy chưa báo kết quả', help: 'Đơn đã thanh toán, máy chưa báo nhả xong. Kiểm tra máy trước khi quyết định.' },
