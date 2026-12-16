@@ -8,7 +8,7 @@
 import { ApiError } from '../api/client.ts'
 import type {
   OrderDetail, OrderRefund, RefundBody, RefundCandidate, RefundCandidateQuery, RefundCandidateType, RefundListQuery, RefundReason, RefundSummary,
-  RefundSummaryQuery,
+  RefundSummaryQuery, ReportBankAccount,
 } from '../api/resources.ts'
 import { formatDateTime } from '../lib/format.ts'
 import { oneOf, uuidParam } from '../lib/table-query.ts'
@@ -248,6 +248,12 @@ export function refundEntry(order: OrderLike | undefined, paymentId?: string): '
   return found.why === 'refunded' ? 'refunded' : null
 }
 
+/** The bank account the customer declared: the backend sends `bank` (#114), the draft and the mock `bankAccount`. */
+export function declaredBank(report: { bankAccount?: ReportBankAccount | null; bank?: Partial<ReportBankAccount> | null } | null | undefined): ReportBankAccount | null {
+  const account = report?.bankAccount ?? report?.bank
+  if (!account || !(account.accountNumber || account.accountHolder)) return null
+  return { bankName: account.bankName ?? '', accountNumber: account.accountNumber ?? '', accountHolder: account.accountHolder ?? '', masked: account.masked ?? true }
+}
 /** Payer account of a candidate for the transfer, or null when the bank did not send it. */
 export function payerLines(payer: RefundCandidate['payer'] | null): { name: string; account: string; bank: string } | null {
   if (!payer || (!payer.accountNumber && !payer.accountName)) return null
@@ -258,8 +264,8 @@ export function payerLines(payer: RefundCandidate['payer'] | null): { name: stri
  * there); otherwise the payer account of the verified webhook.
  */
 export function refundAccountLines(row: Pick<RefundCandidate, 'payer' | 'customerReport'>): { name: string; account: string; bank: string; fromReport: boolean } | null {
-  const declared = row.customerReport?.bankAccount
-  if (declared && (declared.accountNumber || declared.accountHolder)) {
+  const declared = declaredBank(row.customerReport)
+  if (declared) {
     return { name: declared.accountHolder?.trim() || '—', account: declared.accountNumber?.trim() || '—', bank: declared.bankName?.trim() || '—', fromReport: true }
   }
   const lines = payerLines(row.payer ?? null)

@@ -12,6 +12,7 @@ import { REPORT_TYPES, reportTypeLabel } from '../features/incident/incident.ts'
 import { oneOf, uuidParam } from '../lib/table-query.ts'
 import { errorCode } from './form-error.ts'
 import { refundPathFor } from './refunds.ts'
+export { declaredBank } from './refunds.ts'
 
 export { reportTypeLabel }
 /** The backend's resolutions (api.yaml ReportDecisionRequest); rejecting is SPAM or DUPLICATE, always with a reason. */

@@ -22,7 +22,7 @@ import { Input, Textarea } from '../../components/ui/input.tsx'
 import { formatDate, formatDateTime, formatMoney } from '../../lib/format.ts'
 import { Badge, ConfirmDialog, ErrorState, FormDialog, Link, Loading, PageHead, ValidationError, useDialog, useForm } from '../kit.tsx'
 import {
-  CUSTOMER_REPORTS_PATH, DECISION_NOTE_MAX, REJECT_OPTIONS, RESOLUTION_LABELS, RESOLVE_OPTIONS, TRANSFER_REF_MAX, bankAccountText, confirmRefundBody, contactText, customerReportPath,
+  CUSTOMER_REPORTS_PATH, DECISION_NOTE_MAX, REJECT_OPTIONS, RESOLUTION_LABELS, RESOLVE_OPTIONS, TRANSFER_REF_MAX, bankAccountText, confirmRefundBody, declaredBank, contactText, customerReportPath,
   decisionBody, refundLinkOf, reportActionError, reportActions, reportNextStep, reportTypeLabel, resolutionLabel, sameBatchText, sizeText, validateConfirmRefund, validateDecision,
   verdictHelp, verdictLabel,
 } from '../customer-reports.ts'
@@ -60,6 +60,7 @@ function CustomerReportDetailPage({ reportId }: { reportId: string }) {
 
   const actions = reportActions(data, canManage, canRefund)
   const refundLink = refundLinkOf(data, canRefund)
+  const bank = declaredBank(data)
   return <>
     <PageHead title={`Phản ánh ${data.code ?? ''}`} back={BACK} subtitle={`${reportTypeLabel(data.type)} · máy ${data.machineCode ?? '—'} · gửi lúc ${formatDateTime(data.createdAt)}`}
       actions={actions.length ? <div className="flex flex-wrap gap-2">
@@ -84,8 +85,8 @@ function CustomerReportDetailPage({ reportId }: { reportId: string }) {
           <dt>Mã đơn</dt><dd className="font-mono text-[13px] break-all">{data.orderCodeInput || '—'}</dd>
           <dt>Mô tả</dt><dd className="break-words whitespace-pre-wrap">{data.description?.trim() || '—'}</dd>
           <dt>Liên hệ</dt><dd className="break-words">{contactText(data.contact)}{data.contact?.masked ? <span className="block text-xs text-muted-foreground">Đã che; chỉ quản trị viên xem được đầy đủ.</span> : null}</dd>
-          {data.bankAccount && <><dt>Tài khoản nhận hoàn</dt><dd className="break-words" data-figure="report-bank">{bankAccountText(data.bankAccount)}
-            {data.bankAccount.masked && <span className="block text-xs text-muted-foreground">Số tài khoản đã che; chỉ người có quyền hoàn tiền xem được đầy đủ.</span>}</dd></>}
+          {bank && <><dt>Tài khoản nhận hoàn</dt><dd className="break-words" data-figure="report-bank">{bankAccountText(bank)}
+            {bank.masked && <span className="block text-xs text-muted-foreground">Số tài khoản đã che; chỉ người có quyền hoàn tiền xem được đầy đủ.</span>}</dd></>}
           <dt>Gửi lúc</dt><dd>{formatDateTime(data.createdAt)}</dd>
         </dl>
       </section>
@@ -175,7 +176,7 @@ function ConfirmRefundDialog({ report, close, done }: { report: CustomerReportDe
     <dl className="mb-4 grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-4 gap-y-1.5 rounded-lg border bg-muted/40 p-3 text-[14px] [&_dt]:text-muted-foreground">
       <dt>Đơn</dt><dd className="font-mono text-[13px]">{report.order?.orderCode ?? '—'}</dd>
       {report.refundedAmount != null && <><dt>Số tiền</dt><dd className="font-semibold">{formatMoney(report.refundedAmount)}</dd></>}
-      <dt>Chuyển tới</dt><dd className="break-words">{bankAccountText(report.bankAccount)}</dd>
+      <dt>Chuyển tới</dt><dd className="break-words">{bankAccountText(declaredBank(report))}</dd>
     </dl>
     <FormField label="Mã giao dịch chuyển khoản" required error={form.errors.transferReference} className="mb-3">
       <Input value={form.values.transferReference} maxLength={TRANSFER_REF_MAX} autoComplete="off" className="font-mono" onChange={event => form.set('transferReference')(event.target.value)} />
