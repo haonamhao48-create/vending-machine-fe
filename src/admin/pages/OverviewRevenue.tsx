@@ -6,13 +6,14 @@ import { Activity, Banknote, Store, TrendingUp } from 'lucide-react'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { ApiError, serverNow } from '../../api/client.ts'
-import type { DashboardOverview, SalesSummary } from '../../api/resources.ts'
+import { paymentsApi } from '../../api/resources.ts'
+import type { DashboardOverview, Payment, SalesSummary } from '../../api/resources.ts'
 import { Button } from '../../components/ui/button.tsx'
 import { cn } from '../../lib/cn.ts'
 import { formatDate, formatMoney } from '../../lib/format.ts'
 import { Link, Loading } from '../kit.tsx'
 import { vietnamDate } from '../maintenance-schedules.ts'
-import { OVERVIEW_POLL_MS, REFUNDS_PATH, versusYesterday } from '../overview.ts'
+import { COLLECTED_HINT, OVERVIEW_POLL_MS, REFUNDS_PATH, collectedOf, collectedText, trendOf, vietnamDayRange, weekDetailText } from '../overview.ts'
 import { LINK } from '../payment-parts.tsx'
 import { BarChart, RankBars } from '../chart-parts.tsx'
 import { bucketKey, bucketLabel, bucketShortLabel, busiestHours, compactMoney, hourLabel, hoursOfDay, OVERVIEW_PERIODS, loadOverviewCharts, loadWeekSummary, machineActivity, machineSalesPath, overviewChartRange, overviewWeek, revenueHref } from '../revenue.ts'
@@ -21,12 +22,28 @@ import { errorMessage, useApi } from '../useApi.ts'
 import type { ApiState } from '../useApi.ts'
 import { useSession } from '../useSession.ts'
 
+/** Every payment created on the Vietnam day `date` (at most 10 pages of 100). */
+async function loadDayPayments(date: string, signal: AbortSignal): Promise<Payment[]> {
+  const out: Payment[] = []
+  for (let page = 0; page < 10; page++) {
+    const data = await paymentsApi.list({ ...vietnamDayRange(date), page, size: 100 }, signal)
+    out.push(...data.content)
+    if (page + 1 >= data.totalPages) break
+  }
+  return out
+}
+
 export function OverviewRevenue({ dashboard, refresh }: { dashboard: DashboardOverview; refresh: number }) {
   const { can } = useSession()
+  const canPayments = can('PAYMENT_READ')
   const today = dashboard.today?.date ?? vietnamDate(serverNow())
   const week = overviewWeek(today)
   const state = useApi(signal => loadWeekSummary(today, signal), `overview-week|${today}|${refresh}`, { pollMs: OVERVIEW_POLL_MS })
   const summary = state.data && state.data.filters?.from === week.from && state.data.filters?.to === week.to ? state.data : undefined
+  // Net sales count delivered orders only; the money taken today also includes orders that failed to dispense.
+  const payments = useApi(signal => canPayments ? loadDayPayments(today, signal) : Promise.resolve(null), `overview-payments|${today}|${refresh}|${canPayments}`, { pollMs: OVERVIEW_POLL_MS })
+  const collected = payments.data ? collectedOf(payments.data) : undefined
+  const trend = trendOf(dashboard.today)
 
   return <section aria-labelledby="overview-revenue" data-block="revenue" className="flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4 md:col-span-2">
     <header className="flex items-start gap-3">
@@ -36,7 +53,7 @@ export function OverviewRevenue({ dashboard, refresh }: { dashboard: DashboardOv
       </div>
     </header>
     <div className="grid gap-4 sm:grid-cols-3">
-      <div data-period="today" className="grid min-w-0 content-start gap-1">
+      <div data-period="today" className="flex min-w-0 flex-col gap-1">
         <h3 className="text-[13px] font-medium text-muted-foreground">Hôm nay ({formatDate(today)})</h3>
         {dashboard.today
           ? <>
@@ -44,28 +61,30 @@ export function OverviewRevenue({ dashboard, refresh }: { dashboard: DashboardOv
               <span data-figure="netSales">{formatMoney(dashboard.today.netSales ?? 0)}</span> <span className="text-xs font-normal text-muted-foreground">doanh số</span>
             </p>
             <p className="text-xs text-muted-foreground">
-              <span data-figure="ordersSold">{(dashboard.today.ordersSold ?? 0).toLocaleString('vi-VN')}</span> đơn đã giao · {versusYesterday(dashboard.today) ?? '—'}
+              <span data-figure="ordersSold">{(dashboard.today.ordersSold ?? 0).toLocaleString('vi-VN')}</span> đơn đã giao
+              {trend && <> · <span data-trend={trend.direction} className={cn(trend.direction === 'up' && 'text-status-success-foreground', trend.direction === 'down' && 'text-destructive')}>{trend.text}</span></>}
             </p>
-            <Link to={revenueHref({ from: today, to: today })} className={cn(LINK, 'w-fit text-[13px]')}>Mở báo cáo hôm nay</Link>
+            {collected && collected.count > 0 && <p className="text-xs text-muted-foreground" data-figure="collected" title={COLLECTED_HINT}>{collectedText(collected, dashboard.today.netSales)}</p>}
+            <Link to={revenueHref({ from: today, to: today })} className={cn(LINK, 'mt-auto w-fit pt-1 text-[13px]')}>Mở báo cáo hôm nay</Link>
           </>
           : <p role="status" className="text-[13px] text-muted-foreground">Máy chủ không gửi số doanh thu cho tài khoản này (cần quyền xem báo cáo bán hàng). Liên hệ quản trị viên nếu công việc cần, rồi đăng nhập lại.</p>}
       </div>
 
-      <div data-period="week" className="grid min-w-0 content-start gap-1">
+      <div data-period="week" className="flex min-w-0 flex-col gap-1">
         <h3 className="text-[13px] font-medium text-muted-foreground">7 ngày qua ({formatDate(week.from)} – {formatDate(week.to)})</h3>
         <WeekBody state={state} summary={summary} />
-        <Link to={revenueHref(week)} className={cn(LINK, 'w-fit text-[13px]')}>Mở báo cáo 7 ngày</Link>
+        <Link to={revenueHref(week)} className={cn(LINK, 'mt-auto w-fit pt-1 text-[13px]')}>Mở báo cáo 7 ngày</Link>
       </div>
 
-      <div data-period="refunds" className="grid min-w-0 content-start gap-1">
+      <div data-period="refunds" className="flex min-w-0 flex-col gap-1">
         <h3 className="text-[13px] font-medium text-muted-foreground">Chờ hoàn tiền (hiện tại)</h3>
         {dashboard.refunds
           ? <>
             <p className="text-2xl leading-tight font-semibold tabular-nums wrap-break-word">
               <span data-figure="pendingAmount">{formatMoney(dashboard.refunds.pendingAmount ?? 0)}</span>
             </p>
-            <p className="text-xs text-muted-foreground"><span data-figure="pendingCount">{(dashboard.refunds.pendingCount ?? 0).toLocaleString('vi-VN')}</span> khoản cần xem xét hoàn tiền</p>
-            {can('REFUND_READ') && <Link to={REFUNDS_PATH} className={cn(LINK, 'w-fit text-[13px]')}>Mở màn Hoàn tiền</Link>}
+            <p className="text-xs text-muted-foreground"><span data-figure="pendingCount">{(dashboard.refunds.pendingCount ?? 0).toLocaleString('vi-VN')}</span> khoản chờ hoàn</p>
+            {can('REFUND_READ') && <Link to={REFUNDS_PATH} className={cn(LINK, 'mt-auto w-fit pt-1 text-[13px]')}>Mở màn Hoàn tiền</Link>}
           </>
           : <p className="text-[13px] text-muted-foreground">—</p>}
       </div>
@@ -212,10 +231,7 @@ function WeekBody({ state, summary }: { state: ApiState<SalesSummary>; summary: 
     <p className={cn('text-2xl leading-tight font-semibold tabular-nums wrap-break-word', netRevenue < 0 && 'text-destructive')}>
       <span data-figure="netRevenue">{formatMoney(netRevenue)}</span> <span className="text-xs font-normal text-muted-foreground">doanh thu thuần</span>
     </p>
-    <p className="text-xs text-muted-foreground">
-      <span data-figure="ordersSold">{(summary.ordersSold ?? 0).toLocaleString('vi-VN')}</span> đơn · Doanh số <span data-figure="netSales">{formatMoney(summary.netSales ?? 0)}</span>
-      {' '}· Tiền giảm <span data-figure="discounts">{formatMoney(summary.discounts ?? 0)}</span> · Hoàn đơn đã giao <span data-figure="deliveredRefunds">{formatMoney(summary.deliveredRefunds ?? 0)}</span>
-    </p>
+    <p className="text-xs text-muted-foreground" data-figure="weekDetail">{weekDetailText(summary)}</p>
     {state.error && <p role="status" className="text-xs text-destructive">Chưa làm mới được ({errorMessage(state.error)}); đang hiện số lần trước.</p>}
   </>
 }

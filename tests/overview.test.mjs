@@ -112,8 +112,8 @@ test('stock, alert and work-order counts: the dashboard figures, red only where 
 })
 
 test('today versus yesterday, in VND', () => {
-  assert.match(versusYesterday({ netSales: 120000, yesterdayNetSales: 70000 }), /^\+50\.000\s₫ so với hôm qua \(70\.000\s₫\)$/)
-  assert.match(versusYesterday({ netSales: 0, yesterdayNetSales: 35000 }), /^−35\.000\s₫ so với hôm qua/)
+  assert.match(versusYesterday({ netSales: 120000, yesterdayNetSales: 70000 }), /^▲ 50\.000\s₫ so với hôm qua$/)
+  assert.match(versusYesterday({ netSales: 0, yesterdayNetSales: 35000 }), /^▼ 35\.000\s₫ so với hôm qua$/)
   assert.equal(versusYesterday({ netSales: 35000, yesterdayNetSales: 35000 }), 'bằng hôm qua')
   assert.equal(versusYesterday(undefined), undefined, 'STAFF: no today block')
 })
