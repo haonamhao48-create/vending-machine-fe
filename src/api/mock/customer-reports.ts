@@ -32,7 +32,7 @@ export type ReportType = NonNullable<S['PublicReportRequest']['type']> | 'WRONG_
 const wireType = (type: ReportType): Exclude<ReportType, 'PRODUCT_QUALITY'> => (type === 'PRODUCT_QUALITY' ? 'SPOILED_FRUIT' : type)
 export type ReportStatus = NonNullable<S['CustomerReportSummaryResponse']['status']>
 export type ReportVerdict = NonNullable<S['CustomerReportSummaryResponse']['verdict']>
-export type ReportResolution = NonNullable<S['CustomerReportSummaryResponse']['resolution']>
+export type ReportResolution = NonNullable<S['CustomerReportSummaryResponse']['resolution']> | 'NOT_VALID' // L1: asked of the backend 16/12/2026
 
 /** A file part of a multipart body, as fetcher.ts passes it to handlers. */
 export interface MockUploadedFile { name: string; type: string; size: number; bytes?: Uint8Array }
@@ -59,7 +59,7 @@ const STATUSES: readonly ReportStatus[] = ['NEW', 'IN_REVIEW', 'RESOLVED', 'REJE
 const VERDICTS: readonly ReportVerdict[] = ['NOT_APPLICABLE', 'ORDER_NOT_FOUND', 'REFUND_ELIGIBLE', 'DISPENSE_PENDING', 'DELIVERED_PER_MACHINE', 'ALREADY_REFUNDED', 'NOT_PAID']
 // Issue #134 (X6c): REFUNDED is set only by a recorded refund (confirm-refund, payment refund).
 const RESOLVE: readonly ReportResolution[] = ['FIXED', 'NO_ACTION_NEEDED']
-const REJECT: readonly ReportResolution[] = ['SPAM', 'DUPLICATE']
+const REJECT: readonly ReportResolution[] = ['NOT_VALID', 'SPAM', 'DUPLICATE']
 /** app.public-report limits of the backend (defaults). */
 export const REPORT_LIMITS = { perMinute: 5, perMachineHour: 60, formPerMinute: 30, maxPhotos: 3, maxPhotoBytes: 2 * 1024 * 1024, maxRequestBytes: 7 * 1024 * 1024, maxPixels: 4000 } as const
 /** Form path of the web (PUBLIC_REPORT_BASE_URL in the backend's configuration). */
@@ -644,7 +644,7 @@ export function detailView(ctx: HandlerContext, report: MockCustomerReport): Cus
       const url = photo.legacy ? null : photoDataUrl(photo)
       return { id: photo.id, contentType: photo.contentType, sizeBytes: photo.sizeBytes, thumbnailUrl: url, url }
     }),
-    workOrder: workOrderRef(store, report), resolution: report.resolution ?? undefined, resolutionNote: report.resolutionNote ?? undefined,
+    workOrder: workOrderRef(store, report), resolution: (report.resolution ?? undefined) as never /* NOT_VALID (L1) is not in the schema yet */, resolutionNote: report.resolutionNote ?? undefined,
     resolvedBy: report.resolvedById ? { id: report.resolvedById, fullName: resolver?.fullName ?? '' } : undefined, resolvedAt: report.resolvedAt ?? undefined,
     createdAt: report.createdAt, updatedAt: report.updatedAt,
   }

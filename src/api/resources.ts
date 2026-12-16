@@ -561,7 +561,8 @@ export type CustomerReportListQuery = Query<'listCustomerReports'>
 export type ReportDecisionBody = S['ReportDecisionRequest']
 export type ReportStatus = NonNullable<CustomerReport['status']>
 export type ReportVerdict = NonNullable<CustomerReport['verdict']>
-export type ReportResolution = NonNullable<CustomerReport['resolution']>
+/** Plus NOT_VALID ("Không đúng sự thật", L1, asked of the backend 16/12/2026). */
+export type ReportResolution = NonNullable<CustomerReport['resolution']> | 'NOT_VALID'
 
 export const customerReportsApi = {
   /** Newest first, no sort parameter. */
@@ -573,7 +574,7 @@ export const customerReportsApi = {
   review: (reportId: string) => api.post<CustomerReportDetail>(`/customer-reports/${id(reportId)}/review`),
   /** → RESOLVED with FIXED, NO_ACTION_NEEDED or REFUNDED (final). */
   resolve: (reportId: string, body: ReportDecisionBody) => api.post<CustomerReportDetail>(`/customer-reports/${id(reportId)}/resolve`, body),
-  /** → REJECTED with SPAM or DUPLICATE (final). */
+  /** → REJECTED with SPAM, DUPLICATE or NOT_VALID (final). */
   reject: (reportId: string, body: RejectReportBody) => api.post<CustomerReportDetail>(`/customer-reports/${id(reportId)}/reject`, body),
   /**
    * Đợt 3 (ĐX-7, PAYMENT_REFUND): the admin transferred the money to the account the customer gave; the paying payment

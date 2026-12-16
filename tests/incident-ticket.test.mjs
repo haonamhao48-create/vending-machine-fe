@@ -250,7 +250,7 @@ test('mock: review, resolve and reject follow the lifecycle; closed reports and 
   await rejects(customerReportsApi.review(fault.id), 409, error => error.message.startsWith('REPORT_ALREADY_CLOSED:'))
   const spam = await findReport((await report(state, { type: 'OTHER', description: 'quảng cáo' })).reportCode)
   await rejects(customerReportsApi.reject(spam.id, { resolution: 'FIXED', note: 'x' }), 400)
-  await rejects(customerReportsApi.reject(spam.id, { resolution: 'NOT_VALID', note: 'x' }), 400, error => !!error.fieldErrors.resolution)
+  await rejects(customerReportsApi.reject(spam.id, { resolution: 'NOT_VALID' }), 400, error => !!error.fieldErrors.note)
   await rejects(customerReportsApi.reject(spam.id, { resolution: 'SPAM' }), 400, error => !!error.fieldErrors.note)
   assert.equal((await customerReportsApi.reject(spam.id, { resolution: 'SPAM', note: 'Quảng cáo' })).status, 'REJECTED')
   await rejects(customerReportsApi.get(id('70000000', 404)), 404)

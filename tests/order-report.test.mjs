@@ -104,10 +104,11 @@ test('admin rules: actions per report and role; account text; refund needs the t
   assert.match(sameBatchText(2), /2 phản ánh khác/)
   assert.deepEqual(Object.keys(validateConfirmRefund({ transferReference: ' ', note: '' })), ['transferReference'])
   assert.deepEqual(confirmRefundBody({ transferReference: ' FT26334000001 ', note: ' ' }), { transferReference: 'FT26334000001' })
-  // L1 of the manual test: rejecting offers only SPAM and DUPLICATE, both with a reason (issue #114).
-  assert.deepEqual(REJECT_OPTIONS, ['SPAM', 'DUPLICATE'])
+  // L1 (ko, 16/12/2026): rejecting offers NOT_VALID first, then SPAM and DUPLICATE, all with a reason (issue #114).
+  assert.deepEqual(REJECT_OPTIONS, ['NOT_VALID', 'SPAM', 'DUPLICATE'])
   assert.deepEqual(Object.keys(validateDecision({ resolution: 'SPAM', note: ' ' }, REJECT_OPTIONS)), ['note'])
-  assert.deepEqual(Object.keys(validateDecision({ resolution: 'NOT_VALID', note: 'x' }, REJECT_OPTIONS)), ['resolution'])
+  assert.deepEqual(validateDecision({ resolution: 'NOT_VALID', note: 'Máy ghi đã nhả hộp' }, REJECT_OPTIONS), {})
+  assert.deepEqual(Object.keys(validateDecision({ resolution: 'NOT_VALID', note: '' }, REJECT_OPTIONS)), ['note'])
   assert.deepEqual(validateDecision({ resolution: 'DUPLICATE', note: 'Trùng PA-0001' }, REJECT_OPTIONS), {})
   assert.deepEqual(validateDecision({ resolution: 'FIXED', note: '' }, ['FIXED']), {}, 'resolving needs no note')
 })
@@ -237,7 +238,7 @@ test('mock KM-05: rejecting needs the reason', async () => {
   await signIn(state, 'admin')
   const report = (await customerReportsApi.list({ page: 0, size: 100 })).content.find(row => row.code === receipt.reportCode)
   await assert.rejects(customerReportsApi.reject(report.id, { resolution: 'SPAM' }), fails(400, error => !!error.fieldErrors?.note))
-  await assert.rejects(customerReportsApi.reject(report.id, { resolution: 'NOT_VALID', note: 'x' }), fails(400), 'NOT_VALID is not a backend value')
+  await assert.rejects(customerReportsApi.reject(report.id, { resolution: 'NOT_VALID' }), fails(400, error => !!error.fieldErrors?.note), 'NOT_VALID needs the reason too')
   const rejected = await customerReportsApi.reject(report.id, { resolution: 'DUPLICATE', note: 'Trùng phản ánh trước' })
   assert.deepEqual([rejected.status, rejected.resolution, rejected.resolutionNote], ['REJECTED', 'DUPLICATE', 'Trùng phản ánh trước'])
   assert.equal((await ordersApi.get(ORDER_1)).status, 'COMPLETED', 'no refund')
@@ -318,4 +319,13 @@ test('the customer bank account: the backend (#114) sends `bank`, the draft `ban
   assert.equal(declaredBank(null), null)
   const lines = refundAccountLines({ payer: { accountName: 'PAYER', accountNumber: '111', bankId: '970436' }, customerReport: { bank } })
   assert.deepEqual(lines, { name: 'N.V.A', account: '****6789', bank: 'Vietcombank', fromReport: true })
+})
+
+test('L1: a report can be rejected as not valid; a backend without the value is explained', async () => {
+  const { reportActionError, NOT_VALID_UNSUPPORTED, resolutionLabel } = await import('../src/admin/customer-reports.ts')
+  const { ApiError } = await import('../src/api/client.ts')
+  assert.equal(resolutionLabel('NOT_VALID'), 'Không đúng sự thật')
+  const old = new ApiError(400, 'Validation failed', { resolution: 'Must be one of: SPAM, DUPLICATE' })
+  assert.equal(reportActionError(old, 'NOT_VALID').message, NOT_VALID_UNSUPPORTED)
+  assert.equal(reportActionError(old, 'SPAM'), old, 'other resolutions keep the server message')
 })

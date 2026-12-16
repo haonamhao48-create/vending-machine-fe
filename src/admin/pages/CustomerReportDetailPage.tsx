@@ -130,7 +130,7 @@ function CustomerReportDetailPage({ reportId }: { reportId: string }) {
 
 function DecisionDialog({ kind, report, close, done }: { kind: 'resolve' | 'reject'; report: CustomerReportDetail; close: () => void; done: () => void }) {
   const options: readonly ReportResolution[] = kind === 'resolve' ? RESOLVE_OPTIONS : REJECT_OPTIONS
-  const form = useForm({ resolution: kind === 'reject' ? 'SPAM' : 'FIXED', note: '' })
+  const form = useForm({ resolution: kind === 'reject' ? REJECT_OPTIONS[0] : 'FIXED', note: '' })
   const title = kind === 'resolve' ? `Giải quyết phản ánh ${report.code ?? ''}` : `Từ chối phản ánh ${report.code ?? ''}`
   return <FormDialog title={title} submitLabel={kind === 'resolve' ? 'Giải quyết' : 'Từ chối'} danger={kind === 'reject'} close={close} onFieldErrors={form.setErrors}
     onSubmit={async () => {
@@ -139,7 +139,7 @@ function DecisionDialog({ kind, report, close, done }: { kind: 'resolve' | 'reje
       const body = decisionBody(form.values)
       try { await (kind === 'resolve' ? customerReportsApi.resolve(report.id ?? '', body as ReportDecisionBody) : customerReportsApi.reject(report.id ?? '', body as Parameters<typeof customerReportsApi.reject>[1])) } catch (error) {
         if (error instanceof ApiError && error.status === 409) done()
-        throw reportActionError(error)
+        throw reportActionError(error, form.values.resolution)
       }
       done()
     }}>

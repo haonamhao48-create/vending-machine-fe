@@ -81,7 +81,8 @@ export type CustomerReportDetailV33 = Omit<S['CustomerReportDetailResponse'], 't
 /** POST /customer-reports/{id}/confirm-refund: the money was transferred; the order becomes REFUNDED. */
 export interface ConfirmRefundBody { transferReference: string; note?: string | null }
 /** POST /customer-reports/{id}/reject: SPAM or DUPLICATE; the note is required (issue #114, 400 without it). */
-export interface RejectReportBody { resolution: 'SPAM' | 'DUPLICATE'; note?: string | null }
+/** L1 (ko, 16/12/2026): NOT_VALID "Không đúng sự thật" is asked of the backend (until it is there it answers 400 on resolution). */
+export interface RejectReportBody { resolution: 'SPAM' | 'DUPLICATE' | 'NOT_VALID'; note?: string | null }
 /** POST /customer-reports/{id}/check-batch: the batch stops selling, one work order per machine holding its bowls. */
 /** Body of POST /customer-reports/{id}/check-batch (backend #114): why the batch goes off sale, required. */
 export interface CheckBatchBody { reason: string }
