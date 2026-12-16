@@ -302,3 +302,10 @@ test('mock: rotating a machine\'s report QR (ADMIN) answers the new URL; the old
   await signIn(state, 'admin')
   await rejects(machinesApi.rotateReportToken(id('20000000', 99)), 404)
 })
+
+test('the next step of a report follows its type: paid but not received is checked and refunded by the admin, machine work goes to staff', () => {
+  assert.match(reportNextStep({ status: 'NEW', type: 'PAID_NOT_RECEIVED' }, true, true), /đối chiếu với đơn, thanh toán/)
+  assert.match(reportNextStep({ status: 'NEW', type: 'PAID_NOT_RECEIVED' }, true, true), /khớp thì hoàn tiền/)
+  assert.match(reportNextStep({ status: 'NEW', type: 'SPOILED_FRUIT' }, true, true), /giao phiếu sự cố cho nhân viên/)
+  assert.match(reportNextStep({ status: 'NEW', type: 'MACHINE_FAULT' }, true, true), /giao phiếu sự cố cho nhân viên/, 'a report without an order (machine fault, other) goes to staff')
+})
