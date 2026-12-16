@@ -887,16 +887,30 @@ function alertLongOpenGates(store: MockStore, now: number) {
   }
 }
 
-function readRemoved(form: Form, value: unknown): RemovedBowls | null {
-  if (value === undefined || value === null) return null
-  const data = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>
-  const count = data.count
-  if (typeof count !== 'number' || !Number.isInteger(count) || count < 0 || count > 999) form.reject('removed.count', 'must be between 0 and 999')
-  const reason = data.reason
-  if (!REASONS.includes(reason as Reason)) form.reject('removed.reason', `must be one of ${REASONS.join(', ')}`)
-  const note = typeof data.note === 'string' && data.note.trim() ? data.note.trim().slice(0, 500) : undefined
-  if (reason === 'OTHER' && !note) form.reject('removed.note', 'must not be blank when the reason is OTHER')
-  return { count: count as number, reason: reason as Reason, ...(note ? { note } : {}) }
+/**
+ * Bowls taken out, as CreateMaintenanceCommandRequest takes them: removedCount + reason with the note beside them
+ * (CLOSE_LOWER 0 or 1, CLOSE_ALL), or `removed {count, reason}` with CLOSE_LOWER only (no note inside, unknown fields 400).
+ */
+function readRemoved(form: Form, data: Record<string, unknown>, operation: string, note: string | undefined): RemovedBowls | null {
+  let count = data.removedCount
+  let reason = data.reason
+  if (data.removed !== undefined && data.removed !== null) {
+    const inner = (typeof data.removed === 'object' ? data.removed : {}) as Record<string, unknown>
+    if (Object.keys(inner).some(field => field !== 'count' && field !== 'reason')) form.reject('removed', 'Unknown request field')
+    if (operation !== 'CLOSE_LOWER' || (count !== undefined && count !== null) || (reason !== undefined && reason !== null))
+      form.reject('removed', 'CLOSE_LOWER only, with count, and not together with removedCount / reason')
+    count = inner.count
+    reason = inner.reason
+  }
+  if (count === undefined || count === null) {
+    if (reason !== undefined && reason !== null) form.reject('reason', 'reason is only used when bowls are removed')
+    return null
+  }
+  if (typeof count !== 'number' || !Number.isInteger(count) || count < 0 || count > 1000) form.reject('removedCount', 'must be between 0 and 1000')
+  if (operation !== 'CLOSE_ALL' && operation !== 'CLOSE_LOWER') form.reject('removedCount', 'removedCount is only used with CLOSE_LOWER and CLOSE_ALL')
+  if (reason !== undefined && reason !== null && !REASONS.includes(reason as Reason)) form.reject('reason', `must be one of ${REASONS.join(', ')}`)
+  if (reason === 'OTHER' && !note) form.reject('note', 'must not be blank when the reason is OTHER')
+  return { count: count as number, reason: (reason ?? undefined) as Reason, ...(note ? { note } : {}) }
 }
 function readLoads(form: Form, value: unknown): LoadedBowls[] | null {
   if (value === undefined || value === null) return null
@@ -921,11 +935,11 @@ function stuckOrders(store: MockStore, slotId: string): { order: MockStore['orde
 function createGateCommand(ctx: HandlerContext): Reply {
   const { store, now } = ctx
   const key = idempotencyKey(ctx)
-  const form = new Form(ctx.body, ['operation', 'workOrderId', 'taskId', 'note', 'removed', 'loads', 'handedToCustomer'])
+  const form = new Form(ctx.body, ['operation', 'workOrderId', 'taskId', 'note', 'removedCount', 'reason', 'removed', 'loads', 'handedToCustomer'])
   const data = ctx.body as Record<string, unknown>
   const operation = form.oneOf('operation', GATE_OPERATIONS)
   const note = form.optionalText('note', 500)
-  const removed = readRemoved(form, data.removed)
+  const removed = readRemoved(form, data, String(operation ?? ''), note ?? undefined)
   const loads = readLoads(form, data.loads)
   let handed: HandedToCustomer | null = null
   if (data.handedToCustomer !== undefined && data.handedToCustomer !== null) {
@@ -935,8 +949,7 @@ function createGateCommand(ctx: HandlerContext): Reply {
   }
   const records = [removed, loads, handed].filter(Boolean).length
   if (records > 1) form.reject('operation', 'a close carries at most one of removed, loads, handedToCustomer')
-  if (removed && operation !== 'CLOSE_ALL' && operation !== 'CLOSE_LOWER') form.reject('removed', `must be null for ${operation}`)
-  if (removed && operation === 'CLOSE_LOWER' && removed.count > 1) form.reject('removed.count', 'the lower gate lets out one stuck bowl at a time')
+  if (removed && operation === 'CLOSE_LOWER' && removed.count > 1) form.reject('removedCount', 'removedCount must be 0 or 1 with CLOSE_LOWER; use OPEN_ALL and CLOSE_ALL for more bowls')
   if (loads && operation !== 'CLOSE_UPPER') form.reject('loads', `must be null for ${operation}`)
   if (handed && operation !== 'CLOSE_LOWER') form.reject('handedToCustomer', `must be null for ${operation}`)
   const workOrderId = data.workOrderId

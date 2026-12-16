@@ -6,10 +6,12 @@
 // gate by itself: an opened gate stays open until its close command. When closing, the person says what they did and the
 // backend records that number (the machine's drop sensor `bowlCount` is only compared, never blocking):
 // - CLOSE_UPPER: `loads[]`, bowls put in by batch (a restock line when there is one);
-// - CLOSE_ALL: `removed`, bowls taken out from the head of the column, with the reason;
+// - CLOSE_ALL: `removedCount` (bowls taken out from the head of the column) with `reason` and `note` beside it;
 // - CLOSE_LOWER: `handedToCustomer` (the stuck bowl given to the customer of the failed order: bowl SOLD, order
-//   COMPLETED with deliveredManually, off "Cần hoàn tiền", its reports closed) or `removed` (bowl REMOVED, order waits
-//   for its refund).
+//   COMPLETED with deliveredManually, off "Cần hoàn tiền", its reports closed) or `removedCount` 1 (bowl REMOVED, order
+//   waits for its refund).
+// The backend (CreateMaintenanceCommandRequest) also takes `removed {count, reason}` with CLOSE_LOWER only and no note
+// inside it, so the frontend always sends the flat fields. The response gives removedCount, reason and handedToOrderId.
 // While any gate of the machine is open the machine does not sell and the work order cannot be checked out (409
 // COLUMN_OPEN). Gate commands and RESET run in any order, so a gate can always be closed.
 import type { components } from '../schema'
@@ -35,7 +37,10 @@ export interface GateCommandBody {
   workOrderId: string
   taskId?: string
   note?: string
-  removed?: RemovedBowls
+  /** CLOSE_ALL, or CLOSE_LOWER (0 or 1): bowls taken out. */
+  removedCount?: number
+  /** Only with removedCount > 0; left out, the backend takes the reason of the task. */
+  reason?: RemovalReason
   loads?: LoadedBowls[]
   handedToCustomer?: HandedToCustomer
 }
