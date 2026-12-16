@@ -159,7 +159,11 @@ export function validateJam(values: JamValues): Record<string, string> {
 export interface GateContext { workOrderId?: string; taskId?: string; reason?: MaintenanceReason }
 export type CloseValues = { kind: 'remove'; values: RemoveValues } | { kind: 'load'; rows: readonly LoadRow[] } | { kind: 'jam'; values: JamValues }
 
-/** Body of one gate command: only the fields of the Đợt 0 contract; a close carries at most one record of what was done. */
+/**
+ * Body of one gate command: only the fields of CreateMaintenanceCommandRequest; a close carries at most one record of
+ * what was done. Bowls taken out go as removedCount + reason with the note beside them (the backend's `removed` object
+ * is CLOSE_LOWER only and has no note).
+ */
 export function gateCommandBody(operation: GateOperation, context: GateContext, close?: CloseValues): GateCommandBody {
   const body: GateCommandBody = { operation, workOrderId: context.workOrderId ?? '' }
   if (context.taskId) body.taskId = context.taskId
@@ -167,8 +171,8 @@ export function gateCommandBody(operation: GateOperation, context: GateContext, 
   if (close.kind === 'remove') {
     const count = parseCount(close.values.count) ?? 0
     const note = close.values.note.trim()
-    if (count > 0) body.removed = { count, reason: (context.reason ?? close.values.reason) as MaintenanceReason, ...(note ? { note } : {}) }
-    else if (note) body.note = note
+    if (count > 0) Object.assign(body, { removedCount: count, reason: (context.reason ?? close.values.reason) as MaintenanceReason })
+    if (note) body.note = note
   } else if (close.kind === 'load') {
     const loads = close.rows.flatMap(row => {
       const quantity = parseCount(row.quantity) ?? 0
@@ -178,8 +182,8 @@ export function gateCommandBody(operation: GateOperation, context: GateContext, 
   } else {
     const note = close.values.note.trim()
     if (close.values.outcome === 'HANDED') body.handedToCustomer = { orderId: close.values.orderId }
-    else if (close.values.outcome === 'REMOVED') body.removed = { count: 1, reason: 'DISPENSE_FAILED', ...(note ? { note } : {}) }
-    if (note && close.values.outcome !== 'REMOVED') body.note = note
+    else if (close.values.outcome === 'REMOVED') Object.assign(body, { removedCount: 1, reason: 'DISPENSE_FAILED' })
+    if (note) body.note = note
   }
   return body
 }
@@ -194,15 +198,26 @@ export async function sendGateCommand(attempts: Attempts, machineId: string, slo
     return command
   } catch (error) {
     attempts.settle(signature, error)
-    throw describeMaintenanceError(error)
+    throw closeFieldErrors(describeMaintenanceError(error))
   }
 }
 
-/** What a finished close recorded, for the history line. */
-export function closeRecordText(command: Pick<MaintenanceCommand, 'removed' | 'loads' | 'handedToCustomer'>): string {
+/** The backend names the close fields removedCount / removed.count / removed.reason; the dialogs call them count and reason. */
+const CLOSE_FIELDS: Readonly<Record<string, string>> = { removedCount: 'count', 'removed.count': 'count', 'removed.reason': 'reason', 'removed.note': 'note' }
+function closeFieldErrors(error: unknown): unknown {
+  if (!(error instanceof ApiError) || !error.fieldErrors || !Object.keys(error.fieldErrors).some(field => CLOSE_FIELDS[field])) return error
+  const fields = Object.fromEntries(Object.entries(error.fieldErrors).map(([field, message]) => [CLOSE_FIELDS[field] ?? field, message]))
+  return new ApiError(error.status, error.message, fields)
+}
+
+const CLOSES_OUT: readonly string[] = ['CLOSE_ALL', 'CLOSE_LOWER']
+/** What a finished close recorded, for the history line (the backend gives removedCount, reason and handedToOrderId). */
+export function closeRecordText(command: Pick<MaintenanceCommand, 'removed' | 'loads' | 'handedToCustomer' | 'operation' | 'removedCount' | 'handedToOrderId'>): string {
   if (command.handedToCustomer) return `giao tay cho khách đơn ${command.handedToCustomer.orderCode ?? ''}`.trim()
+  if (command.handedToOrderId) return 'giao tay cho khách'
   const parts: string[] = []
   if (command.removed?.count) parts.push(`lấy ra ${bowlsText(command.removed.count)} (${(REASON_LABELS[command.removed.reason] ?? command.removed.reason).toLowerCase()})`)
+  else if (command.removedCount && CLOSES_OUT.includes(command.operation ?? '')) parts.push(`lấy ra ${bowlsText(command.removedCount)}`)
   const loaded = (command.loads ?? []).reduce((sum, load) => sum + (load.quantity ?? 0), 0)
   if (loaded) parts.push(`nạp ${bowlsText(loaded)}${(command.loads ?? []).some(load => load.batchCode) ? ` lô ${[...new Set((command.loads ?? []).map(load => load.batchCode).filter(Boolean))].join(', ')}` : ''}`)
   return parts.join(', ')
