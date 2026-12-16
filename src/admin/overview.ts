@@ -129,13 +129,53 @@ export function workOrderRows(workOrders: DashboardOverview['workOrders']): Coun
 
 // ---- revenue of the dashboard (REPORT_SALES_READ only)
 
-/** Today vs yesterday: `+12.000 ₫ so với hôm qua`, `bằng hôm qua`; undefined without figures. */
+/** Today vs yesterday: `▲ 12.000 ₫ so với hôm qua`, `bằng hôm qua`; the arrow carries the direction, not the colour alone. */
 export function versusYesterday(today: DashboardOverview['today']): string | undefined {
+  return trendOf(today)?.text
+}
+
+export function trendOf(today: DashboardOverview['today']): { text: string; direction: 'up' | 'down' | 'flat' } | undefined {
   if (!today || typeof today.netSales !== 'number' || typeof today.yesterdayNetSales !== 'number') return undefined
   const diff = today.netSales - today.yesterdayNetSales
-  if (diff === 0) return 'bằng hôm qua'
-  return `${diff > 0 ? '+' : '−'}${formatMoney(Math.abs(diff))} so với hôm qua (${formatMoney(today.yesterdayNetSales)})`
+  if (diff === 0) return { text: 'bằng hôm qua', direction: 'flat' }
+  return { text: `${diff > 0 ? '▲' : '▼'} ${formatMoney(Math.abs(diff))} so với hôm qua`, direction: diff > 0 ? 'up' : 'down' }
 }
+
+/** The 7-day line under net revenue: orders, then discounts and refunds of delivered orders only when not zero. */
+export function weekDetailText(summary: { ordersSold?: number; discounts?: number; deliveredRefunds?: number }): string {
+  const parts = [`${(summary.ordersSold ?? 0).toLocaleString('vi-VN')} đơn đã giao`]
+  if (summary.discounts) parts.push(`giảm ${formatMoney(summary.discounts)}`)
+  if (summary.deliveredRefunds) parts.push(`hoàn ${formatMoney(summary.deliveredRefunds)}`)
+  return parts.join(' · ')
+}
+
+/**
+ * Money collected today vs net sales: a payment that succeeded today counts as collected even when its order was not
+ * delivered (failed dispense, waiting for or already given a refund), while net sales only count delivered orders.
+ * `range` is the Vietnam day as instants for GET /payments createdFrom/createdTo.
+ */
+export function vietnamDayRange(date: string): { createdFrom: string; createdTo: string } {
+  const start = new Date(`${date}T00:00:00+07:00`)
+  return { createdFrom: start.toISOString(), createdTo: new Date(start.getTime() + 86_400_000).toISOString() }
+}
+
+export interface Collected { amount: number; count: number }
+
+/** Payments that brought money in (SUCCESS, or REFUNDED later): the sum and how many. */
+export function collectedOf(payments: readonly { status?: string; amount?: number }[]): Collected {
+  const paid = payments.filter(payment => payment.status === 'SUCCESS' || payment.status === 'REFUNDED')
+  return { amount: paid.reduce((sum, payment) => sum + (payment.amount ?? 0), 0), count: paid.length }
+}
+
+/** "Đã thu 8.000 ₫ · 4.000 ₫ chờ hoặc đã hoàn": the part of the money taken that is not a sale. */
+export function collectedText(collected: Collected, netSales: number | undefined): string {
+  const head = `Đã thu ${formatMoney(collected.amount)}`
+  const gap = collected.amount - (netSales ?? 0)
+  return gap > 0 ? `${head} · ${formatMoney(gap)} chờ hoặc đã hoàn` : head
+}
+
+/** What the collected line means, for its tooltip. */
+export const COLLECTED_HINT = 'Tiền khách đã trả hôm nay. Doanh số chỉ tính đơn đã giao; đơn nhả lỗi chờ hoàn hoặc đã hoàn tiền không tính.'
 
 // ---- block wording
 
