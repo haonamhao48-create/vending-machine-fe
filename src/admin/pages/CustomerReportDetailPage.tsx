@@ -83,7 +83,7 @@ function CustomerReportDetailPage({ reportId }: { reportId: string }) {
         <dl className={DL}>
           <dt>Loại</dt><dd>{reportTypeLabel(data.type)}</dd>
           <dt>Máy</dt><dd>{data.machineName ? `${data.machineName} (${data.machineCode ?? '—'})` : data.machineCode ?? '—'}</dd>
-          <dt>Mã đơn</dt><dd className="font-mono text-[13px] break-all">{data.orderCodeInput || '—'}</dd>
+          {data.orderCodeInput && <><dt>Mã đơn</dt><dd className="font-mono text-[13px] break-all">{data.orderCodeInput}</dd></>}
           <dt>Mô tả</dt><dd className="break-words whitespace-pre-wrap">{data.description?.trim() || '—'}</dd>
           <dt>Liên hệ</dt><dd className="break-words">{contactText(data.contact)}{data.contact?.masked ? <span className="block text-xs text-muted-foreground">Đã che; chỉ quản trị viên xem được đầy đủ.</span> : null}</dd>
           {bank && <><dt>Tài khoản nhận hoàn</dt><dd className="break-words" data-figure="report-bank">{bankAccountText(bank)}
@@ -152,7 +152,7 @@ function DecisionDialog({ kind, report, close, done }: { kind: 'resolve' | 'reje
         </label>)}
       </div>
       {form.errors.resolution && <small className="mt-1 block text-xs font-medium text-destructive">{form.errors.resolution}</small>}
-      {kind === 'resolve' && <p className={`${HINT} mt-2!`}>Khách cần được hoàn tiền: đóng hộp thoại này, chuyển khoản rồi bấm “Xác nhận hoàn tiền” (hoặc ghi nhận ở màn Hoàn tiền); phản ánh tự chuyển sang “Đã hoàn tiền”.</p>}
+      {kind === 'resolve' && report.order?.id && <p className={`${HINT} mt-2!`}>Khách cần được hoàn tiền: đóng hộp thoại này, chuyển khoản rồi bấm “Xác nhận hoàn tiền” (hoặc ghi nhận ở màn Hoàn tiền); phản ánh tự chuyển sang “Đã hoàn tiền”.</p>}
     </fieldset>
     <FormField label={kind === 'reject' ? 'Lý do từ chối' : 'Ghi chú (không bắt buộc)'} required={kind === 'reject'} error={form.errors.note}>
       <Textarea value={form.values.note} maxLength={DECISION_NOTE_MAX} onChange={event => form.set('note')(event.target.value)} />

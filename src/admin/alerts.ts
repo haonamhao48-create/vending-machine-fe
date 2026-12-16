@@ -64,21 +64,29 @@ export function alertText(text: string | null | undefined): string {
     .replace(/(^|[^\p{L}])tô(?=$|[^\p{L}])/gu, '$1hộp')
 }
 
+/** Backend titles that only reword the type ("Hộp hết hạn · Hàng đã hết hạn"): nothing to add. */
+const SAME_AS_TYPE: Partial<Record<AlertType, RegExp>> = {
+  PRODUCT_EXPIRED: /^(hàng|hộp|sản phẩm)( đã)? hết hạn\.?$/iu,
+  PRODUCT_EXPIRING: /^(hàng|hộp|sản phẩm) sắp hết hạn\.?$/iu,
+  LOW_STOCK: /^(ngăn |hàng )?sắp hết hàng\.?$/iu,
+}
+
 /**
  * N23: the alert's own words without repeating its type: the backend titles some alerts with the type itself
  * ("Nhả hàng thất bại", "Lỗi phần cứng: CONTROLLER_FAULT"), which the screens already show before the title.
  * Empty when the title only repeats the type.
  */
-export function alertDetailText(alert: Pick<Alert, 'type' | 'title'>): string {
+export function alertDetailText(alert: { type?: string; title?: string | null }): string {
   const label = alertTypeLabel(alert.type)
   let text = (alert.title ?? '').trim()
   if (text.toLocaleLowerCase('vi').startsWith(label.toLocaleLowerCase('vi'))) text = text.slice(label.length).replace(/^\s*[:·,-]\s*/, '')
   text = alertText(text)
+  if (SAME_AS_TYPE[alert.type as AlertType]?.test(text)) return ''
   return text ? text.charAt(0).toLocaleUpperCase('vi') + text.slice(1) : ''
 }
 
 /** "Type: what happened", or the type alone when the title says nothing more. */
-export function alertHeadline(alert: Pick<Alert, 'type' | 'title'>): string {
+export function alertHeadline(alert: { type?: string; title?: string | null }): string {
   const detail = alertDetailText(alert)
   return detail ? `${alertTypeLabel(alert.type)}: ${detail}` : alertTypeLabel(alert.type)
 }

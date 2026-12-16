@@ -35,7 +35,7 @@ export function WorkOrderBar({ work, className }: { work: MachineWork; className
     <p className="text-muted-foreground">
       {isLegacy(selected)
         ? 'Phiếu lập trước khi có danh sách việc theo cột: bạn tự chọn lý do khi rút hộp.'
-        : summary ? `Việc theo cột: ${summary}. Chỉ thao tác thuộc việc đang mở của ngăn mới gửi được; lý do lấy theo việc.` : 'Phiếu chưa có việc theo cột nào: chỉ đóng cổng nạp / đóng cột được. Nhờ Quản trị viên thêm việc nếu cần rút hộp.'}
+        : summary ? `Việc theo cột: ${summary}. Chỉ thao tác thuộc việc đang mở của ngăn mới gửi được; lý do lấy theo việc.` : 'Phiếu chưa có việc theo cột nào: chỉ đóng cổng nạp / đóng cột được. Cần rút hộp thì thêm việc vào phiếu (quyền Quản trị viên).'}
       {orders.length > 1 ? <> <Link to={ticketPath(selected.id)} className={LINK}>Mở phiếu</Link></> : null}
     </p>
   </div>

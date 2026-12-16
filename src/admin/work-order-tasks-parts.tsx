@@ -88,9 +88,9 @@ export function TasksPanel({ ticket, viewer, changed, gatesElsewhere = false }: 
     </h2>
     {warning && <p role="alert" className={WARN_BOX}>{warning}</p>}
     <p className={HINT}>{working && gatesElsewhere
-      ? 'Mở, đóng cổng bằng các nút ở bước “Thao tác ngăn”. Lấy hộp ra xong và đóng hết cổng thì bấm “Sang bước tiếp theo” ở việc của ngăn đó, nhập số hộp đã lấy ra. Ngăn còn việc xả chưa ghi kết quả thì chưa nạp được.'
+      ? 'Mở, đóng cổng bằng các nút ở bước “Thao tác ngăn”. Lấy hộp ra xong và đóng hết cổng thì bấm “Nhập số hộp đã lấy ra” ở việc của ngăn đó. Ngăn còn việc xả chưa ghi kết quả thì chưa nạp được.'
       : working
-      ? 'Mỗi ngăn có đủ 6 nút: mở/đóng ngăn trên, mở/đóng ngăn dưới, mở/đóng tất cả, bấm bao nhiêu lần cũng được. Làm xong và đóng hết cổng thì bấm “Sang bước tiếp theo”, nhập số hộp đã lấy ra và đối chiếu. Việc rút hộp hỏng cần kiểm tra cả ngăn và ghi số hộp cần bỏ trước. Check-out cần mọi việc xong hoặc bỏ qua và mọi cổng đã đóng.'
+      ? 'Mỗi ngăn có đủ 6 nút: mở/đóng ngăn trên, mở/đóng ngăn dưới, mở/đóng tất cả, bấm bao nhiêu lần cũng được. Làm xong và đóng hết cổng thì bấm “Nhập số hộp đã lấy ra” và đối chiếu. Việc rút hộp hỏng cần kiểm tra cả ngăn và ghi số hộp cần bỏ trước. Check-out cần mọi việc xong hoặc bỏ qua và mọi cổng đã đóng.'
       : 'Mỗi việc nói rõ nhân viên được làm gì trên ngăn nào (rút hộp hết hạn / kẹt / hỏng, xả cả cột, kiểm tra cổng nạp). Ngoài các việc này nhân viên chỉ được đóng cột và đóng cổng nạp.'}</p>
     {planning && <div className="mb-3 flex flex-wrap items-center gap-2">
       <Button type="button" variant="outline" size="sm" className={TOUCH} data-focus-key={`ticket-task-add-${ticket.id}`}
@@ -172,8 +172,8 @@ function TaskWork({ ticket, task, gates, showGates, changed }: { ticket: WorkOrd
     {showGates && gates.control(task.slotId, pairsOfTask(task.type))}
     {needsResult(task) && <div className="grid gap-1">
       <Button type="button" className={cn(TOUCH, 'w-fit')} aria-disabled={open || !!gates.running || undefined}
-        onClick={() => { if (!open && !gates.running) setStep('result') }}>Sang bước tiếp theo</Button>
-      {open && <span className="text-[13px] text-muted-foreground">Đóng hết cổng của ngăn {task.slotCode} trước khi sang bước tiếp theo.</span>}
+        onClick={() => { if (!open && !gates.running) setStep('result') }}>Nhập số hộp đã lấy ra</Button>
+      {open && <span className="text-[13px] text-muted-foreground">Đóng hết cổng của ngăn {task.slotCode} trước khi nhập số hộp.</span>}
       {!open && gates.running && <span className="text-[13px] text-muted-foreground">Chờ máy làm xong lệnh đang chạy.</span>}
     </div>}
   </div>
