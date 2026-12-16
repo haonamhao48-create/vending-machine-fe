@@ -306,3 +306,14 @@ test('order report form: the backend (#113) sends the order flat; the page reads
   assert.deepEqual(form.order, { orderCode: 'ORD-20261216-X', status: '', createdAt: '2026-12-15T18:30:51Z', totalAmount: 2000, items: [{ productName: 'Thơm', quantity: 1 }] })
   assert.deepEqual([form.machineCode, form.machineName, form.types.length, form.maxPhotos], ['M1', 'Máy thử', 3, 3])
 })
+
+test('the customer bank account: the backend (#114) sends `bank`, the draft `bankAccount`; the refund goes to the declared account', async () => {
+  const { declaredBank } = await import('../src/admin/customer-reports.ts')
+  const bank = { bankName: 'Vietcombank', accountNumber: '****6789', accountHolder: 'N.V.A', masked: true }
+  assert.deepEqual(declaredBank({ bank }), bank)
+  assert.deepEqual(declaredBank({ bankAccount: bank }), bank)
+  assert.equal(declaredBank({ bank: { bankName: 'MB' } }), null)
+  assert.equal(declaredBank(null), null)
+  const lines = refundAccountLines({ payer: { accountName: 'PAYER', accountNumber: '111', bankId: '970436' }, customerReport: { bank } })
+  assert.deepEqual(lines, { name: 'N.V.A', account: '****6789', bank: 'Vietcombank', fromReport: true })
+})

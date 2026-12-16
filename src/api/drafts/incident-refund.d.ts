@@ -70,7 +70,9 @@ export type CustomerReportDetailV33 = Omit<S['CustomerReportDetailResponse'], 't
   type?: AnyReportType
   resolution?: NonNullable<S['CustomerReportDetailResponse']['resolution']>
   batch?: ReportBatchV33
+  /** Draft name; the backend (#114) sends `bank`. Read with declaredBank(). */
   bankAccount?: ReportBankAccount | null
+  bank?: Partial<ReportBankAccount> | null
   /** The paying payment of the order, when a refund can be recorded from the report. */
   refundablePaymentId?: string | null
   refundedAmount?: number | null
@@ -90,4 +92,4 @@ export interface CheckBatchResult {
 export type BatchV33 = S['ProductBatchResponse']
 export type RefundReasonV33 = NonNullable<S['RefundPaymentRequest']['reason']> | 'WRONG_ITEM' | 'SPOILED_FRUIT'
 /** The candidate's report with the bank account the customer gave (masked number). */
-export type RefundCandidateReportV33 = S['RefundCandidateReportResponse'] & { type?: AnyReportType; bankAccount?: ReportBankAccount | null }
+export type RefundCandidateReportV33 = S['RefundCandidateReportResponse'] & { type?: AnyReportType; bankAccount?: ReportBankAccount | null; bank?: Partial<ReportBankAccount> | null }
