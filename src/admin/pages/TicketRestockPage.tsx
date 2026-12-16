@@ -632,7 +632,7 @@ function PlanLine({ ticketId, line, capacity, changed, remove }: { ticketId: str
   const removal = removalTaskText(line)
   async function save() {
     if (pending) return
-    const problems = validateLine({ slotId: line.slotId ?? '', productId: line.productId ?? '', plannedQuantity: value, emptyColumn: '' }, capacity, emptyColumn ? undefined : limit.freeSpace)
+    const problems = validateLine({ slotId: line.slotId ?? '', productId: line.productId ?? '', plannedQuantity: value, emptyColumn: '', batchId: '' }, capacity, emptyColumn ? undefined : limit.freeSpace)
     if (problems.plannedQuantity) { setError(problems.plannedQuantity); return }
     const body = updateLineBody(line, { plannedQuantity: value, productId: line.productId ?? '', emptyColumn: emptyColumn ? 'true' : '' })
     if (!body) { setError('Số hộp chưa đổi.'); return }

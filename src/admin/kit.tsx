@@ -308,6 +308,8 @@ export function FormSheet({ title, description, submitLabel = 'Lưu', successMes
   }, [failures])
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    // A sheet opened from another sheet ("Nhập lô mới" in "Tạo phiếu") is portalled, but React still bubbles its submit to the outer form.
+    event.stopPropagation()
     if (pending) return
     setPending(true); setMessage('')
     try {
