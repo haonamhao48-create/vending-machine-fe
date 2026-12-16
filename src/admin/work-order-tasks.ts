@@ -200,8 +200,9 @@ export function manualRemoveBody(workOrder: Pick<WorkOrder, 'id' | 'type' | 'leg
 export const needsResult = (task: Pick<WorkOrderTask, 'type' | 'needsResult'>) =>
   task.needsResult ?? (task.type === 'REMOVE_EXPIRED' || task.type === 'REMOVE_DAMAGED' || task.type === 'EMPTY_COLUMN')
 /** A damaged-bowls task waits for "how many must go" before its gates. */
-export const needsInspection = (task: Pick<WorkOrderTask, 'type' | 'status' | 'inspectedCount'>) =>
-  task.type === 'REMOVE_DAMAGED' && task.status === 'OPEN' && typeof task.inspectedCount !== 'number'
+/** Backend #125: a REMOVE_DAMAGED task of a batch taken off sale (reasonHint BATCH_BLOCKED) knows its bowls: no inspection (409 INSPECTION_NOT_NEEDED). */
+export const needsInspection = (task: Pick<WorkOrderTask, 'type' | 'status' | 'inspectedCount'> & { reasonHint?: string | null }) =>
+  task.type === 'REMOVE_DAMAGED' && task.status === 'OPEN' && typeof task.inspectedCount !== 'number' && task.reasonHint !== 'BATCH_BLOCKED'
 
 const parseWhole = (raw: string): number | null => (/^\d{1,3}$/.test(raw.trim()) ? Number(raw.trim()) : null)
 

@@ -327,3 +327,11 @@ test('X1: the page names every column with a gate open', () => {
   assert.equal(openGatesText([]), '')
   assert.equal(openGatesText(['A1', 'B2']), 'Đang mở cổng: ngăn A1, B2. Máy không bán cho tới khi đóng hết cổng; đóng hết mới check-out được.')
 })
+
+test('a batch recall task (REMOVE_DAMAGED, reasonHint BATCH_BLOCKED) has no inspection step (backend #125: 409 INSPECTION_NOT_NEEDED)', async () => {
+  const { needsInspection } = await import('../src/admin/work-order-tasks.ts')
+  const open = { type: 'REMOVE_DAMAGED', status: 'OPEN', inspectedCount: null }
+  assert.equal(needsInspection(open), true)
+  assert.equal(needsInspection({ ...open, reasonHint: 'BATCH_BLOCKED' }), false)
+  assert.equal(needsInspection({ ...open, inspectedCount: 1 }), false)
+})
