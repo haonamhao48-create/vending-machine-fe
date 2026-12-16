@@ -335,3 +335,12 @@ test('a batch recall task (REMOVE_DAMAGED, reasonHint BATCH_BLOCKED) has no insp
   assert.equal(needsInspection({ ...open, reasonHint: 'BATCH_BLOCKED' }), false)
   assert.equal(needsInspection({ ...open, inspectedCount: 1 }), false)
 })
+
+test('check-out refused with HEAD_NOT_READY says to feed a bowl, and does not claim the ticket changed (backend #118)', async () => {
+  const { ticketActionError, isStale, HEAD_NOT_READY_TEXT } = await import('../src/admin/tickets.ts')
+  const { ApiError } = await import('../src/api/client.ts')
+  const error = new ApiError(409, 'HEAD_NOT_READY: no bowl in the selling position of column A', {}, undefined, { code: 'HEAD_NOT_READY' })
+  const shown = ticketActionError(error, 'checkOut', 'detail')
+  assert.equal(shown.message, HEAD_NOT_READY_TEXT)
+  assert.equal(isStale(error, 'checkOut'), false)
+})
