@@ -11,7 +11,7 @@
 // reason of the report type), "Từ chối" takes a reason, "Kiểm tra lô" stops selling the batch and opens the work orders
 // that take its bowls out.
 import { useEffect, useState } from 'react'
-import { ImageOff } from 'lucide-react'
+import { Banknote, ImageOff } from 'lucide-react'
 import { ApiError } from '../../api/client.ts'
 import { customerReportsApi } from '../../api/resources.ts'
 import { safeMediaUrl } from '../../lib/media-url.ts'
@@ -64,31 +64,32 @@ function CustomerReportDetailPage({ reportId }: { reportId: string }) {
   const bank = declaredBank(data)
   return <>
     <PageHead title={`Phản ánh ${data.code ?? ''}`} back={BACK} subtitle={`${reportTypeLabel(data.type)} · máy ${data.machineCode ?? '—'} · gửi lúc ${formatDateTime(data.createdAt)}`}
-      actions={actions.length ? <div className="flex flex-wrap gap-2">
+      status={<Badge domain="customerReport" value={data.status} />}
+      actions={actions.length || refundLink ? <div className="flex flex-wrap gap-2">
+        {/* One filled button: the refund when the customer still waits for their money, otherwise the decision. */}
+        {refundLink && !actions.includes('confirm-refund') && <Button asChild><Link to={refundLink}><Banknote aria-hidden="true" />Ghi nhận hoàn tiền</Link></Button>}
         {actions.includes('review') && <Button type="button" variant="outline" onClick={() => dialog.open('review')}>Nhận xử lý</Button>}
         {actions.includes('confirm-refund') && <Button type="button" onClick={() => dialog.open('confirm-refund')}>Xác nhận hoàn tiền</Button>}
         {actions.includes('check-batch') && <Button type="button" variant="outline" onClick={() => dialog.open('check-batch')}>Kiểm tra lô</Button>}
-        {actions.includes('resolve') && <Button type="button" variant={actions.includes('confirm-refund') ? 'outline' : 'default'} onClick={() => dialog.open('resolve')}>Giải quyết</Button>}
+        {actions.includes('resolve') && <Button type="button" variant={actions.includes('confirm-refund') || refundLink ? 'outline' : 'default'} onClick={() => dialog.open('resolve')}>Giải quyết</Button>}
         {actions.includes('reject') && <Button type="button" variant="destructive-outline" onClick={() => dialog.open('reject')}>Từ chối</Button>}
       </div> : undefined} />
     <section aria-labelledby="report-next" className="mb-5 rounded-xl border bg-muted/40 p-4">
-      <h2 id="report-next" className="mb-1.5! flex flex-wrap items-center gap-2 text-base font-semibold"><Badge domain="customerReport" explain value={data.status} /></h2>
+      <h2 id="report-next" className="mb-1! text-[14px] font-semibold">Bước tiếp theo</h2>
       <p className="text-[14px]">{reportNextStep(data, canManage, canRefund)}</p>
-      {refundLink && !actions.includes('confirm-refund') && <p className="mt-2! text-[14px]"><Link to={refundLink} className={LINK}>Ghi nhận hoàn tiền cho đơn {data.order?.orderCode ?? ''}</Link></p>}
     </section>
     {batchResult && <BatchResult result={batchResult} />}
     <div className="grid gap-x-5 lg:grid-cols-2">
       <section className={PANEL} aria-labelledby="report-info">
         <h2 id="report-info" className={HEADING}>Khách báo</h2>
         <dl className={DL}>
-          <dt>Loại</dt><dd>{reportTypeLabel(data.type)}</dd>
+          {/* Type, machine code and the time sent are in the head. */}
           <dt>Máy</dt><dd>{data.machineName ? `${data.machineName} (${data.machineCode ?? '—'})` : data.machineCode ?? '—'}</dd>
           {data.orderCodeInput && <><dt>Mã đơn</dt><dd className="font-mono text-[13px] break-all">{data.orderCodeInput}</dd></>}
-          <dt>Mô tả</dt><dd className="break-words whitespace-pre-wrap">{data.description?.trim() || '—'}</dd>
+          {data.description?.trim() && <><dt>Mô tả</dt><dd className="break-words whitespace-pre-wrap">{data.description}</dd></>}
           <dt>Liên hệ</dt><dd className="break-words">{contactText(data.contact)}{data.contact?.masked ? <span className="block text-xs text-muted-foreground">Đã che; chỉ quản trị viên xem được đầy đủ.</span> : null}</dd>
           {bank && <><dt>Tài khoản nhận hoàn</dt><dd className="break-words" data-figure="report-bank">{bankAccountText(bank)}
             {bank.masked && <span className="block text-xs text-muted-foreground">Số tài khoản đã che; chỉ người có quyền hoàn tiền xem được đầy đủ.</span>}</dd></>}
-          <dt>Gửi lúc</dt><dd>{formatDateTime(data.createdAt)}</dd>
         </dl>
       </section>
       <section className={PANEL} aria-labelledby="report-check">

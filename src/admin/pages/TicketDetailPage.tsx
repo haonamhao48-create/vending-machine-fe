@@ -72,16 +72,14 @@ function TicketDetailPage({ ticketId }: { ticketId: string }) {
   </>
   const hasActions = nextActions(ticket, viewer).length > 0 || (open && mayNote(ticket, viewer))
   return <>
-    <PageHead title={ticket.title ?? 'Phiếu công việc'} back={BACK} subtitle={`${ticket.code ?? ''} · ${ticketTypeLabel(ticket.type)} · máy ${ticket.machineCode}`}
+    <PageHead title={ticket.title ?? 'Phiếu công việc'} back={BACK} subtitle={`${ticket.code ?? ''} · ${ticketTypeLabel(ticket.type)}`}
+      status={<><Badge domain="ticket" value={ticket.status} /><PriorityText priority={ticket.priority} /></>}
       actions={hasActions ? <span className="flex flex-wrap gap-1.5"><TicketActionButtons ticket={ticket} viewer={viewer} open={action.open} where="detail" />{extra}</span> : undefined} />
     <div className="grid gap-x-5 lg:grid-cols-2">
       <section className={PANEL} aria-labelledby="ticket-info">
         <h2 id="ticket-info" className={HEADING}>Thông tin phiếu</h2>
         <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-[14px] [&_dt]:text-muted-foreground">
-          <dt>Mã phiếu</dt><dd className="font-mono">{ticket.code ?? '—'}</dd>
-          <dt>Trạng thái</dt><dd><Badge domain="ticket" explain value={ticket.status} /></dd>
-          <dt>Loại</dt><dd>{ticketTypeLabel(ticket.type)}</dd>
-          <dt>Ưu tiên</dt><dd><PriorityText priority={ticket.priority} /></dd>
+          {/* Code, type, status and priority are in the head; the history has every time. */}
           <dt>Nguồn</dt><dd>{sourceLabel(ticket.source)}</dd>
           <dt>Người phụ trách</dt><dd>{assigneeText(ticket, viewer)}</dd>
           <dt>Máy</dt><dd>{canMachines && machine
@@ -92,10 +90,9 @@ function TicketDetailPage({ ticketId }: { ticketId: string }) {
             ? <Link to={SCHEDULES_PATH} className={LINK}>{ticket.maintenancePlan.title}</Link>
             : ticket.maintenancePlan.title}{ticket.scheduledFor ? ` · lần ${formatDate(ticket.scheduledFor)}` : ''}</dd></>}
           <dt>Tạo bởi</dt><dd>{creatorText(ticket)} · {formatDateTime(ticket.createdAt)}</dd>
-          <dt>Mô tả</dt><dd className="whitespace-pre-wrap break-words">{ticket.description || '—'}</dd>
+          {ticket.description?.trim() && <><dt>Mô tả</dt><dd className="whitespace-pre-wrap break-words">{ticket.description}</dd></>}
           {ticket.status === 'DONE' && <><dt>Kết quả</dt><dd className="whitespace-pre-wrap break-words">{ticket.resultNote || '—'}<span className="block text-xs text-muted-foreground">{ticket.completedBy?.fullName ?? ''} · {formatDateTime(ticket.checkedOutAt ?? ticket.completedAt)}</span></dd></>}
           {ticket.status === 'CANCELLED' && <><dt>Lý do hủy</dt><dd className="whitespace-pre-wrap break-words">{ticket.cancelReason || '—'}<span className="block text-xs text-muted-foreground">{ticket.cancelledBy?.fullName ?? ''} · {formatDateTime(ticket.cancelledAt)}</span></dd></>}
-          <dt>Cập nhật lúc</dt><dd>{formatDateTime(ticket.updatedAt)}</dd>
         </dl>
       </section>
       <section className={PANEL} aria-labelledby="ticket-progress">
@@ -106,7 +103,7 @@ function TicketDetailPage({ ticketId }: { ticketId: string }) {
           : !events.data ? <Loading label="Đang tải lịch sử phiếu…" rows={3} />
           : <>
             <TicketHistory events={events.data.content} />
-            <Pagination page={events.data.page} totalPages={events.data.totalPages} totalElements={events.data.totalElements} onPage={setHistoryPage} />
+            {events.data.totalPages > 1 && <Pagination page={events.data.page} totalPages={events.data.totalPages} totalElements={events.data.totalElements} onPage={setHistoryPage} />}
           </>}
       </section>
       {/* Backend #93: the per-column tasks (Admin plans them, the assignee works them). */}

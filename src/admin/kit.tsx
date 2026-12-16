@@ -62,11 +62,19 @@ export function Link({ to, children, className, label, onClick, ...rest }: { to:
   return <a {...rest} href={publicPath(to)} className={className} aria-label={label ?? rest['aria-label']} onClick={event => { onClick?.(event); if (!event.defaultPrevented) navigate(event) }}>{children}</a>
 }
 
-export function PageHead({ title, subtitle, actions, back }: { title: string; subtitle?: string; actions?: ReactNode; back?: { to: string; label: string } }) {
+/**
+ * The head of a page. A detail page follows one layout: back link, the object's name with its status right of it
+ * (`status`), one line of key facts (`subtitle`), and every action as a button on the right (`actions`: at most one
+ * filled primary button, the others outline).
+ */
+export function PageHead({ title, subtitle, actions, back, status }: { title: string; subtitle?: ReactNode; actions?: ReactNode; back?: { to: string; label: string }; status?: ReactNode }) {
   return <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
-    <div>
+    <div className="min-w-0">
       {back && <p className="mb-1.5! text-[13px]"><Link to={back.to} className="text-muted-foreground no-underline transition-colors hover:text-foreground max-sm:inline-flex max-sm:min-h-11 max-sm:items-center">← {back.label}</Link></p>}
-      <h1>{title}</h1>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <h1 className="min-w-0 break-words">{title}</h1>
+        {status && <div data-head="status" className="flex flex-wrap items-center gap-1.5">{status}</div>}
+      </div>
       {subtitle && <p className="mt-1! max-w-[70ch] text-muted-foreground">{subtitle}</p>}
     </div>
     {actions && <div className={cn('flex flex-wrap items-center gap-1.5', SMALL_PLAIN_BUTTONS)}>{actions}</div>}
