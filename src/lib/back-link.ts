@@ -39,3 +39,16 @@ export function backLink(fallback: { to: string; label: string }, previous: stri
   const label = screen ? (parts.length > 2 ? screen[1] : screen[0]) : 'Trang trước'
   return { to: previous, label, history: true }
 }
+
+/**
+ * A list screen (no fixed parent) opened from a detail page for one thing, such as Hoàn tiền for one order
+ * (`?orderId=`), the inventory map of one machine or the webhooks of one payment: a back link to that detail page.
+ * Opened from the menu (no query) or directly, a list screen has no back link.
+ */
+export function contextBackLink(current: string, previous: string | undefined): { to: string; label: string; history: true } | undefined {
+  if (!previous || !current.includes('?')) return undefined
+  const parts = pathnameOf(previous).split('/').filter(Boolean)
+  if (parts.length < 3 || pathnameOf(previous) === pathnameOf(current)) return undefined
+  const screen = SCREENS[parts[1] ?? '']
+  return { to: previous, label: screen ? screen[1] : 'Trang trước', history: true }
+}
