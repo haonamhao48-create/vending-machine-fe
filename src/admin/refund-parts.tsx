@@ -6,8 +6,9 @@
 // the opener.
 import { useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { Check, Copy } from 'lucide-react'
 import { toast } from 'sonner'
-import { ordersApi, refundsApi } from '../api/resources.ts'
+import { customerReportsApi, ordersApi, refundsApi } from '../api/resources.ts'
 import type { RefundCandidate, RefundCandidateType, RefundReason } from '../api/resources.ts'
 import { Button } from '../components/ui/button.tsx'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../components/ui/dialog.tsx'
@@ -20,7 +21,7 @@ import { CHECK_FIELDS, describeFormFailure } from './form-error.ts'
 import { ErrorState, useForm } from './kit.tsx'
 import { shortId } from './order-detail.ts'
 import {
-  NO_PAYER, REFUND_NOTE_MAX, REFUND_REASON_HELP, REFUND_REASON_LABELS, REFUND_SUCCESS_TITLE, TRANSFER_REF_MAX, blockedText, defaultReason, refundAccountLines,
+  NO_PAYER, REFUND_NOTE_MAX, REFUND_REASON_HELP, REFUND_REASON_LABELS, REFUND_SUCCESS_TITLE, TRANSFER_REF_MAX, blockedText, declaredBank, defaultReason, refundAccountLines,
   refundActionError, refundBody, refundCase, refundOf, refundSuccessText, reloadsAfter, validateRefund,
 } from './refunds.ts'
 import { useApi } from './useApi.ts'
@@ -74,7 +75,13 @@ export function RefundDialog({ target, close, changed }: { target: RefundTarget;
     ? refundsApi.candidates({ paymentId: target.paymentId, size: 1 }, signal).then(page => page.content?.[0] ? { payer: page.content[0].payer ?? null, customerReport: page.content[0].customerReport ?? null } : null)
     : Promise.resolve({ payer: target.payer, customerReport: target.customerReport ?? null }), `refund-payer|${target.paymentId}|${target.payer === undefined}`)
   const payerSource = target.payer === undefined ? candidate.data : { payer: target.payer, customerReport: target.customerReport ?? null }
-  const payer = payerSource ? refundAccountLines(payerSource) : null
+  // The candidate list masks the account the customer declared; the admin needs all of it to transfer, so read it from
+  // the report itself (GET /customer-reports/{id}, ADMIN only: the same person who records the refund).
+  const listedReport = payerSource?.customerReport
+  const maskedReportId = listedReport?.id && declaredBank(listedReport)?.masked !== false ? listedReport.id : ''
+  const fullReport = useApi(signal => maskedReportId ? customerReportsApi.get(maskedReportId, signal) : Promise.resolve(undefined), `refund-report-bank|${maskedReportId}`)
+  const fullBank = fullReport.data?.id === maskedReportId ? fullReport.data?.bank : undefined
+  const payer = payerSource ? refundAccountLines(fullBank ? { ...payerSource, customerReport: { ...listedReport, bank: fullBank, bankAccount: undefined } } : payerSource) : null
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -112,7 +119,7 @@ export function RefundDialog({ target, close, changed }: { target: RefundTarget;
         <section aria-label="Tài khoản nhận tiền hoàn" className="mb-4">
           <h3 className="mb-1.5! text-[13px] font-medium">Chuyển khoản tới</h3>
           {payer
-            ? <dl className={DL}><dt>Chủ tài khoản</dt><dd className="break-words">{payer.name}</dd><dt>Số tài khoản</dt><dd className="font-mono text-[13px] break-all">{payer.account}</dd><dt>Ngân hàng</dt><dd>{payer.bank}</dd>{payer.fromReport && <><dt>Nguồn</dt><dd className="text-muted-foreground">Khách khai trong phản ánh</dd></>}</dl>
+            ? <dl className={DL}><dt>Chủ tài khoản</dt><dd className="flex items-center gap-1 break-words">{payer.name}<CopyValue value={payer.name} label="chủ tài khoản" /></dd><dt>Số tài khoản</dt><dd className="flex items-center gap-1 font-mono text-[13px] break-all">{payer.account}<CopyValue value={payer.account} label="số tài khoản" /></dd><dt>Ngân hàng</dt><dd>{payer.bank}</dd>{payer.fromReport && <><dt>Nguồn</dt><dd className="text-muted-foreground">Khách khai trong phản ánh</dd></>}</dl>
             : <p className="text-[13px] text-muted-foreground">{payerSource === undefined ? (candidate.data === undefined && !candidate.error ? 'Đang tải tài khoản người trả…' : 'Tài khoản người trả hiện trong danh sách “Cần hoàn tiền”.') : NO_PAYER}</p>}
         </section>
         <fieldset className="mb-3 min-w-0" aria-describedby={form.errors.reason ? `${reasonId}-message` : undefined}>
@@ -160,4 +167,16 @@ export function RefundDialog({ target, close, changed }: { target: RefundTarget;
       </form>
     </DialogContent>
   </Dialog>
+}
+
+/** Copies one line of the transfer target (account number, holder) for the banking app; hidden when there is nothing to copy. */
+function CopyValue({ value, label }: { value: string; label: string }) {
+  const [copied, setCopied] = useState(false)
+  if (!value || value === '—' || value.includes('*')) return null
+  async function copy() {
+    try { await navigator.clipboard.writeText(value); setCopied(true); setTimeout(() => setCopied(false), 1500) } catch { toast.error(`Không sao chép được ${label}.`) }
+  }
+  return <Button type="button" variant="ghost" size="icon" className="size-7 shrink-0 max-sm:size-11" onClick={copy} aria-label={copied ? `Đã sao chép ${label}` : `Sao chép ${label}`}>
+    {copied ? <Check aria-hidden="true" className="size-3.5" /> : <Copy aria-hidden="true" className="size-3.5" />}
+  </Button>
 }
