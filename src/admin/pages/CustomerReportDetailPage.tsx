@@ -81,7 +81,7 @@ function CustomerReportDetailPage({ reportId }: { reportId: string }) {
         <dl className={DL}>
           <dt>Loại</dt><dd>{reportTypeLabel(data.type)}</dd>
           <dt>Máy</dt><dd>{data.machineName ? `${data.machineName} (${data.machineCode ?? '—'})` : data.machineCode ?? '—'}</dd>
-          <dt>Mã đơn khách nhập</dt><dd className="font-mono text-[13px] break-all">{data.orderCodeInput || '—'}</dd>
+          <dt>Mã đơn</dt><dd className="font-mono text-[13px] break-all">{data.orderCodeInput || '—'}</dd>
           <dt>Mô tả</dt><dd className="break-words whitespace-pre-wrap">{data.description?.trim() || '—'}</dd>
           <dt>Liên hệ</dt><dd className="break-words">{contactText(data.contact)}{data.contact?.masked ? <span className="block text-xs text-muted-foreground">Đã che; chỉ quản trị viên xem được đầy đủ.</span> : null}</dd>
           {data.bankAccount && <><dt>Tài khoản nhận hoàn</dt><dd className="break-words" data-figure="report-bank">{bankAccountText(data.bankAccount)}
