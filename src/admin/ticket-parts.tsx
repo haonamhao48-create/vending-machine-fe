@@ -19,6 +19,8 @@ import { ConfirmDialog, FormSheet, Link, useForm } from './kit.tsx'
 import { alertHeadline } from './alerts.ts'
 import { useMachineOptions, useProductOptions, useStaffOptions } from './options.ts'
 import { StaffCombobox } from './staff-combobox.tsx'
+import { parseBoxCount } from './inventory-load.ts'
+import { LineSupply } from './line-supply.tsx'
 import { EMPTY_COLUMN_LABEL, NEW_LINE, manualRestockLines, planConflictText, restockPath, suggestedProductOf, suggestionText } from './restock.ts'
 import type { LineValues } from './restock.ts'
 import { errorMessage, useApi } from './useApi.ts'
@@ -338,7 +340,7 @@ function createError(error: unknown): unknown {
 }
 
 /** What the restock suggestions would plan for a machine (RESTOCK_PLAN), shown before creating from them. */
-function SuggestionPreview({ machineId }: { machineId: string }) {
+function SuggestionPreview({ machineId, toManual }: { machineId: string; toManual: (lines: LineValues[]) => void }) {
   const state = useApi(signal => machineId ? restockApi.suggestions(machineId, signal) : Promise.resolve(undefined), `suggestions|${machineId}`)
   if (!machineId) return <p className="mb-4 text-[13px] text-muted-foreground">Chọn máy để xem gợi ý nạp hàng.</p>
   if (state.error && !state.data) return <p role="alert" className="mb-4 text-[13px] text-destructive">Không tải được gợi ý nạp hàng: {errorMessage(state.error)}</p>
@@ -348,7 +350,11 @@ function SuggestionPreview({ machineId }: { machineId: string }) {
   return <div className="mb-4 grid gap-1.5 rounded-lg border bg-muted/40 px-3.5 py-2.5 text-[13px]" role="status">
     <p className="font-medium">Gợi ý nạp hàng của máy {state.data.machineCode}</p>
     {planned.length
-      ? <ul className="grid gap-1">{planned.map(slot => <li key={slot.slotId}>{suggestionText(slot)}</li>)}</ul>
+      ? <ul className="grid gap-1.5">{planned.map(slot => <li key={slot.slotId} className="grid gap-1">{suggestionText(slot)}
+        {/* The server loads the first expiring batch; when it is short, plan by hand to pick another one. */}
+        <LineSupply productId={suggestedProductOf(slot)?.id ?? ''} productName={suggestedProductOf(slot)?.name} quantity={slot.suggestedLoadQuantity ?? 0}
+          manual={() => toManual(planned.map(row => ({ ...NEW_LINE, slotId: row.slotId ?? '', productId: suggestedProductOf(row)?.id ?? '', plannedQuantity: String(row.suggestedLoadQuantity ?? ''), emptyColumn: row.suggestedAction === 'EMPTY_THEN_LOAD' ? 'true' : '' })))} />
+      </li>)}</ul>
       : <p className="text-muted-foreground">Không có ngăn nào cần nạp: các ngăn còn trên {state.data.lowStockThreshold ?? 2} hộp bán được, đã đầy, hoặc chưa biết sản phẩm (ngăn trống chưa từng nạp). Tạo phiếu sẽ bị từ chối; chọn “Tự chọn ngăn và sản phẩm” ở trên để tự lập kế hoạch.</p>}
   </div>
 }
@@ -417,7 +423,7 @@ export function CreateTicketSheet({ initial = NEW_TICKET, alertId, close, create
           <span><span className="font-medium">{label}</span><span className="block text-[13px] text-muted-foreground">{help}</span></span>
         </label>)}
     </fieldset>}
-    {fromSuggestions && <SuggestionPreview machineId={values.machineId} />}
+    {fromSuggestions && <SuggestionPreview machineId={values.machineId} toManual={rows => { setPlanMode('manual'); setLines(rows) }} />}
     {manualPlan && (values.machineId
       ? <RestockRows machineId={values.machineId} lines={lines} setLines={setLines} onSlots={setMachineSlots} />
       : <p className="mb-4 text-[13px] text-muted-foreground">Chọn máy để lập các dòng nạp.</p>)}
@@ -462,7 +468,7 @@ function RestockRows({ machineId, lines, setLines, onSlots }: { machineId: strin
           <option value="">Chọn ngăn</option>
           {usable.map(slot => <option key={slot.id} value={slot.id}>Ngăn {slot.slotCode} ({slot.capacity} hộp)</option>)}
         </NativeSelect>
-        <NativeSelect aria-label={`Sản phẩm của dòng nạp ${index + 1}`} value={line.productId} className="max-sm:h-11 max-sm:text-base" onChange={event => set(index, { productId: event.target.value })}>
+        <NativeSelect aria-label={`Sản phẩm của dòng nạp ${index + 1}`} value={line.productId} className="max-sm:h-11 max-sm:text-base" onChange={event => set(index, { productId: event.target.value, batchId: '' })}>
           <option value="">Chọn sản phẩm</option>
           {products.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
         </NativeSelect>
@@ -474,6 +480,8 @@ function RestockRows({ machineId, lines, setLines, onSlots }: { machineId: strin
             onChange={event => set(index, { emptyColumn: event.target.checked ? 'true' : '' })} />
           {EMPTY_COLUMN_LABEL} (nạp được tới sức chứa của ngăn)
         </label>
+        <LineSupply productId={line.productId} productName={products.find(option => option.value === line.productId)?.label.replace(/ \([^)]*\)$/, '')} quantity={parseBoxCount(line.plannedQuantity)}
+          batchId={line.batchId} choose={batchId => set(index, { batchId })} reduce={quantity => set(index, { plannedQuantity: String(quantity) })} />
       </div>
     })}
     <Button type="button" variant="outline" size="sm" className="justify-self-start max-sm:h-11" disabled={lines.length >= 50}

@@ -342,8 +342,9 @@ export function linkedAttention<T extends Pick<LinkedMaintenanceCommand, 'status
 
 export const PLAN_LINE_MAX = 1000
 /** `emptyColumn` ('true' or ''): L7 / BE #146, empty the column in this work order (EMPTY_COLUMN task) and plan up to its capacity. */
-export interface LineValues { slotId: string; productId: string; plannedQuantity: string; emptyColumn: string; [key: string]: string }
-export const NEW_LINE: LineValues = { slotId: '', productId: '', plannedQuantity: '', emptyColumn: '' }
+/** `batchId`: the batch chosen in "Tạo phiếu" when the first expiring one has too few boxes; '' lets the server choose (FEFO). */
+export interface LineValues { slotId: string; productId: string; plannedQuantity: string; emptyColumn: string; batchId: string; [key: string]: string }
+export const NEW_LINE: LineValues = { slotId: '', productId: '', plannedQuantity: '', emptyColumn: '', batchId: '' }
 /** Label and help of the "Xả cả cột" choice of a restock line. */
 export const EMPTY_COLUMN_LABEL = 'Xả cả cột trước khi nạp'
 export const EMPTY_COLUMN_HINT = 'Thêm việc “Xả cả cột” cho ngăn này vào phiếu: nhân viên lấy hết hộp đang có ra rồi nạp, nên số hộp dự kiến được tới sức chứa của ngăn.'
@@ -411,6 +412,7 @@ export const freeSpaceOf = (line: Pick<RestockLine, 'slotStock'>) => (line.slotS
 export function lineInputBody(values: LineValues): RestockLineInput {
   const body: RestockLineInput = { slotId: values.slotId, productId: values.productId, plannedQuantity: parseBoxCount(values.plannedQuantity) ?? 0 }
   if (values.emptyColumn === 'true') body.emptyColumn = true
+  if (values.batchId) body.batchId = values.batchId
   return body
 }
 /** Body of PATCH .../restock-lines/{lineId}: only what changed; undefined when nothing did. */
@@ -469,4 +471,25 @@ export function describePlanError(error: unknown): { error: unknown; stale: bool
   if (error.status === 409) return { error: new ApiError(409, (code && PLAN_CONFLICTS[code]) || 'Kế hoạch vừa thay đổi ở nơi khác. Trang đã tải lại; kiểm tra rồi thử lại.'), stale: true }
   if (error.status === 404) return { error: new ApiError(404, 'Không tìm thấy dòng hoặc phiếu này nữa. Trang đã tải lại.'), stale: true }
   return { error, stale: false }
+}
+
+// ---- ko 16/12/2026: is there a batch with enough boxes for a restock line, before the work order is made
+
+export interface SupplyBatch { id: string; code: string; expiresAt?: string; remaining: number }
+/**
+ * The batch a line will load from and whether it covers the planned boxes. Usable batches: not expired, not stopped from
+ * sale, boxes left in the warehouse; the server's default is the first to expire (FEFO), `chosenId` overrides it.
+ * `better` is another usable batch that alone covers the line (when the chosen one does not).
+ */
+export interface LineSupply { batch?: SupplyBatch; short: number; better?: SupplyBatch }
+export function lineSupply(stock: readonly { batchId?: string; batchCode?: string; expiresAt?: string; expired?: boolean; saleBlocked?: boolean; remaining?: number }[], quantity: number | undefined, chosenId = ''): LineSupply {
+  const usable = stock
+    .filter(row => row.batchId && !row.expired && !row.saleBlocked && (row.remaining ?? 0) > 0)
+    .map(row => ({ id: row.batchId!, code: row.batchCode ?? row.batchId!, expiresAt: row.expiresAt, remaining: row.remaining ?? 0 }))
+    .sort((a, b) => (a.expiresAt ?? '').localeCompare(b.expiresAt ?? ''))
+  const batch = (chosenId && usable.find(row => row.id === chosenId)) || usable[0]
+  const want = quantity ?? 0
+  const short = batch ? Math.max(0, want - batch.remaining) : want
+  const better = short > 0 ? usable.find(row => row.id !== batch?.id && row.remaining >= want) : undefined
+  return { batch, short, better }
 }
