@@ -263,7 +263,7 @@ export function payerLines(payer: RefundCandidate['payer'] | null): { name: stri
  * Đợt 3 (ĐX-7): where to transfer. The account the customer gave in an order report wins (they asked for the refund
  * there); otherwise the payer account of the verified webhook.
  */
-export function refundAccountLines(row: Pick<RefundCandidate, 'payer' | 'customerReport'>): { name: string; account: string; bank: string; fromReport: boolean } | null {
+export function refundAccountLines(row: { payer?: RefundCandidate['payer'] | null; customerReport?: RefundCandidate['customerReport'] | null }): { name: string; account: string; bank: string; fromReport: boolean } | null {
   const declared = declaredBank(row.customerReport)
   if (declared) {
     return { name: declared.accountHolder?.trim() || '—', account: declared.accountNumber?.trim() || '—', bank: declared.bankName?.trim() || '—', fromReport: true }

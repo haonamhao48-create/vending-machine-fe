@@ -33,6 +33,7 @@ import { ticketPath } from '../tickets.ts'
 import { useApi } from '../useApi.ts'
 import { useSession } from '../useSession.ts'
 
+const BATCH_REASON_MAX = 255
 const BACK = { to: CUSTOMER_REPORTS_PATH, label: 'Danh sách phản ánh' }
 const DL = 'grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-[14px] [&_dt]:text-muted-foreground'
 type Decision = 'review' | 'resolve' | 'reject' | 'confirm-refund' | 'check-batch'
@@ -190,14 +191,21 @@ function ConfirmRefundDialog({ report, close, done }: { report: CustomerReportDe
 
 /** KM-05 step 5: the batch stops selling; one work order per machine holding its bowls takes them out. */
 function CheckBatchDialog({ report, close, done }: { report: CustomerReportDetail; close: () => void; done: (result?: CheckBatchResult) => void }) {
-  return <ConfirmDialog title={`Kiểm tra lô ${report.batch?.batchCode ?? ''}?`} confirmLabel="Tạm ngừng bán lô" danger close={close} successDescription={null}
-    message={<>Kiosk ngừng bán mọi hộp của lô <strong>{report.batch?.batchCode}</strong> ({report.batch?.productName}). Hệ thống tạo phiếu cho nhân viên ra máy “Mở tất cả” lấy hộp cùng lô rồi check-out. Mở bán lại ở màn Lô hàng khi đã kiểm tra xong.</>}
-    onConfirm={async () => {
-      try { done(await customerReportsApi.checkBatch(report.id ?? '')) } catch (error) {
+  const form = useForm({ reason: `Khách báo trái cây hư (${report.code ?? ''})` })
+  return <FormDialog title={`Tạm ngừng bán lô ${report.batch?.batchCode ?? ''}?`} submitLabel="Tạm ngừng bán lô" danger close={close} onFieldErrors={form.setErrors}
+    onSubmit={async () => {
+      const reason = form.values.reason.trim()
+      if (!reason) throw new ValidationError({ reason: 'Nhập lý do tạm ngừng bán.' })
+      try { done(await customerReportsApi.checkBatch(report.id ?? '', { reason })) } catch (error) {
         if (error instanceof ApiError && error.status === 409) done()
         throw reportActionError(error)
       }
-    }} />
+    }}>
+    <p className="mb-3! text-[14px]">Kiosk ngừng bán mọi hộp của lô <strong>{report.batch?.batchCode}</strong> ({report.batch?.productName}) và tạo phiếu cho nhân viên lấy các hộp này ra khỏi máy. Mở bán lại ở màn Lô hàng khi đã kiểm tra xong.</p>
+    <FormField label="Lý do" required error={form.errors.reason}>
+      <Textarea value={form.values.reason} maxLength={BATCH_REASON_MAX} onChange={event => form.set('reason')(event.target.value)} />
+    </FormField>
+  </FormDialog>
 }
 
 /** What "Kiểm tra lô" did, kept on the page: the batch is off sale and the work orders to take its bowls out. */
@@ -206,7 +214,7 @@ function BatchResult({ result }: { result: CheckBatchResult }) {
     <h2 id="batch-result" className="mb-1! text-base font-semibold">Lô {result.batch.batchCode} đã tạm ngừng bán</h2>
     <p>{result.workOrders.length ? 'Đã tạo phiếu lấy hộp cùng lô ra khỏi máy:' : 'Không máy nào còn hộp của lô này.'}</p>
     {!!result.workOrders.length && <ul className="mt-1 grid gap-0.5">{result.workOrders.map(order => <li key={order.id}>
-      <Link to={ticketPath(order.id)} className={LINK}>{order.code}</Link> · máy {order.machineCode} · {order.bowls} hộp</li>)}</ul>}
+      <Link to={ticketPath(order.id)} className={LINK}>{order.code}</Link> · máy {order.machineCode}{order.slotCodes?.length ? ` · ngăn ${order.slotCodes.join(', ')}` : ''}{order.bowls ? ` · ${order.bowls} hộp` : ''}</li>)}</ul>}
   </section>
 }
 

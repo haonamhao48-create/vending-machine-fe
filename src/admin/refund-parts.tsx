@@ -20,7 +20,7 @@ import { CHECK_FIELDS, describeFormFailure } from './form-error.ts'
 import { ErrorState, useForm } from './kit.tsx'
 import { shortId } from './order-detail.ts'
 import {
-  NO_PAYER, REFUND_NOTE_MAX, REFUND_REASON_HELP, REFUND_REASON_LABELS, REFUND_SUCCESS_TITLE, TRANSFER_REF_MAX, blockedText, defaultReason, payerLines,
+  NO_PAYER, REFUND_NOTE_MAX, REFUND_REASON_HELP, REFUND_REASON_LABELS, REFUND_SUCCESS_TITLE, TRANSFER_REF_MAX, blockedText, defaultReason, refundAccountLines,
   refundActionError, refundBody, refundCase, refundOf, refundSuccessText, reloadsAfter, validateRefund,
 } from './refunds.ts'
 import { useApi } from './useApi.ts'
@@ -31,6 +31,8 @@ export interface RefundTarget {
   /** From "Cần hoàn tiền": the case the server listed and the account to transfer to. */
   candidateType?: RefundCandidateType
   payer?: RefundCandidate['payer'] | null
+  /** The customer report of the candidate: the account the customer declared wins over the payer's. */
+  customerReport?: RefundCandidate['customerReport'] | null
   /** INCIDENT work order that receives a note about the refund (a candidate's relatedWorkOrder, or a deep link). */
   workOrder?: { id: string; code?: string }
 }
@@ -69,10 +71,10 @@ export function RefundDialog({ target, close, changed }: { target: RefundTarget;
   // Opened from an order or a payment (not from "Cần hoàn tiền"): the payer's account comes from the candidate of this
   // payment (GET /refunds/candidates?paymentId), so the transfer target is in the dialog too.
   const candidate = useApi(signal => target.payer === undefined
-    ? refundsApi.candidates({ paymentId: target.paymentId, size: 1 }, signal).then(page => page.content?.[0]?.payer ?? null)
-    : Promise.resolve(target.payer), `refund-payer|${target.paymentId}|${target.payer === undefined}`)
-  const payerSource = target.payer === undefined ? candidate.data : target.payer
-  const payer = payerLines(payerSource ?? null)
+    ? refundsApi.candidates({ paymentId: target.paymentId, size: 1 }, signal).then(page => page.content?.[0] ? { payer: page.content[0].payer ?? null, customerReport: page.content[0].customerReport ?? null } : null)
+    : Promise.resolve({ payer: target.payer, customerReport: target.customerReport ?? null }), `refund-payer|${target.paymentId}|${target.payer === undefined}`)
+  const payerSource = target.payer === undefined ? candidate.data : { payer: target.payer, customerReport: target.customerReport ?? null }
+  const payer = payerSource ? refundAccountLines(payerSource) : null
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -110,7 +112,7 @@ export function RefundDialog({ target, close, changed }: { target: RefundTarget;
         <section aria-label="Tài khoản nhận tiền hoàn" className="mb-4">
           <h3 className="mb-1.5! text-[13px] font-medium">Chuyển khoản tới</h3>
           {payer
-            ? <dl className={DL}><dt>Chủ tài khoản</dt><dd className="break-words">{payer.name}</dd><dt>Số tài khoản</dt><dd className="font-mono text-[13px] break-all">{payer.account}</dd><dt>Ngân hàng</dt><dd>{payer.bank}</dd></dl>
+            ? <dl className={DL}><dt>Chủ tài khoản</dt><dd className="break-words">{payer.name}</dd><dt>Số tài khoản</dt><dd className="font-mono text-[13px] break-all">{payer.account}</dd><dt>Ngân hàng</dt><dd>{payer.bank}</dd>{payer.fromReport && <><dt>Nguồn</dt><dd className="text-muted-foreground">Khách khai trong phản ánh</dd></>}</dl>
             : <p className="text-[13px] text-muted-foreground">{payerSource === undefined ? (candidate.data === undefined && !candidate.error ? 'Đang tải tài khoản người trả…' : 'Tài khoản người trả hiện trong danh sách “Cần hoàn tiền”.') : NO_PAYER}</p>}
         </section>
         <fieldset className="mb-3 min-w-0" aria-describedby={form.errors.reason ? `${reasonId}-message` : undefined}>
