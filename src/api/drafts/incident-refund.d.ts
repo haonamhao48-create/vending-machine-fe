@@ -83,9 +83,12 @@ export interface ConfirmRefundBody { transferReference: string; note?: string | 
 /** POST /customer-reports/{id}/reject: SPAM or DUPLICATE; the note is required (issue #114, 400 without it). */
 export interface RejectReportBody { resolution: 'SPAM' | 'DUPLICATE'; note?: string | null }
 /** POST /customer-reports/{id}/check-batch: the batch stops selling, one work order per machine holding its bowls. */
+/** Body of POST /customer-reports/{id}/check-batch (backend #114): why the batch goes off sale, required. */
+export interface CheckBatchBody { reason: string }
 export interface CheckBatchResult {
   batch: { id: string; batchCode: string; saleBlocked: true }
-  workOrders: { id: string; code: string; machineCode: string; bowls: number }[]
+  /** Backend #114 names the columns (slotCodes); the mock also counts the bowls. */
+  workOrders: { id: string; code: string; machineId?: string; machineCode: string; slotCodes?: string[]; bowls?: number }[]
 }
 
 /** Product batch as the backend returns it (issue #114: saleBlocked, saleBlockedAt, saleBlockReason are in the contract). */

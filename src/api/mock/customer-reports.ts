@@ -595,11 +595,14 @@ function confirmRefund(ctx: HandlerContext): Reply {
 /** ĐX-7 "Kiểm tra lô": the batch off sale, one INCIDENT work order per machine still holding its bowls. */
 function checkBatch(ctx: HandlerContext): Reply {
   const { store, now } = ctx
+  const form = new Form(ctx.body, ['reason'])
+  const reason = form.text('reason', 255)
+  form.done()
   const report = findReport(ctx)
   const batch = report.batchCode ? store.batches.find(candidate => candidate.batchCode === report.batchCode) : undefined
   if (!batch) throw conflict('REPORT_HAS_NO_BATCH: the report has no batch to check')
   if (batch.saleBlocked) throw conflict('BATCH_ALREADY_BLOCKED: the batch is already off sale')
-  Object.assign(batch, { saleBlocked: true, saleBlockedAt: iso(now), saleBlockReason: `Kiểm tra lô từ phản ánh ${report.code}` })
+  Object.assign(batch, { saleBlocked: true, saleBlockedAt: iso(now), saleBlockReason: reason })
   const present = store.items.filter(item => item.batchId === batch.id && ['AVAILABLE', 'RESERVED', 'EXPIRED', 'DISPENSE_FAILED'].includes(item.status))
   const machines = [...new Set(present.map(item => item.machineId))]
   const workOrders = machines.map(machineId => {
@@ -609,7 +612,8 @@ function checkBatch(ctx: HandlerContext): Reply {
       type: 'INCIDENT', source: 'CUSTOMER_REPORT', machineId, title: `[${report.code}] Lấy ${bowls} hộp lô ${batch.batchCode}`, priority: 'HIGH', dueAt: iso(now + DAY), createdById: ctx.user!.id,
       description: `Lô ${batch.batchCode} tạm ngừng bán (phản ánh trái cây hư). "Mở tất cả", lấy hết hộp của lô (lý do Hỏng), "Đóng tất cả", rồi check-out.`, linkedReports: [linkedView(report)],
     }, now)
-    return { id: order.id, code: order.code, machineCode: machine?.code ?? '', bowls }
+    const slotCodes = [...new Set(present.filter(item => item.machineId === machineId).map(item => store.slots.find(slot => slot.id === item.slotId)?.slotCode).filter(code => code !== undefined) as string[])]
+    return { id: order.id, code: order.code, machineId, machineCode: machine?.code ?? '', slotCodes, bowls }
   })
   return ok({ batch: { id: batch.id, batchCode: batch.batchCode, saleBlocked: true }, workOrders })
 }

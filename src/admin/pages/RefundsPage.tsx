@@ -123,7 +123,7 @@ function PayerCell({ payer }: { payer: RefundCandidate['payer'] | null }) {
 
 function recordTarget(row: RefundCandidate): RefundTarget {
   return {
-    orderId: row.order!.id!, paymentId: row.paymentId!, orderCode: row.order!.orderCode, candidateType: row.type, payer: row.payer ?? null,
+    orderId: row.order!.id!, paymentId: row.paymentId!, orderCode: row.order!.orderCode, candidateType: row.type, payer: row.payer ?? null, customerReport: row.customerReport ?? null,
     workOrder: row.relatedWorkOrder?.id ? { id: row.relatedWorkOrder.id, code: row.relatedWorkOrder.code } : undefined,
   }
 }

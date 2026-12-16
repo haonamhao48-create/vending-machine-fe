@@ -7,7 +7,7 @@ import type { RestockLineInputV, RestockLineV, RestockViewV, TaskInspectionBody,
 import type { components, operations } from './schema'
 import type { CheckInInput, CheckOutInput, CheckOutResponse, WorkLog, WorkOrderFlow, WorkOrderFlowEvent, WorkOrderStatusRead } from './drafts/work-order-flow'
 import type {
-  AnyReportType, BatchV33, CheckBatchResult, ConfirmRefundBody, CustomerReportDetailV33, KioskReportLinkV33, MachineReportForm, OrderReportForm, OrderReportSubmitted,
+  AnyReportType, BatchV33, CheckBatchBody, CheckBatchResult, ConfirmRefundBody, CustomerReportDetailV33, KioskReportLinkV33, MachineReportForm, OrderReportForm, OrderReportSubmitted,
   RefundCandidateReportV33, RefundReasonV33, RejectReportBody,
 } from './drafts/incident-refund'
 import type {
@@ -581,7 +581,8 @@ export const customerReportsApi = {
    */
   confirmRefund: (reportId: string, body: ConfirmRefundBody) => api.post<CustomerReportDetail>(`/customer-reports/${id(reportId)}/confirm-refund`, body),
   /** Đợt 3: the batch of the report stops selling, and a work order takes its bowls out of each machine holding them. */
-  checkBatch: (reportId: string) => api.post<CheckBatchResult>(`/customer-reports/${id(reportId)}/check-batch`),
+  /** Backend #114: the reason is required (no body: 415, blank: 400). */
+  checkBatch: (reportId: string, body: CheckBatchBody) => api.post<CheckBatchResult>(`/customer-reports/${id(reportId)}/check-batch`, body),
 }
 
 // Dashboard and sales reports (backend #76, docs/reports.md). Every figure is computed by the server; the web only
