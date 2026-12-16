@@ -296,3 +296,13 @@ test('BE #134 (X6c): resolve of a failed paid order is 409 REFUND_REQUIRED, expl
   const { reportActionError, REPORT_REFUND_REQUIRED } = await import('../src/admin/customer-reports.ts')
   assert.equal(reportActionError(new Err(409, 'REFUND_REQUIRED: the order failed to dispense and is paid')).message, REPORT_REFUND_REQUIRED)
 })
+
+test('order report form: the backend (#113) sends the order flat; the page reads it nested (it went blank on .items)', async () => {
+  const flat = { kind: 'ORDER', machineName: 'Máy thử', machineCode: 'M1', orderCode: 'ORD-20261216-X', productName: 'Thơm', amount: 2000,
+    purchasedAt: '2026-12-15T18:30:51Z', expiresAt: '2026-12-22T18:30:51Z', types: ['PAID_NOT_RECEIVED', 'WRONG_ITEM', 'SPOILED_FRUIT'],
+    requiredFields: {}, consentText: 'x', maxPhotos: 3, maxPhotoBytes: 2097152 }
+  configureClient({ baseUrl: '', getToken: () => null, onUnauthorized: () => {}, fetcher: async () => new Response(JSON.stringify({ data: flat }), { status: 200, headers: { 'Content-Type': 'application/json' } }) })
+  const form = await publicReportsApi.orderForm('mZqjmDL2Hbi07cm4AeJK7g')
+  assert.deepEqual(form.order, { orderCode: 'ORD-20261216-X', status: '', createdAt: '2026-12-15T18:30:51Z', totalAmount: 2000, items: [{ productName: 'Thơm', quantity: 1 }] })
+  assert.deepEqual([form.machineCode, form.machineName, form.types.length, form.maxPhotos], ['M1', 'Máy thử', 3, 3])
+})

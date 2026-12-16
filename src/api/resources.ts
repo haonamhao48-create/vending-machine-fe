@@ -523,6 +523,21 @@ export type ReportSubmitted = S['ReportSubmittedResponse']
 export type PublicReportBody = Omit<S['PublicReportRequest'], 'type'> & { type: ReportType }
 export type ReportLink = KioskReportLinkV33
 
+/** One order report form, whether the order comes nested (draft, mock) or flat (backend #113). */
+export function orderReportForm(data: OrderReportForm | S['OrderReportFormResponse']): OrderReportForm {
+  if ('order' in data && data.order) return data
+  const flat = data as S['OrderReportFormResponse']
+  return {
+    kind: 'ORDER', machineCode: flat.machineCode ?? '', machineName: flat.machineName ?? null,
+    order: {
+      orderCode: flat.orderCode ?? '', status: '', createdAt: flat.purchasedAt ?? '', totalAmount: flat.amount ?? 0,
+      items: flat.productName ? [{ productName: flat.productName, quantity: 1 }] : [],
+    },
+    expiresAt: flat.expiresAt ?? '', types: (flat.types ?? []).filter((type): type is OrderReportForm['types'][number] => type === 'PAID_NOT_RECEIVED' || type === 'WRONG_ITEM' || type === 'SPOILED_FRUIT'),
+    maxPhotos: flat.maxPhotos ?? 3, maxPhotoBytes: flat.maxPhotoBytes ?? 2 * 1024 * 1024,
+  }
+}
+
 export const publicReportsApi = {
   /** Machine name and code, report types and photo limits; 404 for an unknown or rotated token (or INACTIVE machine). */
   form: (reportToken: string, signal?: AbortSignal) => request<ReportForm>('GET', `/public/report-forms/${id(reportToken)}`, { auth: false, signal }),
@@ -530,7 +545,9 @@ export const publicReportsApi = {
   submit: (reportToken: string, form: FormData, signal?: AbortSignal) =>
     request<ReportSubmitted>('POST', `/public/report-forms/${id(reportToken)}/reports`, { body: form, auth: false, signal, timeoutMs: 60_000 }),
   /** Đợt 3 (ĐX-6) Form 1: the order of the link, read-only; 404 unknown token, 410 after the 7 days. */
-  orderForm: (orderToken: string, signal?: AbortSignal) => request<OrderReportForm>('GET', `/public/order-reports/${id(orderToken)}`, { auth: false, signal }),
+  /** The backend (#113) sends the order flat (orderCode, productName, amount, purchasedAt): read into the page's shape. */
+  orderForm: (orderToken: string, signal?: AbortSignal) =>
+    request<OrderReportForm | S['OrderReportFormResponse']>('GET', `/public/order-reports/${id(orderToken)}`, { auth: false, signal }).then(orderReportForm),
   /** multipart like `submit` (part `report` = OrderReportBody); 201, `appended` when added to the order's open report. */
   orderSubmit: (orderToken: string, form: FormData, signal?: AbortSignal) =>
     request<OrderReportSubmitted>('POST', `/public/order-reports/${id(orderToken)}/reports`, { body: form, auth: false, signal, timeoutMs: 60_000 }),
