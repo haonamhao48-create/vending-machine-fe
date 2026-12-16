@@ -42,13 +42,34 @@ const pathOf = (to: string) => new URL(to, 'https://web.invalid').pathname
 /** Whether moving from `fromPath` to `to` leaves the screen (and so must ask the guard). */
 export function leavesScreen(fromPath: string, to: string): boolean { return pathOf(to) !== fromPath }
 
+/**
+ * In-app history: every entry this app pushes carries its depth (`fvDepth`) and the path it was opened from (`fvFrom`),
+ * so a page's back link can return to the screen the user actually came from instead of a fixed parent list.
+ */
+interface EntryState { fvDepth: number; fvFrom?: string }
+function entryState(): EntryState {
+  const state = typeof window === 'undefined' ? null : window.history.state as Partial<EntryState> | null
+  return { fvDepth: typeof state?.fvDepth === 'number' ? state.fvDepth : 0, fvFrom: typeof state?.fvFrom === 'string' ? state.fvFrom : undefined }
+}
+/** The app path of the in-app page this one was opened from, or undefined on the first page of the tab. */
+export function previousPath(): string | undefined {
+  const state = entryState()
+  return state.fvDepth > 0 && state.fvFrom ? appPath(state.fvFrom) : undefined
+}
+/** Back one step in the browser history: only when the previous entry is a page of this app. */
+export function goBack(): boolean {
+  if (!previousPath()) return false
+  window.history.back()
+  return true
+}
+
 let lastPath = typeof window === 'undefined' ? '/' : window.location.pathname
 let lastUrl = typeof window === 'undefined' ? '/' : window.location.pathname + window.location.search
 function onPopState() {
   const changed = window.location.pathname !== lastPath
   // Back/forward cannot be cancelled: when the guard says stay, put the screen's URL back. Limitation: this pushes a new
   // entry, so the entry the user went back to stays in history and "forward" history beyond it is lost.
-  if (changed && !confirmLeave()) { window.history.pushState(null, '', lastUrl); return }
+  if (changed && !confirmLeave()) { window.history.pushState({ fvDepth: entryState().fvDepth + 1, fvFrom: window.location.pathname + window.location.search }, '', lastUrl); return }
   lastPath = window.location.pathname
   lastUrl = rawSnapshot()
   if (changed) withTransition(emit, 'back'); else emit()
@@ -65,7 +86,9 @@ export function navigate(path: string, { replace = false, force = false }: { rep
   const to = publicPath(path)
   if (to === rawSnapshot()) return
   if (!force && leavesScreen(window.location.pathname, to) && !confirmLeave()) return
-  window.history[replace ? 'replaceState' : 'pushState'](null, '', to)
+  const here = entryState()
+  if (replace) window.history.replaceState(here, '', to)
+  else window.history.pushState({ fvDepth: here.fvDepth + 1, fvFrom: rawSnapshot() } satisfies EntryState, '', to)
   // Filters and redirects replace the entry in place: no page animation for those.
   const changed = window.location.pathname !== lastPath
   lastPath = window.location.pathname

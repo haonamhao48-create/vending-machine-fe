@@ -16,7 +16,8 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../components
 import { Skeleton } from '../components/ui/skeleton.tsx'
 import { StatusBadge } from '../components/ui/status-badge.tsx'
 import { cn } from '../lib/cn.ts'
-import { linkHandler, publicPath } from '../lib/router.ts'
+import { goBack, linkHandler, previousPath, publicPath } from '../lib/router.ts'
+import { backLink } from '../lib/back-link.ts'
 import { STATUS_CATALOG, statusMeta } from '../lib/status.ts'
 import type { StatusDomain } from '../lib/status.ts'
 import type { SortState } from '../lib/table-query.ts'
@@ -68,9 +69,13 @@ export function Link({ to, children, className, label, onClick, ...rest }: { to:
  * filled primary button, the others outline).
  */
 export function PageHead({ title, subtitle, actions, back, status }: { title: string; subtitle?: ReactNode; actions?: ReactNode; back?: { to: string; label: string }; status?: ReactNode }) {
+  // Back returns to the screen the user came from (its filters and page kept); opened directly, to the fixed list.
+  const backTo = back ? backLink(back, previousPath()) : undefined
   return <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
     <div className="min-w-0">
-      {back && <p className="mb-1.5! text-[13px]"><Link to={back.to} className="text-muted-foreground no-underline transition-colors hover:text-foreground max-sm:inline-flex max-sm:min-h-11 max-sm:items-center">← {back.label}</Link></p>}
+      {backTo && <p className="mb-1.5! text-[13px]"><Link to={backTo.to} data-back={backTo.history ? 'history' : 'list'}
+        onClick={event => { if (backTo.history && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && goBack()) event.preventDefault() }}
+        className="text-muted-foreground no-underline transition-colors hover:text-foreground max-sm:inline-flex max-sm:min-h-11 max-sm:items-center">← {backTo.label}</Link></p>}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <h1 className="min-w-0 break-words">{title}</h1>
         {status && <div data-head="status" className="flex flex-wrap items-center gap-1.5">{status}</div>}
