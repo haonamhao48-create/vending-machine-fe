@@ -2,7 +2,7 @@
 // checklist, the checklist rule of the check-out (V33: no review step any more), and the checklist template of a
 // maintenance plan. Business 409s start with the backend's code, messages in English as the backend sends them.
 // Photos are never deleted, only soft-deleted (they stop counting and stop being listed).
-import { conflict, created, Form, MockHttpError, notFound, ok } from './http.ts'
+import { conflict, created, fixedPage, Form, MockHttpError, notFound, ok } from './http.ts'
 import type { HandlerContext, Route } from './handlers.ts'
 import { readImage } from './media.ts'
 import type { MockStore, MockUser } from './seed.ts'
@@ -144,7 +144,8 @@ function uploadsAllowed(ctx: HandlerContext) {
 export const workOrderEvidenceRoutes: Route[] = [
   route('GET', '/work-orders/:id/attachments', { permission: 'WORK_ORDER_READ_ASSIGNED' }, ctx => {
     const order = findWorkOrder(ctx)
-    return ok(liveAttachments(ctx.store, order.id).map(attachment => attachmentView(ctx.store, attachment)))
+    // Backend #107: a page, oldest first, size 1..100 (default 20).
+    return ok(fixedPage(liveAttachments(ctx.store, order.id).map(attachment => attachmentView(ctx.store, attachment)), ctx.query, { defaultSize: 20, maxSize: 100 }))
   }),
   route('POST', '/work-orders/:id/attachments', { permission: 'WORK_ORDER_EXECUTE' }, ctx => {
     const { store, now, query } = ctx

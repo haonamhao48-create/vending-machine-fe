@@ -119,6 +119,21 @@ test('uploads wait up to 120 s (10 MB on a slow network), not the client default
   assert.deepEqual(seen, [120_000, 120_000, 120_000, 20_000])
 })
 
+test('the photo list is a page on the server (backend #107): the client asks for one page of 100 and returns its rows', async () => {
+  const row = { id: 'a1', phase: 'CHECK_IN' }
+  for (const answer of [{ content: [row], page: 0, size: 100, totalElements: 1, totalPages: 1 }, [row], { page: 0, size: 100 }]) {
+    const urls = []
+    configureClient({ baseUrl: '', getToken: () => 't', onUnauthorized: () => {}, fetcher: async url => {
+      urls.push(new URL(url, 'http://x'))
+      return new Response(JSON.stringify({ data: answer }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    } })
+    const list = await workOrderEvidenceApi.listAttachments(W(9))
+    assert.ok(Array.isArray(list), 'the checklist reads it with .filter: a page object crashed the ticket page')
+    assert.deepEqual(list, Array.isArray(answer) || answer.content ? [row] : [])
+    assert.deepEqual(Object.fromEntries(urls[0].searchParams), { page: '0', size: '100' })
+  }
+})
+
 // ---- mock: photos
 
 test('mock photos: only IN_PROGRESS, by the assignee (or Admin), JPEG/PNG only, caption ≤ 300, at most 15; only the uploader removes', async () => {

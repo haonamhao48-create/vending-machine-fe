@@ -351,6 +351,9 @@ export const workOrderTasksApi = {
 // and ticks the checklist while IN_PROGRESS; WORK_ORDER_MANAGE replaces the checklist while OPEN/ASSIGNED (with version);
 // The review step is gone (V33): check-out ends the work order (workOrdersApi.checkOut).
 export type WorkOrderAttachment = S['WorkOrderAttachmentResponse']
+export type WorkOrderAttachmentPage = S['WorkOrderAttachmentPageResponse']
+/** The server's largest page of photos (a work order holds at most 15). */
+export const ATTACHMENT_PAGE_SIZE = 100
 export type WorkOrderAttachmentPhase = NonNullable<WorkOrderAttachment['phase']>
 export type WorkOrderAttachmentFlag = NonNullable<WorkOrderAttachment['flags']>[number]
 export type WorkOrderChecklistItem = S['WorkOrderChecklistItemResponse']
@@ -368,8 +371,14 @@ export interface UploadAttachmentInput {
 }
 
 export const workOrderEvidenceApi = {
-  /** Photos not removed, with fresh signed url/thumbnailUrl (they expire after a few minutes: list again). */
-  listAttachments: (workOrderId: string, signal?: AbortSignal) => api.get<WorkOrderAttachment[]>(`/work-orders/${id(workOrderId)}/attachments`, undefined, signal),
+  /**
+   * Photos not removed, with fresh signed url/thumbnailUrl (they expire after a few minutes: list again). The server
+   * answers a page (backend #107, size up to 100, uploadedAt ascending); a work order holds at most 15 photos, so one
+   * page of 100 is the whole list.
+   */
+  listAttachments: (workOrderId: string, signal?: AbortSignal) =>
+    api.get<WorkOrderAttachmentPage | WorkOrderAttachment[]>(`/work-orders/${id(workOrderId)}/attachments`, { page: 0, size: ATTACHMENT_PAGE_SIZE }, signal)
+      .then(list => (Array.isArray(list) ? list : list?.content ?? [])),
   /** IN_PROGRESS only (409 WORK_ORDER_NOT_IN_PROGRESS); at most 15 photos (409 EVIDENCE_LIMIT_REACHED); phase etc. go as query. */
   uploadAttachment: (workOrderId: string, input: UploadAttachmentInput) => request<WorkOrderAttachment>('POST', `/work-orders/${id(workOrderId)}/attachments`, {
     query: { phase: input.phase, checklistItemId: input.checklistItemId || undefined, caption: input.caption?.trim() || undefined },
