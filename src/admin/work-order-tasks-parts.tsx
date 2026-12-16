@@ -236,7 +236,7 @@ function ResultForm({ ticket, task, present, back, changed }: { ticket: WorkOrde
       changed()
     } finally { setPending(false) }
   }
-  const what = task.type === 'REMOVE_EXPIRED' ? 'hộp hết hạn' : task.type === 'REMOVE_DAMAGED' ? 'hộp hỏng cần bỏ (theo lúc kiểm tra)' : 'hộp trong ngăn'
+  const what = task.type === 'REMOVE_EXPIRED' ? 'hộp hết hạn' : task.type === 'REMOVE_DAMAGED' ? (task.reasonHint === 'BATCH_BLOCKED' ? 'hộp của lô ngừng bán cần rút' : 'hộp hỏng cần bỏ (theo lúc kiểm tra)') : 'hộp trong ngăn'
   return <div className="grid gap-3 rounded-lg border border-dashed px-3 py-3">
     <p className="text-[13px] font-medium">Nhập số hộp đã lấy ra và đối chiếu</p>
     {/* N22: one sentence, shown only with its number (never "Hệ thống ghi nhận hộp trong ngăn." while it loads). */}

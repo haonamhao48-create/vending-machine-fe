@@ -55,7 +55,9 @@ export function useTicketGates(ticket: WorkOrder, tasks: readonly WorkOrderTask[
   const machine = useApi(signal => enabled ? machinesApi.get(machineId, signal) : Promise.resolve(undefined), `ticket-gates-machine|${machineId}|${enabled}|${tick}`,
     { pollMs: enabled ? CONNECTION_POLL_MS : undefined })
   const shown = useConnection(machine.data?.lastSeenAt, machine, machine.data?.connectivity)
-  const slots = useApi(signal => enabled ? slotsApi.list(machineId, { page: 0, size: 20, sort: 'slotCode,asc' }, signal) : Promise.resolve(undefined), `ticket-gates-slots|${machineId}|${enabled}|${tick}`)
+  // A task closed or reopened (e.g. a removal confirmed) may leave a column without a bowl in the selling position: read the columns again.
+  const taskKey = (tasks ?? []).map(task => `${task.id}:${task.status}:${task.version ?? ''}`).join(',')
+  const slots = useApi(signal => enabled ? slotsApi.list(machineId, { page: 0, size: 20, sort: 'slotCode,asc' }, signal) : Promise.resolve(undefined), `ticket-gates-slots|${machineId}|${enabled}|${tick}|${taskKey}`)
   const slotIds = [...new Set((tasks ?? []).filter(task => task.status === 'OPEN').map(task => task.slotId ?? '').filter(Boolean))].sort()
   const summaries = useApi(async signal => {
     if (!enabled) return undefined

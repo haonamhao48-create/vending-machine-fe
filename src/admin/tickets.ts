@@ -508,6 +508,8 @@ const CONFLICT_TEXT: Record<TicketAction, string> = {
   note: 'Phiếu này đã hoàn tất hoặc đã hủy nên không ghi chú thêm được.',
 }
 /** 409 codes that explain why the step cannot run now; retrying later can help, so the dialog stays open. */
+/** Backend #118: check-out refused while a column holds bowls but none lies in the selling position. */
+export const HEAD_NOT_READY_TEXT = 'Còn ngăn chưa có hộp ở vị trí bán. Bấm “Đưa hộp xuống vị trí bán” ở mục “Việc theo cột” rồi check-out lại.'
 const BLOCKERS: Readonly<Record<string, string>> = {
   MACHINE_INACTIVE: 'Máy đang Ngừng hoạt động nên không bắt đầu được. Nhờ quản trị viên bật máy (Hoạt động hoặc Bảo trì) rồi thử lại.',
   MACHINE_HAS_ACTIVE_ORDERS: 'Máy còn đơn của khách đang chờ thanh toán hoặc đang nhả hàng. Chờ tối đa 5 phút rồi bấm lại “Check-in”.',
@@ -519,6 +521,8 @@ const BLOCKERS: Readonly<Record<string, string>> = {
   // backend #91 / #93
   COLUMN_OPEN: 'Một cột của máy còn mở cổng. Bấm “Đóng tất cả” ở việc theo cột của phiếu này rồi check-out lại.',
   TASKS_INCOMPLETE: 'Phiếu còn việc theo cột chưa xong. Làm xong hoặc bỏ qua (kèm lý do) từng việc ở mục “Việc theo cột” rồi check-out lại.',
+  // backend #118
+  HEAD_NOT_READY: HEAD_NOT_READY_TEXT,
 }
 /** 400 codes of check-in / check-out without the mandatory photo (V33). */
 const PHOTO_REQUIRED: Readonly<Record<string, string>> = {
