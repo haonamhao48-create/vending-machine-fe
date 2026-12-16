@@ -49,10 +49,13 @@ export function verdictHelp(verdict: string | undefined | null): string {
  * resolves it as REFUNDED); the manual decision no longer offers REFUNDED.
  */
 export const RESOLVE_OPTIONS: readonly ReportResolution[] = ['FIXED', 'NO_ACTION_NEEDED']
-/** L1 of the manual test: the backend rejects only SPAM or DUPLICATE (NOT_VALID was a draft value it answers 400 to). */
-export const REJECT_OPTIONS: readonly ReportResolution[] = ['SPAM', 'DUPLICATE']
+/**
+ * L1 (ko, 16/12/2026): "Không đúng sự thật" (NOT_VALID, the report does not match the order, payment or machine) comes first:
+ * it is the usual case after comparing. Until the backend has it, it answers 400 on resolution (see rejectError).
+ */
+export const REJECT_OPTIONS: readonly ReportResolution[] = ['NOT_VALID', 'SPAM', 'DUPLICATE']
 export const RESOLUTION_LABELS: Readonly<Record<ReportResolution, string>> = {
-  FIXED: 'Đã khắc phục', NO_ACTION_NEEDED: 'Không cần xử lý', REFUNDED: 'Đã hoàn tiền', SPAM: 'Tin rác', DUPLICATE: 'Trùng phản ánh khác', DELIVERED_MANUALLY: 'Đã giao tay cho khách',
+  FIXED: 'Đã khắc phục', NO_ACTION_NEEDED: 'Không cần xử lý', REFUNDED: 'Đã hoàn tiền', SPAM: 'Tin rác', DUPLICATE: 'Trùng phản ánh khác', NOT_VALID: 'Không đúng sự thật', DELIVERED_MANUALLY: 'Đã giao tay cho khách',
 }
 export function resolutionLabel(value: string | undefined | null): string {
   return value && Object.hasOwn(RESOLUTION_LABELS, value) ? RESOLUTION_LABELS[value as ReportResolution] : (value || '—')
@@ -178,7 +181,7 @@ export function sizeText(bytes: number | undefined): string {
 // ---- decisions
 
 export const DECISION_NOTE_MAX = 1000
-/** A rejection (SPAM or DUPLICATE): the backend needs a note (issue #114). */
+/** A rejection (NOT_VALID, SPAM or DUPLICATE): the backend needs a note (issue #114). */
 export const isRejection = (resolution: string) => (REJECT_OPTIONS as readonly string[]).includes(resolution)
 export interface DecisionValues { resolution: string; note: string; [key: string]: string }
 export function validateDecision(values: DecisionValues, allowed: readonly ReportResolution[]): Record<string, string> {
@@ -199,7 +202,10 @@ export const REPORT_CLOSED = 'Phản ánh này đã được giải quyết ho�
 export const REPORT_REFUND_REQUIRED = 'Đơn của phản ánh này chưa nhả được hộp và khách đã trả tiền nên chưa đóng được. Chuyển khoản hoàn tiền cho khách rồi bấm “Xác nhận hoàn tiền”; phản ánh tự chuyển sang “Đã hoàn tiền”.'
 export const REPORT_NOT_NEW = 'Phản ánh đã được nhận xử lý trước đó. Thông tin đã được tải lại; bạn có thể giải quyết hoặc từ chối.'
 /** 409 by the backend's code (REPORT_ALREADY_CLOSED, REPORT_NOT_NEW), explained with the next step. */
-export function reportActionError(error: unknown): unknown {
+export const NOT_VALID_UNSUPPORTED = 'Máy chủ chưa nhận lý do “Không đúng sự thật”. Chọn “Tin rác” hoặc “Trùng phản ánh khác”, hoặc chờ máy chủ cập nhật.'
+export function reportActionError(error: unknown, resolution?: string): unknown {
+  // L1: a backend without NOT_VALID answers 400 on resolution.
+  if (error instanceof ApiError && error.status === 400 && resolution === 'NOT_VALID' && error.fieldErrors.resolution) return new ApiError(400, NOT_VALID_UNSUPPORTED)
   if (!(error instanceof ApiError) || error.status !== 409) return error
   const code = errorCode(error)
   if (code === 'REPORT_ALREADY_CLOSED') return new ApiError(409, REPORT_CLOSED)
