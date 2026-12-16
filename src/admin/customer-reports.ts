@@ -142,7 +142,7 @@ export function confirmRefundBody(values: ConfirmRefundValues) {
 }
 
 /** One sentence: where the report stands and the next step for this account. */
-export function reportNextStep(report: Pick<CustomerReportDetail, 'status' | 'verdict' | 'resolution'>, canManage: boolean, canRefund: boolean): string {
+export function reportNextStep(report: Pick<CustomerReportDetail, 'status' | 'verdict' | 'resolution'> & Partial<Pick<CustomerReportDetail, 'type'>>, canManage: boolean, canRefund: boolean): string {
   if (report.status === 'RESOLVED') return `Đã giải quyết: ${resolutionLabel(report.resolution).toLowerCase()}.`
   if (report.status === 'REJECTED') return `Đã từ chối: ${resolutionLabel(report.resolution).toLowerCase()}.`
   if (!canManage) return 'Kiểm tra máy theo phiếu sự cố được giao; quản trị viên sẽ giải quyết phản ánh và hoàn tiền nếu cần.'
@@ -150,7 +150,11 @@ export function reportNextStep(report: Pick<CustomerReportDetail, 'status' | 've
   if (refund && canRefund) return report.verdict === 'REFUND_ELIGIBLE'
     ? 'Chuyển khoản trả khách rồi ghi nhận hoàn tiền: phản ánh tự chuyển sang “Đã giải quyết · Đã hoàn tiền”.'
     : 'Máy báo đã giao hộp: kiểm tra trước; nếu hoàn tiền thì ghi nhận ở màn Hoàn tiền, phản ánh tự được giải quyết.'
-  return report.status === 'NEW' ? 'Bấm “Nhận xử lý”, kiểm tra máy hoặc giao phiếu sự cố cho nhân viên, rồi giải quyết hoặc từ chối.' : 'Khi có kết quả, bấm “Giải quyết” hoặc “Từ chối”.'
+  // ko 16/12/2026: the admin checks a paid-but-not-received report and refunds; work at the machine is assigned to staff.
+  if (report.type === 'PAID_NOT_RECEIVED') return report.status === 'NEW'
+    ? 'Bấm “Nhận xử lý”, đối chiếu với đơn, thanh toán và sự kiện nhả hàng của máy; khớp thì hoàn tiền. Cần người ra máy thì giao phiếu sự cố cho nhân viên.'
+    : 'Đối chiếu xong thì bấm “Giải quyết” hoặc “Từ chối”.'
+  return report.status === 'NEW' ? 'Bấm “Nhận xử lý”, giao phiếu sự cố cho nhân viên kiểm tra máy, rồi giải quyết hoặc từ chối.' : 'Khi có kết quả, bấm “Giải quyết” hoặc “Từ chối”.'
 }
 
 /** Link to W-12 narrowed to the report's order (and its work order) while a refund may be due; null otherwise. */
