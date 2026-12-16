@@ -6,7 +6,7 @@
 // ?reference=<paymentReference> then GET /payment-webhook-logs/{id} for the amounts (the list carries no body). The
 // reference is the provider's hint, equal to paymentReference for MOCK and payOS (backend gateways).
 import type { ReactNode } from 'react'
-import { TriangleAlert } from 'lucide-react'
+import { Banknote, FileText, ScrollText, TriangleAlert } from 'lucide-react'
 import { ApiError } from '../../api/client.ts'
 import { ordersApi, paymentsApi, webhookLogsApi } from '../../api/resources.ts'
 import type { OrderDetail, PaymentDetail, WebhookLogSummary } from '../../api/resources.ts'
@@ -72,33 +72,34 @@ function PaymentDetailPage({ paymentId }: { paymentId: string }) {
   const findings = paymentFindings(data, order.data, hookRows.filter(row => isMismatch(checkOf(row, data.amount))).length)
   const orderUnknown = canOrders && !!order.error && !order.data
   return <>
-    <PageHead title={`Thanh toán ${data.provider ?? ''}`} back={BACK} />
+    <PageHead title={`Thanh toán ${data.provider ?? ''}`} back={BACK}
+      status={<Badge domain="payment" value={data.status} />}
+      subtitle={<>{formatMoney(data.amount)}{data.orderCode ? <> · đơn {data.orderCode}</> : null}{data.machineCode ? <> · máy {data.machineCode}</> : null}</>}
+      actions={<>
+        {/* FE 8.1: ADMIN only (PAYMENT_REFUND). A payment to refund opens the refund screen; a refunded one its record. */}
+        {can('PAYMENT_REFUND') && order.data && refundEntry(order.data, data.id) === 'record' && <Button asChild size="sm" data-refund-entry><Link to={refundPathFor(data.orderId)}><Banknote aria-hidden="true" />Ghi nhận hoàn tiền</Link></Button>}
+        {can('PAYMENT_REFUND') && order.data && refundEntry(order.data, data.id) === 'refunded' && <Button asChild variant="outline" size="sm" data-refund-entry><Link to={refundPathFor(data.orderId)}><Banknote aria-hidden="true" />Xem hoàn tiền</Link></Button>}
+        {canOrders && data.orderId && <Button asChild variant="outline" size="sm"><Link to={`/admin/orders/${data.orderId}`}><FileText aria-hidden="true" />Mở đơn</Link></Button>}
+        {canHooks && reference && <Button asChild variant="outline" size="sm"><Link to={webhookLogsByReferencePath(reference)}><ScrollText aria-hidden="true" />Nhật ký webhook</Link></Button>}
+      </>} />
     {findings.length > 0 && <section aria-labelledby="pay-attention" className="mb-5 rounded-xl border border-destructive/40 bg-destructive/8 p-4">
       <h2 id="pay-attention" className="mb-2! flex items-center gap-2 text-base font-semibold text-destructive"><TriangleAlert aria-hidden="true" className="size-4" />Cần xử lý</h2>
       <ul className="grid gap-1.5 pl-0">
         {findings.map(finding => <li key={finding.kind} data-finding={finding.kind} className="list-none text-[14px]">{finding.text}</li>)}
       </ul>
     </section>}
-    {/* FE 8.1: ADMIN only (PAYMENT_REFUND). A payment to refund links to the refund screen; a refunded one to its record. */}
-    {can('PAYMENT_REFUND') && order.data && refundEntry(order.data, data.id) && <p data-refund-entry className="mb-4! text-[14px]">
-      {refundEntry(order.data, data.id) === 'record'
-        ? <>Khoản này cần hoàn cho khách. <Link to={refundPathFor(data.orderId)} className={LINK}>Ghi nhận hoàn tiền</Link></>
-        : <>Khoản này đã được hoàn tiền (xem mục Hoàn tiền bên dưới). <Link to={refundPathFor(data.orderId)} className={LINK}>Mở màn Hoàn tiền của đơn</Link></>}
-    </p>}
     {orderUnknown && data.status === 'SUCCESS' && <p role="status" className="mb-4! text-[13px] text-muted-foreground">Chưa đọc được đơn hàng nên chưa kiểm tra được thanh toán muộn hoặc trùng (xem mục Đơn hàng bên dưới).</p>}
     <div className="grid gap-x-5 lg:grid-cols-2">
       <section className={PANEL} aria-labelledby="pay-info">
         <h2 id="pay-info" className={HEADING}>Thông tin thanh toán</h2>
         <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-[14px] [&_dt]:text-muted-foreground">
-          <dt>Trạng thái</dt><dd><Badge domain="payment" explain value={data.status} /></dd>
-          <dt>Nhà cung cấp</dt><dd>{data.provider ?? '—'}</dd>
-          <dt>Số tiền</dt><dd className="font-semibold">{formatMoney(data.amount)}</dd>
+          {/* Each fact once and only when it has a value: status, provider, amount and order are in the head. */}
           <dt>Mã tham chiếu</dt><dd><Mono value={data.paymentReference} /></dd>
-          <dt>Mã giao dịch nhà cung cấp</dt><dd><Mono value={data.transactionId} empty={data.status === 'SUCCESS' ? '—' : 'Chưa có (chưa nhận được tiền)'} /></dd>
+          {data.transactionId && <><dt>Mã giao dịch nhà cung cấp</dt><dd><Mono value={data.transactionId} /></dd></>}
           <dt>Tạo lúc</dt><dd>{formatDateTime(data.createdAt)}</dd>
-          <dt>Thanh toán lúc</dt><dd>{formatDateTime(data.paidAt)}</dd>
-          <dt>Mã QR hết hạn lúc</dt><dd>{formatDateTime(data.expiredAt)}</dd>
-          <dt>Nội dung mã QR</dt><dd><Mono value={data.qrCode} empty="— (chỉ có khi đang chờ thanh toán)" /></dd>
+          {data.paidAt && <><dt>Thanh toán lúc</dt><dd>{formatDateTime(data.paidAt)}</dd></>}
+          {data.status === 'PENDING' && <><dt>Mã QR hết hạn lúc</dt><dd>{formatDateTime(data.expiredAt)}</dd></>}
+          {data.status === 'PENDING' && data.qrCode && <><dt>Nội dung mã QR</dt><dd><Mono value={data.qrCode} /></dd></>}
         </dl>
         {/* Backend #72: the manual refund of a REFUNDED payment. */}
         {data.refund && <>
@@ -128,9 +129,6 @@ function Mono({ value, empty = '—' }: { value: string | null | undefined; empt
 
 function OrderPanel({ payment, state, allowed }: { payment: PaymentDetail; state: ApiState<OrderDetail | undefined>; allowed: boolean }) {
   const order = state.data
-  const orderLink = payment.orderId
-    ? <Link to={`/admin/orders/${payment.orderId}`} className={LINK} label={`Mở đơn ${payment.orderCode ?? ''}`}>{payment.orderCode ?? shortId(payment.orderId)}</Link>
-    : '—'
   let body: ReactNode = null
   if (!allowed) body = <p className={HINT}>Tài khoản của bạn không xem được đơn hàng nên không đối chiếu được số tiền với đơn.</p>
   else if (state.error && !order) body = <ErrorState error={state.error} retry={state.reload} />
@@ -143,7 +141,7 @@ function OrderPanel({ payment, state, allowed }: { payment: PaymentDetail; state
         <dt>Tổng tiền đơn</dt><dd>{formatMoney(order.totalAmount)}</dd>
         <dt>So với thanh toán</dt><dd>{check === 'unknown' ? '—' : <AmountCheckBadge check={check} label={check === 'match' ? 'Bằng tổng tiền đơn' : `Lệch ${formatMoney(Math.abs((payment.amount ?? 0) - (order.totalAmount ?? 0)))}`} />}</dd>
       </dl>
-      <h3 className="mb-2! text-[14px] font-semibold">Các lần thanh toán của đơn</h3>
+      {(order.payments?.length ?? 0) > 1 && <><h3 className="mb-2! text-[14px] font-semibold">Các lần thanh toán của đơn</h3>
       <DataTable state={NONE} rows={order.payments ?? []} rowKey={row => row.id ?? ''} caption="Các lần thanh toán của đơn" empty="Đơn chưa có lần thanh toán nào." columns={[
         { head: 'Lần thanh toán', nowrap: true, cell: row => row.id === payment.id
           ? <span aria-current="page" className="font-medium">{row.provider ?? 'Thanh toán'} {shortId(row.id)} <span className="text-xs text-muted-foreground">(đang xem)</span></span>
@@ -151,12 +149,11 @@ function OrderPanel({ payment, state, allowed }: { payment: PaymentDetail; state
         { head: 'Trạng thái', cell: row => <Badge domain="payment" value={row.status} /> },
         { head: 'Số tiền', nowrap: true, cell: row => formatMoney(row.amount) },
         { head: 'Thanh toán lúc', cell: row => formatDateTime(row.paidAt) },
-      ]} />
+      ]} /></>}
     </>
   }
   return <section className={PANEL} aria-labelledby="pay-order">
     <h2 id="pay-order" className={HEADING}>Đơn hàng</h2>
-    <p className="mb-3! text-[14px]">Đơn {orderLink}{payment.machineCode ? <> · máy {payment.machineCode}</> : null}</p>
     {body}
   </section>
 }
@@ -184,10 +181,7 @@ function HooksPanel({ payment, state, allowed }: { payment: PaymentDetail; state
   }
   return <section className={PANEL} aria-labelledby="pay-hooks">
     <h2 id="pay-hooks" className={HEADING}>Đối chiếu webhook</h2>
-    {allowed && reference && <p className={HINT}>
-      Các lần nhà cung cấp gọi về với mã tham chiếu <span className="font-mono">{reference}</span>. Như máy chủ, chỉ đối chiếu lần đã xác thực báo thành công hoặc thất bại với {formatMoney(payment.amount)}; báo thành công mà không có số tiền cũng tính là lệch.{' '}
-      <Link to={webhookLogsByReferencePath(reference)} className={LINK}>Mở trong nhật ký webhook</Link>
-    </p>}
+    {allowed && reference && <p className={HINT}>Số tiền nhà cung cấp báo về, so với {formatMoney(payment.amount)}.</p>}
     {body}
   </section>
 }

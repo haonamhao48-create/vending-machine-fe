@@ -6,13 +6,13 @@
 // A webhook log has no link to its payment in the contract (no FK, and GET /payments has no reference filter), so the
 // way back is "every call with this reference"; from a payment, its webhooks are one click away.
 import { useEffect, useState } from 'react'
-import { Check, Copy } from 'lucide-react'
+import { Check, Copy, ScrollText } from 'lucide-react'
 import { ApiError } from '../../api/client.ts'
 import { webhookLogsApi } from '../../api/resources.ts'
 import { Button } from '../../components/ui/button.tsx'
 import { formatDateTime, formatMoney } from '../../lib/format.ts'
 import { ErrorState, Link, Loading, PageHead } from '../kit.tsx'
-import { HEADING, HINT, LINK, PANEL, VerifiedBadge } from '../payment-parts.tsx'
+import { HEADING, HINT, PANEL, VerifiedBadge } from '../payment-parts.tsx'
 import { prettyPayload, storedPayload } from '../payload.ts'
 import { payloadAmount, webhookEventText, webhookLogsByReferencePath } from '../payments.ts'
 import { useApi } from '../useApi.ts'
@@ -36,25 +36,16 @@ function WebhookLogDetailPage({ logId }: { logId: string }) {
   if (!data) return <><PageHead title="Webhook" back={BACK} /><Loading label="Đang tải webhook…" rows={6} /></>
   const amount = payloadAmount(data.rawPayload)
   return <>
-    <PageHead title={`Webhook ${data.provider ?? ''}`} back={BACK} />
+    <PageHead title={`Webhook ${data.provider ?? ''}`} back={BACK}
+      status={<VerifiedBadge verified={data.verified} />}
+      subtitle={`${webhookEventText(data.eventType)} · nhận lúc ${formatDateTime(data.receivedAt)}`}
+      actions={data.reference ? <Button asChild variant="outline" size="sm"><Link to={webhookLogsByReferencePath(data.reference)}><ScrollText aria-hidden="true" />Mọi lần gọi cùng mã</Link></Button> : undefined} />
     <section className={PANEL} aria-labelledby="hook-info">
       <h2 id="hook-info" className={HEADING}>Thông tin lần gọi</h2>
       <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-[14px] [&_dt]:text-muted-foreground">
-        <dt>Nhận lúc</dt><dd>{formatDateTime(data.receivedAt)}</dd>
-        <dt>Nhà cung cấp</dt><dd>{data.provider ?? '—'}</dd>
-        <dt>Xác thực</dt><dd className="grid gap-1">
-          <VerifiedBadge verified={data.verified} />
-          <span className="text-xs text-muted-foreground">{data.verified
-            ? 'Chữ ký hợp lệ; kết quả xử lý xem ở thanh toán tương ứng.'
-            : 'Chữ ký sai hoặc nội dung không đọc được: hệ thống không xử lý, thanh toán không đổi.'}</span>
-        </dd>
-        <dt>Sự kiện</dt><dd>{webhookEventText(data.eventType)}</dd>
-        <dt>Mã tham chiếu</dt><dd className="min-w-0">
-          {data.reference
-            ? <><span className="font-mono text-[13px] break-all">{data.reference}</span> · <Link to={webhookLogsByReferencePath(data.reference)} className={LINK}>Mọi lần gọi cùng mã</Link></>
-            : '—'}
-          <span className="block text-xs text-muted-foreground">Do nhà cung cấp gửi, chưa được kiểm chứng; trùng với mã tham chiếu của thanh toán (không phải mã đơn).</span>
-        </dd>
+        {/* Provider, verification, event and time are in the head. */}
+        {!data.verified && <><dt>Xử lý</dt><dd>Chữ ký sai hoặc nội dung không đọc được: hệ thống không xử lý, thanh toán không đổi.</dd></>}
+        <dt>Mã tham chiếu</dt><dd className="min-w-0">{data.reference ? <span className="font-mono text-[13px] break-all">{data.reference}</span> : '—'}</dd>
         <dt>Số tiền trong nội dung</dt><dd>{amount === undefined ? '—' : formatMoney(amount)}</dd>
       </dl>
     </section>
@@ -95,7 +86,7 @@ function Payload({ rawPayload, rawBody }: { rawPayload: unknown; rawBody?: strin
     <p className={HINT}>
       {verbatim.kind === 'raw'
         ? 'Nội dung nhận được không phải JSON nên được lưu và hiện đúng từng ký tự. Đây là dữ liệu bên ngoài: chỉ hiện dạng chữ, không chạy mã.'
-        : 'JSON máy chủ đã lưu từ nhà cung cấp, không định dạng lại. Máy chủ đã phân tích rồi ghi lại nên thứ tự khóa và khoảng trắng có thể khác bản gốc. Đây là dữ liệu bên ngoài: chỉ hiện dạng chữ, không chạy mã.'}
+        : 'JSON máy chủ đã lưu từ nhà cung cấp; thứ tự khóa và khoảng trắng có thể khác bản gốc.'}
     </p>
     <p role="status" aria-live="polite" className="sr-only">{copied === 'ok' ? 'Đã sao chép nội dung.' : ''}</p>
     {copied === 'fail' && <p role="alert" className="mb-3! text-[13px] text-destructive">Trình duyệt không cho sao chép. Chọn nội dung trong khung bên dưới rồi nhấn Ctrl+C.</p>}

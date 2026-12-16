@@ -2,6 +2,7 @@
 // next, and who acknowledged and closed it, with the note. Acknowledge / close from here too; "Mở phiếu" opens a work
 // order with POST /alerts/{alertId}/work-orders, and a work order already handling the alert is one click away.
 // API: GET /alerts/{id} of api-contract/api.yaml (ALERT_READ).
+import { Server } from 'lucide-react'
 import { ApiError } from '../../api/client.ts'
 import { alertsApi } from '../../api/resources.ts'
 import { Button } from '../../components/ui/button.tsx'
@@ -60,28 +61,26 @@ function AlertDetailPage({ alertId }: { alertId: string }) {
   const machine = machinePath(alert.machineId)
   const knownCode = alert.errorCode && Object.hasOwn(FAULT_CODES, alert.errorCode) ? describeFault(alert.errorCode).title : ''
   return <>
-    <PageHead title={`${alertTypeLabel(alert.type)} · máy ${alert.machineCode}`} back={BACK} subtitle={alertDetailText(alert) || undefined}
-      actions={canWrite && canResolve(alert) ? <>
-        {canAcknowledge(alert) && <Button type="button" variant="outline" onClick={() => action.open('acknowledge')}>Xác nhận</Button>}
-        <Button type="button" onClick={() => action.open('resolve')}>Đóng cảnh báo</Button>
-      </> : undefined} />
+    <PageHead title={`${alertTypeLabel(alert.type)} · máy ${alert.machineCode}`} back={BACK}
+      status={<><Badge domain="alertSeverity" value={alert.severity} /><Badge domain="alert" value={alert.status} /></>}
+      subtitle={<>{alertDetailText(alert) ? <>{alertDetailText(alert)} · </> : null}Phát sinh {formatDateTime(alert.triggeredAt)}</>}
+      actions={<>
+        {canWrite && canResolve(alert) && <Button type="button" onClick={() => action.open('resolve')}>Đóng cảnh báo</Button>}
+        {canWrite && canResolve(alert) && canAcknowledge(alert) && <Button type="button" variant="outline" onClick={() => action.open('acknowledge')}>Xác nhận</Button>}
+        {canMachines && machine && <Button asChild variant="outline"><Link to={machine}><Server aria-hidden="true" />Mở máy</Link></Button>}
+      </>} />
     <div className="grid gap-x-5 lg:grid-cols-2">
       <section className={PANEL} aria-labelledby="alert-info">
         <h2 id="alert-info" className={HEADING}>Thông tin cảnh báo</h2>
         <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-[14px] [&_dt]:text-muted-foreground">
-          <dt>Mức độ</dt><dd><Badge domain="alertSeverity" explain value={alert.severity} /></dd>
-          <dt>Trạng thái</dt><dd><Badge domain="alert" explain value={alert.status} /></dd>
-          <dt>Loại</dt><dd>{alertTypeLabel(alert.type)}</dd>
+          {/* Severity, status, type, machine and time are in the head. */}
           {alert.errorCode && <><dt>Mã lỗi</dt><dd><span className="font-mono break-all">{alert.errorCode}</span>{knownCode ? <span className="block text-[13px] text-muted-foreground">{knownCode}</span> : null}</dd></>}
           <dt>Chi tiết</dt><dd className="whitespace-pre-wrap break-words">{alertText(alert.message) || '—'}</dd>
-          <dt>Phát sinh lúc</dt><dd>{formatDateTime(alert.triggeredAt)}</dd>
-          <dt>Máy</dt><dd>{canMachines && machine
-            ? <Link to={machine} className={LINK} label={`Máy ${alert.machineCode}, mở chi tiết máy`}><span className="font-mono">{alert.machineCode}</span></Link>
-            : <span className="font-mono">{alert.machineCode}</span>}</dd>
           {alert.slotCode && <><dt>Ngăn</dt><dd>{canInventory
             ? <Link to={inventoryMapPath(alert.machineId, alert.slotId ?? undefined)} className={LINK} label={`Ngăn ${alert.slotCode}, mở trên sơ đồ tồn kho`}>Ngăn {alert.slotCode}</Link>
             : <>Ngăn {alert.slotCode}</>}</dd></>}
-          {alert.workOrderId && <><dt>Phiếu công việc</dt><dd><AlertWorkOrderLink alert={alert} /></dd></>}
+          {/* While open, the handling card names the work order. */}
+          {alert.workOrderId && alert.status === 'RESOLVED' && <><dt>Phiếu công việc</dt><dd><AlertWorkOrderLink alert={alert} /></dd></>}
         </dl>
       </section>
       <section className={PANEL} aria-labelledby="alert-handling">

@@ -44,7 +44,7 @@ import { useApi, errorMessage } from '../useApi.ts'
 import { useSession } from '../useSession.ts'
 import { canOpenPath } from '../routes.ts'
 import { focusByKey, focusLost, useReturnFocus } from '../return-focus.ts'
-import { lastContact, saleState } from '../machines.ts'
+import { saleState } from '../machines.ts'
 import type { MachineStatus } from '../machines.ts'
 import {
   MACHINE_STATUS_ACTIONS, SLOT_FILTER_KEYS, SLOT_LIMITS, SLOT_SORT, SLOT_STATUSES, SLOT_STATUS_HELP, TAB_LABELS, createSlotBody,
@@ -228,10 +228,8 @@ function Overview({ machine, canWrite, canKeys, canInventory, reload, jumpTo }: 
     <section className={PANEL} aria-labelledby="config-title">
       <h2 id="config-title" className="mb-3 text-base font-semibold">Cấu hình</h2>
       <dl className="grid grid-cols-[minmax(120px,220px)_1fr] gap-x-4 gap-y-2.5 text-sm max-[680px]:grid-cols-1 max-[680px]:gap-y-1 [&_dd]:min-w-0 [&_dd]:break-words max-[680px]:[&_dd]:mb-2 [&_dt]:text-[13px] [&_dt]:text-muted-foreground">
-        <dt>Mã máy</dt><dd className="font-mono">{machine.code}</dd>
         <dt>Vị trí</dt><dd>{machine.location || 'Chưa có vị trí'}</dd>
         <dt>Nhiệt độ cho phép</dt><dd>{range(machine.minTemperature, machine.maxTemperature, '°C')}</dd>
-        <dt>Liên lạc gần nhất</dt><dd>{lastContact(machine)} <span className="text-[13px] text-muted-foreground">(kết nối xem ở đầu trang; không đổi trạng thái quản trị)</span></dd>
         <dt>Đăng ký lúc</dt><dd>{formatDateTime(machine.createdAt)}</dd>
         <dt>Cập nhật lúc</dt><dd>{formatDateTime(machine.updatedAt)}</dd>
       </dl>

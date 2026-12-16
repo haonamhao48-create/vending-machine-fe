@@ -5,8 +5,8 @@
 // is read from the order status and the allocations (order-detail.ts); the commands themselves are in the machine's
 // event history, one click away. No action changes the order: status is driven by the kiosk, the payment webhook and
 // the machine.
-import { useId, useState } from 'react'
-import { Circle, CircleCheck, CircleDot, CircleSlash, CircleX, TriangleAlert } from 'lucide-react'
+import { useState } from 'react'
+import { Activity, Banknote, Circle, CircleCheck, CircleDot, CircleSlash, CircleX, LayoutGrid, TriangleAlert } from 'lucide-react'
 import { ApiError } from '../../api/client.ts'
 import { ordersApi, slotsApi } from '../../api/resources.ts'
 import type { OrderDetail, OrderLine } from '../../api/resources.ts'
@@ -22,7 +22,6 @@ import {
 } from '../order-detail.ts'
 import type { DispenseTally } from '../order-detail.ts'
 import type { AllocationRow, StepState, TimelineStep } from '../order-detail.ts'
-import { orderPaymentsPath } from '../payments.ts'
 import { refundEntry, refundPathFor, refundReasonLabel } from '../refunds.ts'
 import { useApi } from '../useApi.ts'
 import { useSession } from '../useSession.ts'
@@ -71,17 +70,20 @@ function OrderDetailPage({ orderId }: { orderId: string }) {
   const discount = orderDiscount(current)
   const discountTag = current.items?.length === 1 ? lineView(current.items[0]).unit.tag : undefined
   return <>
-    <PageHead title={`Đơn ${current.orderCode ?? ''}`} back={BACK} />
-    {attention.length > 0 && <section aria-labelledby="attention-title" className="mb-5 rounded-xl border border-destructive/40 bg-destructive/8 p-4">
-      <h2 id="attention-title" className="mb-2! flex items-center gap-2 text-base font-semibold text-destructive"><TriangleAlert aria-hidden="true" className="size-4" />Cần xử lý</h2>
+    <PageHead title={`Đơn ${current.orderCode ?? ''}`} back={BACK}
+      status={<><Badge domain="order" value={current.status} />
+        {current.deliveredManually && <span className="w-fit rounded-full bg-status-info px-2 py-0.5 text-xs font-medium text-status-info-foreground">{DELIVERED_MANUALLY_LABEL}</span>}</>}
+      actions={<>
+        {/* FE 8.1: ADMIN only (PAYMENT_REFUND), when the order still has a payment to refund: the one primary action. */}
+        {can('PAYMENT_REFUND') && refundEntry(current) === 'record' && <Button asChild size="sm"><Link to={refundPathFor(current.id)}><Banknote aria-hidden="true" />Ghi nhận hoàn tiền</Link></Button>}
+        {paid && canMachines && current.machineId && <Button asChild variant="outline" size="sm"><Link to={machineEventsPath(current.machineId)}><Activity aria-hidden="true" />Sự kiện nhả hàng</Link></Button>}
+        {canInventory && current.machineId && <Button asChild variant="outline" size="sm"><Link to={inventoryMapPath(current.machineId)}><LayoutGrid aria-hidden="true" />Sơ đồ ngăn</Link></Button>}
+      </>} />
+    {attention.length > 0 && <section role="alert" aria-labelledby="attention-title" className="mb-5 rounded-xl border border-destructive/40 bg-destructive/8 p-4">
+      <h2 id="attention-title" className="mb-1.5! flex items-center gap-2 text-base font-semibold text-destructive"><TriangleAlert aria-hidden="true" className="size-4" />Cần xử lý</h2>
       <ul className="grid gap-1.5 pl-0">
-        {attention.map(item => <li key={item.key} className="list-none text-[14px]">
-          {item.text}{' '}
-          {item.paymentId && canPayments && <Link to={paymentPath(item.paymentId)} className={LINK}>Mở thanh toán</Link>}
-        </li>)}
+        {attention.map(item => <li key={item.key} className="list-none text-[14px]">{item.text}</li>)}
       </ul>
-      {/* FE 8.1: ADMIN only (PAYMENT_REFUND), when the order still has a payment to refund. */}
-      {can('PAYMENT_REFUND') && refundEntry(current) === 'record' && <p className="mt-2! text-[14px]"><Link to={refundPathFor(current.id)} className={LINK}>Ghi nhận hoàn tiền</Link></p>}
     </section>}
     <div className="grid gap-x-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <section className={PANEL} aria-labelledby="timeline-title">
@@ -93,20 +95,15 @@ function OrderDetailPage({ orderId }: { orderId: string }) {
       </section>
       <section className={PANEL} aria-labelledby="info-title">
         <h2 id="info-title" className={HEADING}>Thông tin đơn</h2>
+        {/* Facts only, each once: the status is in the head, the times of each step are on the timeline. */}
         <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-[14px] [&_dt]:text-muted-foreground">
-          <dt>Trạng thái</dt><dd className="flex flex-wrap items-center gap-1.5"><Badge domain="order" explain value={current.status} />
-            {current.deliveredManually && <span className="w-fit rounded-full bg-status-info px-2 py-0.5 text-xs font-medium text-status-info-foreground">{DELIVERED_MANUALLY_LABEL}</span>}</dd>
+          <dt>Máy</dt><dd className="break-words">{current.machineCode ?? '—'}</dd>
           {current.deliveredManually && <><dt>Giao tay</dt><dd>{manualHandoverText(current)}</dd></>}
-          <dt>Máy</dt><dd className="break-words">{current.machineCode ?? '—'}{canInventory && current.machineId ? <> · <Link to={inventoryMapPath(current.machineId)} className={LINK}>Sơ đồ ngăn của máy</Link></> : null}</dd>
           {discount > 0 && <><dt>Giá gốc</dt><dd><s>{formatMoney((current.totalAmount ?? 0) + discount)}</s></dd>
             <dt>Giảm giá cận hạn</dt><dd className="flex flex-wrap items-center gap-1.5"><span>{formatMoney(discount)}</span>{discountTag && <span className={DISCOUNT_TAG}>{discountTag}</span>}</dd></>}
-          <dt>Tạm tính</dt><dd>{formatMoney(current.subtotal)}</dd>
+          {discount === 0 && current.subtotal !== undefined && current.subtotal !== current.totalAmount && <><dt>Tạm tính</dt><dd>{formatMoney(current.subtotal)}</dd></>}
           <dt>Tổng tiền</dt><dd className="font-semibold">{formatMoney(current.totalAmount)}</dd>
-          <dt>Tạo lúc</dt><dd>{formatDateTime(current.createdAt)}</dd>
-          <dt>Hết hạn thanh toán</dt><dd>{formatDateTime(current.expiresAt)}</dd>
-          <dt>Thanh toán lúc</dt><dd>{formatDateTime(current.paidAt)}</dd>
-          <dt>Hoàn tất lúc</dt><dd>{formatDateTime(current.completedAt)}</dd>
-          <dt>Hủy lúc</dt><dd>{formatDateTime(current.cancelledAt)}</dd>
+          {current.status === 'PENDING_PAYMENT' && <><dt>Hết hạn thanh toán</dt><dd>{formatDateTime(current.expiresAt)}</dd></>}
           {current.refundedAt && <><dt>Hoàn tiền lúc</dt><dd>{formatDateTime(current.refundedAt)}</dd></>}
         </dl>
       </section>
@@ -125,8 +122,8 @@ function OrderDetailPage({ orderId }: { orderId: string }) {
         { head: 'Ghi chú', cell: refund => refund.note?.trim() ? <span className="whitespace-pre-wrap">{refund.note}</span> : '—' },
       ]} />
     </section>}
-    <Boxes rows={rows} canInventory={canInventory} slotsFailed={!!slots.error} slotsPending={slots.loading && !slots.data && !slots.error}
-      paid={paid} order={current} tally={dispenseTally(current)} eventsPath={canMachines ? machineEventsPath(current.machineId) : ''} />
+    <Boxes rows={rows} canInventory={canInventory} slotsPending={slots.loading && !slots.data && !slots.error}
+      paid={paid} order={current} tally={dispenseTally(current)} />
     <section className={PANEL} aria-labelledby="items-title">
       <h2 id="items-title" className={HEADING}>Sản phẩm (giá tại thời điểm đặt)</h2>
       <DataTable state={NONE} rows={current.items ?? []} rowKey={item => item.id ?? ''} caption="Sản phẩm của đơn" empty="Đơn không có dòng sản phẩm." columns={[
@@ -183,7 +180,6 @@ function Timeline({ steps }: { steps: TimelineStep[] }) {
 function Payments({ order, canPayments }: { order: OrderDetail; canPayments: boolean }) {
   return <section className={PANEL} aria-labelledby="pay-title">
     <h2 id="pay-title" className={HEADING}>Thanh toán</h2>
-    {canPayments && order.id && <p className="mb-2! text-[14px]"><Link to={orderPaymentsPath(order.id)} className={LINK}>Xem thanh toán của đơn trong danh sách Thanh toán</Link></p>}
     {!canPayments && (order.payments?.length ?? 0) > 0 && <p className={HINT}>Chi tiết từng lần thanh toán (mã giao dịch, nhật ký) chỉ Quản trị viên xem được.</p>}
     <DataTable state={NONE} rows={order.payments ?? []} rowKey={payment => payment.id ?? ''} caption="Các lần thanh toán của đơn"
       empty="Chưa có lần thanh toán nào: khách chưa tạo mã QR cho đơn này." columns={[
@@ -201,27 +197,18 @@ function Payments({ order, canPayments }: { order: OrderDetail; canPayments: boo
 
 // ---- bowls
 
-function Boxes({ rows, canInventory, slotsFailed, slotsPending, paid, order, tally, eventsPath }: {
-  rows: AllocationRow[]; canInventory: boolean; slotsFailed: boolean
+function Boxes({ rows, canInventory, slotsPending, paid, order, tally }: {
+  rows: AllocationRow[]; canInventory: boolean
   /** The machine's slots are still loading: a slot link now would open the whole machine, then change under the pointer. */
   slotsPending: boolean
   paid: boolean; order: OrderDetail; tally: DispenseTally
-  /** Machine event history (dispense commands as events); '' without MACHINE_READ. */
-  eventsPath: string
 }) {
-  const hintId = useId()
-  return <section className={PANEL} aria-labelledby="alloc-title" aria-describedby={hintId}>
+  return <section className={PANEL} aria-labelledby="alloc-title">
     <h2 id="alloc-title" className={HEADING}>Hộp của đơn và nhả hàng</h2>
     <p className="mb-2! text-[14px]" aria-live="polite">
       {!paid ? noCommandText(order)
         : tally.total ? <>Đã nhả <strong>{tally.dispensed}/{tally.total}</strong> hộp{tally.held ? <>, {tally.held} hộp {isLiveOrder(order) ? 'đang chờ máy nhả' : 'nhả lỗi đang chặn ngăn'}</> : null}{tally.released ? <>, {tally.released} hộp đã trả lại ngăn</> : null}.</>
         : 'Chưa có hộp nào được giữ cho đơn này.'}
-      {paid && eventsPath ? <> <Link to={eventsPath} className={LINK}>Xem sự kiện nhả hàng của máy</Link></> : null}
-    </p>
-    <p id={hintId} className={HINT}>
-      {canInventory
-        ? <>Bấm mã ngăn để mở ngăn trên sơ đồ tồn kho, bấm mã hộp để xem lịch sử của hộp.{slotsFailed ? ' Chưa đọc được danh sách ngăn của máy nên link ngăn mở sơ đồ cả máy.' : ''}</>
-        : 'Tài khoản của bạn không xem được tồn kho nên ngăn và hộp chỉ hiện mã.'}
     </p>
     <DataTable state={NONE} rows={rows} rowKey={row => row.allocation.id ?? row.allocation.inventoryItemId ?? ''} caption="Hộp được giữ cho đơn"
       empty="Chưa có hộp nào được giữ cho đơn này." columns={[
