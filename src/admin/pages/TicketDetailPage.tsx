@@ -14,7 +14,7 @@ import { workOrdersApi } from '../../api/resources.ts'
 import type { WorkOrder } from '../../api/resources.ts'
 import { Button } from '../../components/ui/button.tsx'
 import { formatDate, formatDateTime } from '../../lib/format.ts'
-import { alertPath, alertTypeLabel, machinePath } from '../alerts.ts'
+import { alertHeadline, alertPath, machinePath } from '../alerts.ts'
 import { Badge, ErrorState, Link, Loading, PageHead, Pagination, useDialog } from '../kit.tsx'
 import { HEADING, HINT, LINK, PANEL } from '../payment-parts.tsx'
 import { DueText, PriorityText, TicketActionButtons, TicketActionDialog, TicketHistory } from '../ticket-parts.tsx'
@@ -118,7 +118,7 @@ function TicketDetailPage({ ticketId }: { ticketId: string }) {
         <ul className="grid gap-2 text-[14px]">
           {ticket.linkedAlerts!.map(alert => <li key={alert.id} className="flex flex-wrap items-center gap-2">
             <Badge domain="alert" value={alert.status} />
-            {canAlerts && alert.id ? <Link to={alertPath(alert.id)} className={LINK}>{alert.title || alertTypeLabel(alert.type)}</Link> : <span>{alert.title || alertTypeLabel(alert.type)}</span>}
+            {canAlerts && alert.id ? <Link to={alertPath(alert.id)} className={LINK}>{alertHeadline(alert)}</Link> : <span>{alertHeadline(alert)}</span>}
           </li>)}
         </ul>
         {open && <p className={`${HINT} mt-3!`}>Khi check-out, các cảnh báo còn mở ở đây được đóng (có thể bỏ chọn lúc check-out).</p>}

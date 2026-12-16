@@ -16,6 +16,7 @@ import { cn } from '../lib/cn.ts'
 import { formatDateTime } from '../lib/format.ts'
 import { navigate } from '../lib/router.ts'
 import { ConfirmDialog, FormSheet, Link, useForm } from './kit.tsx'
+import { alertHeadline } from './alerts.ts'
 import { useMachineOptions, useProductOptions, useStaffOptions } from './options.ts'
 import { StaffCombobox } from './staff-combobox.tsx'
 import { EMPTY_COLUMN_LABEL, NEW_LINE, manualRestockLines, planConflictText, restockPath, suggestedProductOf, suggestionText } from './restock.ts'
@@ -102,17 +103,24 @@ function staffHint(canUsers: boolean, staff: ReturnType<typeof useStaffOptions>,
 /** OPEN/ASSIGNED/IN_PROGRESS → ASSIGNED (IN_PROGRESS keeps its status): pick an active staff account. */
 export function AssignSheet(props: ActionProps) {
   const { ticket, close } = props
-  const canUsers = useSession().can('USER_READ')
+  const { can, session } = useSession()
+  const canUsers = can('USER_READ')
   const staff = useStaffOptions(canUsers)
   const form = useForm({ assigneeId: ticket.assignee?.id ?? '' })
   const reassign = ticket.status !== 'OPEN'
-  return <FormSheet title={reassign ? 'Đổi người phụ trách' : 'Phân công phiếu'} submitLabel={reassign ? 'Đổi người' : 'Phân công'} close={close} onFieldErrors={form.setErrors}
-    successMessage={reassign ? 'Đã đổi người phụ trách' : 'Đã phân công phiếu'} successDescription={summary(ticket)}
+  // U57: picking yourself means you take the job: accept it in the same step instead of a second "Nhận việc".
+  const self = !!form.values.assigneeId && form.values.assigneeId === session?.user.id
+  return <FormSheet title={reassign ? 'Đổi người phụ trách' : 'Phân công phiếu'} submitLabel={self ? 'Nhận việc' : reassign ? 'Đổi người' : 'Phân công'} close={close} onFieldErrors={form.setErrors}
+    successMessage={self ? 'Đã nhận việc' : reassign ? 'Đã đổi người phụ trách' : 'Đã phân công phiếu'}
+    successDescription={self ? `${summary(ticket)}. Tới máy thì check-in kèm ảnh.` : summary(ticket)}
     onSubmit={async () => {
       if (!form.values.assigneeId) form.fail({ assigneeId: 'Chọn người phụ trách.' })
       // #93: a work order with column tasks only goes to someone who operates the machine (400 ASSIGNEE_CANNOT_OPERATE).
       if (form.values.assigneeId === ticket.assignee?.id) form.fail({ assigneeId: 'Đây đã là người phụ trách hiện tại. Chọn người khác.' })
-      await act(props, 'assign', () => workOrdersApi.assign(ticket.id!, { assigneeId: form.values.assigneeId, version: ticket.version ?? 0 }))
+      await act(props, 'assign', async () => {
+        const assigned = await workOrdersApi.assign(ticket.id!, { assigneeId: form.values.assigneeId, version: ticket.version ?? 0 })
+        if (self) await workOrdersApi.accept(ticket.id!, assigned.version ?? (ticket.version ?? 0) + 1)
+      })
     }}>
     <TicketFacts ticket={ticket} />
     {(ticket.taskSummary?.open ?? 0) + (ticket.taskSummary?.done ?? 0) + (ticket.taskSummary?.skipped ?? 0) > 0 && <p className="mb-3 rounded-lg border bg-muted/40 px-3.5 py-2.5 text-[13px]">Phiếu có việc theo cột: người nhận phải có quyền thao tác cột máy (nhân viên hoặc quản trị viên).</p>}
@@ -140,7 +148,7 @@ export function AcceptDialog(props: ActionProps) {
     successMessage="Đã nhận việc" successDescription={summary(ticket)}
     message={<>
       <p><strong className="font-medium text-foreground">{summary(ticket)}</strong>: {ticket.title}</p>
-      <p className="mt-2!">Quản trị viên thấy bạn đã nhận. Khi tới máy, bấm “Check-in” và chụp ảnh máy để bắt đầu.</p>
+      <p className="mt-2!">Khi tới máy, bấm “Check-in” và chụp ảnh máy để bắt đầu.</p>
     </>}
     onConfirm={() => act(props, 'accept', () => workOrdersApi.accept(ticket.id!, ticket.version ?? 0))} />
 }
@@ -216,7 +224,7 @@ export function CheckOutSheet(props: ActionProps) {
     </FormField>
     {openAlerts.length > 0 && <label className="flex items-start gap-2 text-[14px]">
       <input type="checkbox" className={CHECK} checked={resolve} onChange={event => setResolve(event.target.checked)} />
-      <span>Đóng {openAlerts.length} cảnh báo gắn với phiếu ({openAlerts.map(alert => alert.title).filter(Boolean).join('; ')}). Cảnh báo mà điều kiện vẫn còn sẽ tự mở lại ở lần kiểm tra sau.</span>
+      <span>Đóng {openAlerts.length} cảnh báo gắn với phiếu ({openAlerts.map(alertHeadline).join('; ')}). Cảnh báo mà điều kiện vẫn còn sẽ tự mở lại ở lần kiểm tra sau.</span>
     </label>}
   </FormSheet>
 }

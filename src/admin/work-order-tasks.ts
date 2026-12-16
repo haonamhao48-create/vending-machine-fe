@@ -31,10 +31,10 @@ export const TASK_TYPE_LABELS: Readonly<Record<WorkOrderTaskType, string>> = {
 }
 /** What the task allows, for the Admin choosing it and the Staff doing it. */
 export const TASK_TYPE_HELP: Readonly<Record<WorkOrderTaskType, string>> = {
-  REMOVE_EXPIRED: 'Dùng 6 nút cổng để lấy hộp hết hạn ra, đóng hết cổng, bấm “Sang bước tiếp theo”, nhập số hộp đã lấy ra rồi đối chiếu với số hệ thống ghi nhận.',
+  REMOVE_EXPIRED: 'Dùng 6 nút cổng để lấy hộp hết hạn ra, đóng hết cổng, bấm “Nhập số hộp đã lấy ra” rồi đối chiếu với số hệ thống ghi nhận.',
   REMOVE_JAMMED: 'Dùng 6 nút cổng để gỡ hộp kẹt; khi “Đóng ngăn dưới” chọn Giao tay cho khách hoặc Bỏ đi. Tự xong khi ngăn hết hộp kẹt.',
-  REMOVE_DAMAGED: 'Kiểm tra cả ngăn và ghi số hộp hỏng cần bỏ trước, rồi dùng 6 nút cổng lấy ra, đóng hết cổng, “Sang bước tiếp theo”, nhập số hộp đã lấy ra và đối chiếu.',
-  EMPTY_COLUMN: 'Dùng 6 nút cổng để lấy hết hộp, đóng hết cổng, “Sang bước tiếp theo”, nhập số hộp đã lấy ra rồi đối chiếu.',
+  REMOVE_DAMAGED: 'Kiểm tra cả ngăn và ghi số hộp hỏng cần bỏ trước, rồi dùng 6 nút cổng lấy ra, đóng hết cổng, bấm “Nhập số hộp đã lấy ra” và đối chiếu.',
+  EMPTY_COLUMN: 'Dùng 6 nút cổng để lấy hết hộp, đóng hết cổng, bấm “Nhập số hộp đã lấy ra” rồi đối chiếu.',
   GATE_SERVICE: 'Dùng 6 nút cổng để kiểm tra, không đổi tồn kho. Đóng hết cổng rồi bấm “Đánh dấu xong”.',
   REFILL: 'Mở ngăn trên, xếp hộp vào, rồi đóng ngăn trên và ghi số hộp đã nạp theo lô.',
   REMOVE: 'Mở ngăn (dưới hoặc tất cả) để lấy hộp ra, đóng lại rồi ghi số hộp đã lấy ra.',
@@ -148,7 +148,7 @@ export function commandScope(workOrder: Pick<WorkOrder, 'type' | 'legacyColumnSc
   if ((operation === 'OPEN_REFILL' || operation === 'OPEN_UPPER') && workOrder.type === 'RESTOCK') return { ...base, allowed: true }
   if (!tasks) return { ...base, allowed: false, blocked: 'Đang tải danh sách việc của phiếu…' }
   if (upper && open.some(task => task.type === 'REMOVE_JAMMED')) return { ...base, allowed: false, blocked: JAM_UPPER_LOCKED }
-  if (!open.length) return { ...base, allowed: false, blocked: 'Phiếu không có việc nào đang mở cho ngăn này. Nhờ Quản trị viên thêm việc vào phiếu nếu cần.' }
+  if (!open.length) return { ...base, allowed: false, blocked: 'Phiếu không có việc nào đang mở cho ngăn này. Cần rút hộp thì thêm việc vào phiếu (“Thêm việc”, quyền Quản trị viên).' }
   const why = open.map(task => blockedText(task.blockedReason)).find(Boolean)
   return { ...base, allowed: false, blocked: why || `Việc của ngăn này (${open.map(task => taskTypeLabel(task.type).toLowerCase()).join(', ')}) không gồm thao tác này.` }
 }
@@ -294,7 +294,7 @@ const TASK_ERRORS: Readonly<Record<string, string>> = {
   WORK_ORDER_NOT_IN_PROGRESS: 'Phiếu không còn ở trạng thái đang thực hiện. Trang đã tải lại.',
   STALE_VERSION: 'Việc vừa được sửa ở nơi khác. Trang đã tải lại; xem bản mới rồi sửa lại.',
   COLUMN_OPEN: 'Ngăn còn cổng đang mở. Đóng hết cổng của ngăn rồi gửi lại.',
-  RESULT_REQUIRED: 'Việc này xong khi bạn nhập số hộp đã lấy ra: bấm “Sang bước tiếp theo”.',
+  RESULT_REQUIRED: 'Việc này xong khi bạn nhập số hộp đã lấy ra: bấm “Nhập số hộp đã lấy ra”.',
   INSPECTION_REQUIRED: 'Kiểm tra cả ngăn và ghi số hộp hỏng cần bỏ trước.',
 }
 /** Task API errors (and TASKS_INCOMPLETE / ASSIGNEE_CANNOT_OPERATE of other endpoints) in Vietnamese. */

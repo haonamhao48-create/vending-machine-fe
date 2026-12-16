@@ -3,6 +3,7 @@ import type { ComponentProps, FormEvent, ReactNode, RefObject } from 'react'
 import { ApiError } from '../api/client.ts'
 import { ShieldAlert, X } from 'lucide-react'
 import { toast } from 'sonner'
+import { toastDetail } from './toast-detail.ts'
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from '../components/ui/alert-dialog.tsx'
 import { Button } from '../components/ui/button.tsx'
 import { DataTable as Table } from '../components/ui/data-table.tsx'
@@ -230,7 +231,7 @@ export function FormDialog({ title, submitLabel = 'Lưu', close, onSubmit, child
     event.preventDefault()
     if (pending) return
     setPending(true); setMessage('')
-    try { await onSubmit(); close(); toast.success(`Đã ${submitLabel.charAt(0).toLowerCase()}${submitLabel.slice(1)}`, { description: title }) } catch (error) {
+    try { await onSubmit(); close(); toast.success(`Đã ${submitLabel.charAt(0).toLowerCase()}${submitLabel.slice(1)}`, toastDetail(undefined, title, submitLabel)) } catch (error) {
       const failure = describeFormFailure(error)
       if (failure.fieldErrors) onFieldErrors?.(failure.fieldErrors)
       setMessage(failure.message)
@@ -298,7 +299,7 @@ export function FormSheet({ title, description, submitLabel = 'Lưu', successMes
     setPending(true); setMessage('')
     try {
       await onSubmit(); close()
-      toast.success(successMessage ?? `Đã ${submitLabel.charAt(0).toLowerCase()}${submitLabel.slice(1)}`, toastDetail(successDescription, title))
+      toast.success(successMessage ?? `Đã ${submitLabel.charAt(0).toLowerCase()}${submitLabel.slice(1)}`, toastDetail(successDescription, title, submitLabel))
     } catch (error) {
       const failure = describeFormFailure(error)
       if (failure.fieldErrors) onFieldErrors?.(failure.fieldErrors)
@@ -359,11 +360,6 @@ function useUnmatchedFieldErrors(formRef: RefObject<HTMLFormElement | null>, set
 
 /** Toast options of a success: the given description, else the dialog title; `null` shows none. */
 /** N2: without a description the dialog title is used, unless it is a question ("Ngừng bán “X”?"), which says nothing once done. */
-function toastDetail(description: string | null | undefined, title: string) {
-  const text = description === undefined ? (title.trim().endsWith('?') ? null : title) : description
-  return text ? { description: text } : undefined
-}
-
 /** Asks before an action that cannot be undone. Stays open while it runs; a failure is shown inside, so the user can retry. */
 export function ConfirmDialog({ title, message, confirmLabel, close, onConfirm, danger, successMessage, successDescription }: {
   title: string; message: ReactNode; confirmLabel: string; close: () => void; onConfirm: () => Promise<void>; danger?: boolean
@@ -380,7 +376,7 @@ export function ConfirmDialog({ title, message, confirmLabel, close, onConfirm, 
     setPending(true); setFailure('')
     try {
       await onConfirm(); close()
-      toast.success(successMessage ?? `Đã ${confirmLabel.charAt(0).toLowerCase()}${confirmLabel.slice(1)}`, toastDetail(successDescription, title))
+      toast.success(successMessage ?? `Đã ${confirmLabel.charAt(0).toLowerCase()}${confirmLabel.slice(1)}`, toastDetail(successDescription, title, confirmLabel))
     } catch (error) {
       setFailure(errorMessage(error)); setPending(false)
     }

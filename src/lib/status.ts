@@ -116,7 +116,7 @@ export const STATUS_CATALOG = {
     ASSIGNED: { label: 'Chờ nhận việc', tone: 'info', icon: 'received', description: 'Phiếu đã giao cho một người và chờ người đó nhận việc hoặc từ chối.' },
     ACCEPTED: { label: 'Đã nhận việc', tone: 'info', icon: 'pending', description: 'Người phụ trách đã nhận việc và sẽ check-in (chụp ảnh máy) khi tới máy.' },
     IN_PROGRESS: { label: 'Đang thực hiện', tone: 'info', icon: 'wrench', description: 'Đã check-in tại máy và đang làm; máy chuyển sang Bảo trì khi check-in (trừ sự cố không cần dừng máy).' },
-    DONE: { label: 'Hoàn tất', tone: 'success', icon: 'active', description: 'Đã check-out kèm ảnh và kết quả; máy tự bán lại.' },
+    DONE: { label: 'Hoàn tất', tone: 'success', icon: 'active', description: 'Đã check-out kèm ảnh và kết quả; máy đã chuyển sang Bảo trì thì tự bán lại.' },
     CANCELLED: { label: 'Đã hủy', tone: 'neutral', icon: 'ban', description: 'Phiếu đã bị quản trị viên hủy kèm lý do.' },
     // Rows written before V33 (no review step any more).
     PENDING_REVIEW: { label: 'Chờ duyệt (cũ)', tone: 'warning', icon: 'pending', description: 'Phiếu nộp theo quy trình cũ có bước duyệt; bước này đã bỏ.' },
