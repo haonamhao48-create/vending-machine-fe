@@ -2,7 +2,7 @@
 // customer report went back to the order list). Within the app it now returns one step; opened directly, to the list.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { backLink } from '../src/lib/back-link.ts'
+import { backLink, contextBackLink } from '../src/lib/back-link.ts'
 
 const ORDERS = { to: '/admin/orders', label: 'Danh sách đơn hàng' }
 
@@ -23,4 +23,16 @@ test('opened from a list: back to that list with its filters', () => {
 
 test('an unknown screen is still a step back', () => {
   assert.equal(backLink(ORDERS, '/admin/something/1').label, 'Trang trước')
+})
+
+test('a list opened from a detail page for one thing gets a back link to that page', () => {
+  assert.deepEqual(contextBackLink('/admin/refunds?orderId=1', '/admin/orders/1'), { to: '/admin/orders/1', label: 'Đơn hàng', history: true })
+  assert.deepEqual(contextBackLink('/admin/refunds?orderId=1&workOrderId=2', '/admin/customer-reports/9'), { to: '/admin/customer-reports/9', label: 'Phản ánh', history: true })
+  assert.deepEqual(contextBackLink('/admin/inventory?machineId=1', '/admin/orders/5'), { to: '/admin/orders/5', label: 'Đơn hàng', history: true })
+})
+
+test('a list opened from the menu, from another list or directly has no back link', () => {
+  assert.equal(contextBackLink('/admin/refunds', '/admin/orders/1'), undefined)
+  assert.equal(contextBackLink('/admin/refunds?view=pending', '/admin/overview'), undefined)
+  assert.equal(contextBackLink('/admin/refunds?orderId=1', undefined), undefined)
 })

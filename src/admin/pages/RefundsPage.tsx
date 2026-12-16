@@ -73,7 +73,8 @@ function RefundsPage() {
   const filterKeys = refundedView ? REFUNDED_FILTER_KEYS : PENDING_FILTER_KEYS
 
   return <>
-    <PageHead title="Hoàn tiền" />
+    {/* One order: back to the screen it was opened from, or to the order when opened from a link. */}
+    <PageHead title="Hoàn tiền" back={filters.orderId ? { to: `/admin/orders/${encodeURIComponent(filters.orderId)}`, label: 'Đơn hàng' } : undefined} />
     <div className="mb-3 flex flex-wrap items-center gap-2 text-[13px]">
       <span id="refunds-quick" className="text-muted-foreground">Lọc nhanh</span>
       <div role="group" aria-labelledby="refunds-quick" className="flex flex-wrap gap-2">

@@ -16,8 +16,8 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../components
 import { Skeleton } from '../components/ui/skeleton.tsx'
 import { StatusBadge } from '../components/ui/status-badge.tsx'
 import { cn } from '../lib/cn.ts'
-import { goBack, linkHandler, previousPath, publicPath } from '../lib/router.ts'
-import { backLink } from '../lib/back-link.ts'
+import { appPath, goBack, linkHandler, previousPath, publicPath } from '../lib/router.ts'
+import { backLink, contextBackLink } from '../lib/back-link.ts'
 import { STATUS_CATALOG, statusMeta } from '../lib/status.ts'
 import type { StatusDomain } from '../lib/status.ts'
 import type { SortState } from '../lib/table-query.ts'
@@ -70,7 +70,7 @@ export function Link({ to, children, className, label, onClick, ...rest }: { to:
  */
 export function PageHead({ title, subtitle, actions, back, status }: { title: string; subtitle?: ReactNode; actions?: ReactNode; back?: { to: string; label: string }; status?: ReactNode }) {
   // Back returns to the screen the user came from (its filters and page kept); opened directly, to the fixed list.
-  const backTo = back ? backLink(back, previousPath()) : undefined
+  const backTo = back ? backLink(back, previousPath()) : contextBackLink(appPath(window.location.pathname + window.location.search), previousPath())
   return <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
     <div className="min-w-0">
       {backTo && <p className="mb-1.5! text-[13px]"><Link to={backTo.to} data-back={backTo.history ? 'history' : 'list'}
