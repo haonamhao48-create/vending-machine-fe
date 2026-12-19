@@ -1065,6 +1065,17 @@ function applyGateEffect(store: MockStore, command: MockMaintenanceCommand, now:
     command.bowlCount = taken.length
     if (task) task.removedCount += taken.length
   }
+  // BE #168 (JAM-1): CLOSE_LOWER with 0 puts the stuck bowl back for sale; its order still waits for the refund.
+  let putBack = false
+  if (operation === 'CLOSE_LOWER' && command.removed?.count === 0) {
+    const item = presentItems(store, slot.id!).find(candidate => candidate.status === 'DISPENSE_FAILED')
+    if (item) {
+      setItemStatus(item, 'AVAILABLE', now)
+      history(store, item, 'RETURN', now, { referenceId: command.id, performedBy: command.requestedById, reason: 'JAM_CLEARED', statusBefore: 'DISPENSE_FAILED', statusAfter: 'AVAILABLE' })
+      for (const order of store.orders) for (const line of order.items) for (const allocation of line.allocations) if (allocation.inventoryItemId === item.id && allocation.status !== 'DISPENSED') allocation.status = 'RELEASED'
+      putBack = true
+    }
+  }
   if (command.handedToCustomer) {
     const entry = stuckOrders(store, slot.id!).find(candidate => candidate.order.id === command.handedToCustomer!.orderId)
     if (entry) {
@@ -1104,7 +1115,7 @@ function applyGateEffect(store: MockStore, command: MockMaintenanceCommand, now:
     }
   }
   // Issue #118: the lower gate closed last with bowls left: none lies in the selling position until FEED_ONE.
-  if (operation === 'CLOSE_LOWER' || operation === 'CLOSE_ALL') slot.headReady = !presentItems(store, slot.id!).length
+  if (operation === 'CLOSE_LOWER' || operation === 'CLOSE_ALL') slot.headReady = putBack || !presentItems(store, slot.id!).length
 }
 
 function createReset(ctx: HandlerContext): Reply {

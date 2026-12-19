@@ -129,12 +129,13 @@ export const GATE_OPEN_OPERATIONS: readonly MaintenanceOperation[] = ['OPEN_LOWE
 
 /**
  * Scope of `operation` on `slotId` under the work order. Legacy work orders allow everything (free reason). Otherwise
- * CLOSE_COLUMN / CLOSE_REFILL are always allowed, OPEN_REFILL also on a RESTOCK work order (its lines allow it), and every
+ * CLOSE_COLUMN / CLOSE_REFILL are always allowed, OPEN_REFILL also on a RESTOCK work order (its lines allow it), any gate of
+ * a column with a restock line (`restockLine`; ko, 19/12/2026: loading gets all 6 buttons too, BE #168 accepts it), and every
  * other operation needs an OPEN task of the column that lists it in allowedOperations right now. When several fit, the
  * first is used (REMOVE_EXPIRED / REMOVE_JAMMED before REMOVE_DAMAGED: the list order of the backend).
  */
 export function commandScope(workOrder: Pick<WorkOrder, 'type' | 'legacyColumnScope'> | undefined, tasks: readonly WorkOrderTask[] | undefined,
-  slotId: string | undefined, operation: MaintenanceOperation): CommandScope {
+  slotId: string | undefined, operation: MaintenanceOperation, restockLine = false): CommandScope {
   const base = { chooseReason: false, noteRequired: false }
   if (!workOrder) return { ...base, allowed: false, blocked: 'Chưa chọn phiếu.' }
   const removal = operation === 'REMOVE_ITEM' || operation === 'EMPTY_COLUMN' || operation === 'OPEN_ALL' || operation === 'OPEN_LOWER'
@@ -156,6 +157,7 @@ export function commandScope(workOrder: Pick<WorkOrder, 'type' | 'legacyColumnSc
     return { ...base, allowed: true, task: preferred, reason: removal ? reason : undefined, noteRequired: preferred.type === 'REMOVE_DAMAGED' }
   }
   if ((operation === 'OPEN_REFILL' || operation === 'OPEN_UPPER') && workOrder.type === 'RESTOCK') return { ...base, allowed: true }
+  if (restockLine && workOrder.type === 'RESTOCK' && GATE_OPEN_OPERATIONS.includes(operation)) return { ...base, allowed: true }
   if (!tasks) return { ...base, allowed: false, blocked: 'Đang tải danh sách việc của phiếu…' }
   if (!open.length) return { ...base, allowed: false, blocked: 'Phiếu không có việc nào đang mở cho ngăn này. Cần rút hộp thì thêm việc vào phiếu (“Thêm việc”, quyền Quản trị viên).' }
   const why = open.map(task => blockedText(task.blockedReason)).find(Boolean)

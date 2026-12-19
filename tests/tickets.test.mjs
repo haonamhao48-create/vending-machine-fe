@@ -166,6 +166,12 @@ test('errors: STALE_VERSION, wrong step, known blockers and a lost assignment in
   assert.match(ticketActionError(new ApiError(404, 'x'), 'checkOut').message, /không còn giao cho bạn/)
   assert.match(ticketActionError(new ApiError(400, 'CHECK_IN_PHOTO_REQUIRED: x'), 'checkIn').message, /ảnh/)
   assert.match(ticketActionError(new ApiError(409, 'CHECKLIST_INCOMPLETE: x'), 'checkOut').message, /kiểm tra/)
+  const evidence = new ApiError(409, 'EVIDENCE_INCOMPLETE: x', {}, undefined, { code: 'EVIDENCE_INCOMPLETE', params: {
+    CHECKLIST_INCOMPLETE: 'required checklist items not checked: Lau khay, Chụp khay', CHECKLIST_PHOTO_REQUIRED: 'checklist items without their CHECKLIST photo: Chụp khay' } })
+  assert.equal(ticketActionError(evidence, 'checkOut').message,
+    'Danh sách kiểm tra chưa đủ (chưa đánh dấu: Lau khay, Chụp khay; thiếu ảnh: Chụp khay). Làm xong các mục này rồi check-out lại.')
+  assert.equal(isStale(evidence, 'checkOut'), false, 'the dialog stays open')
+  assert.match(ticketActionError(new ApiError(409, 'EVIDENCE_INCOMPLETE: x'), 'checkOut').message, /mục kiểm tra bắt buộc/)
   assert.equal(ticketsAvailability(new ApiError(404, 'x')), 'missing')
   assert.equal(ticketsAvailability(new ApiError(403, 'x')), 'forbidden')
   assert.equal(ticketPath(W(1)), `/admin/tickets/${W(1)}`)

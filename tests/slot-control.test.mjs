@@ -114,6 +114,8 @@ test('gateCommandBody: only the contract fields, one record per close', () => {
     { operation: 'CLOSE_LOWER', workOrderId: 'wo', removedCount: 1, reason: 'DISPENSE_FAILED', note: 'dập' }, 'no note inside a removed object (400 Unknown request field)')
   assert.deepEqual(gateCommandBody('CLOSE_LOWER', { workOrderId: 'wo' }, { kind: 'jam', values: { outcome: 'HANDED', orderId: 'o', note: 'khách nhận' } }),
     { operation: 'CLOSE_LOWER', workOrderId: 'wo', handedToCustomer: { orderId: 'o' }, note: 'khách nhận' })
+  assert.deepEqual(gateCommandBody('CLOSE_LOWER', { workOrderId: 'wo' }, { kind: 'jam', values: { outcome: 'NONE', orderId: '', note: '' } }),
+    { operation: 'CLOSE_LOWER', workOrderId: 'wo', removedCount: 0 }, 'BE #168: 0 puts the stuck bowl back for sale')
   assert.equal(closeRecordText({ handedToCustomer: { orderId: 'o', orderCode: 'OD-1' } }), 'giao tay cho khách đơn OD-1')
   assert.match(closeRecordText({ removed: { count: 2, reason: 'EXPIRED' } }), /^lấy ra 2 hộp/)
   assert.equal(closeRecordText({ operation: 'CLOSE_ALL', removedCount: 2 }), 'lấy ra 2 hộp', 'the backend answers removedCount, not removed')
@@ -250,6 +252,20 @@ test('jam thrown away: the bowl is REMOVED and the order keeps waiting for its r
   assert.equal((await inventoryApi.list({ slotId: M2_A1, status: 'REMOVED', page: 0, size: 20 })).totalElements, 1)
 })
 
+test('jam put back (BE #168): the bowl is for sale again, the jam task is done and the order still waits for its refund', async () => {
+  const { state, fetcher } = setup()
+  const wo = await jamWork(state, fetcher)
+  const [stuck] = (await inventoryApi.list({ slotId: M2_A1, status: 'DISPENSE_FAILED', page: 0, size: 20 })).content
+  await press(state, MACHINE_2, M2_A1, { operation: 'OPEN_LOWER', workOrderId: wo.id })
+  await press(state, MACHINE_2, M2_A1, gateCommandBody('CLOSE_LOWER', { workOrderId: wo.id }, { kind: 'jam', values: { outcome: 'NONE', orderId: '', note: '' } }))
+  const back = (await inventoryApi.list({ slotId: M2_A1, status: 'AVAILABLE', page: 0, size: 20 })).content
+  assert.ok(back.some(item => item.id === stuck.id))
+  assert.equal((await slotOf(MACHINE_2, M2_A1)).headReady, true)
+  assert.equal((await workOrderTasksApi.list(wo.id))[0].status, 'DONE')
+  await signIn(state, 'admin')
+  assert.equal((await ordersApi.get(STUCK_ORDER)).status, 'DISPENSE_FAILED')
+})
+
 test('"Cổng mở quá 15 phút" goes once to the worker, then the gates close in any order', async () => {
   const { state } = setup()
   await signIn(state, 'admin')
@@ -342,5 +358,7 @@ test('check-out refused with HEAD_NOT_READY says to feed a bowl, and does not cl
   const error = new ApiError(409, 'HEAD_NOT_READY: no bowl in the selling position of column A', {}, undefined, { code: 'HEAD_NOT_READY' })
   const shown = ticketActionError(error, 'checkOut', 'detail')
   assert.equal(shown.message, HEAD_NOT_READY_TEXT)
+  const named = new ApiError(409, 'HEAD_NOT_READY: x', {}, undefined, { code: 'HEAD_NOT_READY', params: { HEAD_NOT_READY: 'A, B', slotCodes: ['A', 'B'] } })
+  assert.match(ticketActionError(named, 'checkOut', 'detail').message, /^Ngăn A, B chưa có hộp ở vị trí bán\./)
   assert.equal(isStale(error, 'checkOut'), false)
 })

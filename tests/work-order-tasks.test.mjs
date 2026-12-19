@@ -290,6 +290,18 @@ test('ko 19/12 (replaces X7): any OPEN task of a column opens all its gates; the
   assert.equal(commandScope({ type: 'RESTOCK', legacyColumnScope: false }, [jam], 's1', 'OPEN_UPPER').allowed, true, 'restock lines load through the upper gate')
 })
 
+test('ko 19/12: a column with a restock line gets all its gates without a task; a column outside the plan stays shut', () => {
+  const restock = { type: 'RESTOCK', legacyColumnScope: false }
+  for (const operation of ['OPEN_LOWER', 'OPEN_UPPER', 'OPEN_ALL']) {
+    assert.deepEqual(commandScope(restock, [], 's1', operation, true), { allowed: true, chooseReason: false, noteRequired: false }, operation)
+  }
+  assert.equal(commandScope(restock, [], 's1', 'OPEN_ALL').allowed, false, 'no line, no task')
+  assert.equal(commandScope(restock, [], 's1', 'REMOVE_ITEM', true).allowed, false, 'only the gate buttons are widened')
+  assert.equal(commandScope({ ...restock, type: 'MAINTENANCE' }, [], 's1', 'OPEN_ALL', true).allowed, false)
+  const expired = { id: 'e1', slotId: 's1', type: 'REMOVE_EXPIRED', status: 'OPEN', allowedOperations: ['OPEN_ALL'] }
+  assert.equal(commandScope(restock, [expired], 's1', 'OPEN_ALL', true).task?.id, 'e1', 'an OPEN task still goes first')
+})
+
 test('X3: wording of a jammed-bowl task whose column has no jam left', () => {
   const task = { type: 'REMOVE_JAMMED', status: 'OPEN', remaining: 0, headReady: false, slotCode: 'A2' }
   assert.equal(jamClearedText(task), 'Ngăn A2 không còn hộp kẹt. Ngăn chưa có hộp ở vị trí bán: đóng ngăn dưới trước, nạp hàng nếu cần rồi bấm “Đóng tất cả”: hộp tự nằm ở vị trí bán. Rồi bấm “Đánh dấu xong”. Nếu việc này được tạo nhầm, bấm “Bỏ qua” và ghi lý do.')

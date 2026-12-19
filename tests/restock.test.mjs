@@ -178,6 +178,10 @@ test('errors: capacity like FE 4.3, expiry inversion to confirm, wrong batch, st
   const rows = reconcile([line(4, 2, { id: 'b' })]).rows
   assert.equal(describeCompleteError(new ApiError(409, 'RESTOCK_VARIANCE_REASON_REQUIRED: x'), rows).error.fieldErrors[varianceField('b')], VARIANCE_REQUIRED)
   assert.match(describeCompleteError(new ApiError(409, 'REFILL_GATE_OPEN: x'), rows).error.message, /đóng hết cổng/)
+  const codes = { code: 'HEAD_NOT_READY', params: { slotCodes: ['B'] } }
+  assert.match(describeCompleteError(new ApiError(409, 'HEAD_NOT_READY: x', {}, undefined, codes), rows).error.message, /^Ngăn B chưa có hộp.*rồi hoàn tất/)
+  const photo = { code: 'EVIDENCE_INCOMPLETE', params: { CHECKLIST_PHOTO_REQUIRED: 'checklist items without their CHECKLIST photo: Chụp khay' } }
+  assert.match(describeCompleteError(new ApiError(409, 'EVIDENCE_INCOMPLETE: x', {}, undefined, photo), rows).error.message, /\(thiếu ảnh: Chụp khay\)/)
   assert.match(describeCompleteError(new ApiError(409, 'MACHINE_COMMAND_IN_PROGRESS: x'), rows).error.message, /lệnh bảo trì chưa xong/)
   assert.equal(bowls(3), '3 hộp')
 })

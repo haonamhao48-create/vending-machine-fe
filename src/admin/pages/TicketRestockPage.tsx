@@ -209,7 +209,7 @@ function RestockRun({ ticket, reloadTicket, back }: { ticket: WorkOrder; reloadT
   const commandBlock = { lock, lockRef, reloadMachine: machine.reload, running, waitRef, attention, reconcile: setReconciling, columnsOpen }
   const control: Control = {
     machineId, workOrderId: ticketId, attempts, lock: lock ?? (running ? RUNNING_LOCK : null), onLocked: () => lockRef.current?.focus(),
-    scopeOf: slotId => operation => commandScope(ticket, withTasks ? tasks.data : undefined, slotId, operation),
+    scopeOf: slotId => operation => commandScope(ticket, withTasks ? tasks.data : undefined, slotId, operation, slotIds.includes(slotId ?? '')),
     sent: command => {
       setFailure(''); focusWait.current = true; setSent(command); commands.reload()
       toast.success(`Đã gửi lệnh “${commandLabel(command.operation)}”`, { description: `Ngăn ${command.slotCode ?? ''}. Chờ máy báo xong.` })

@@ -367,6 +367,8 @@ const CONFLICTS: Readonly<Record<string, string>> = {
   GATES_OPEN: 'Một ngăn khác của máy đang mở cổng dưới. Đóng cổng đó trước rồi mở ngăn này.',
   FIRMWARE_UNSUPPORTED: 'Phần mềm trên máy chưa hỗ trợ lệnh này. Nhờ Quản trị viên cập nhật phần mềm máy, trong lúc chờ thao tác trực tiếp tại máy.',
   OPERATION_NOT_IN_TASKS: 'Phiếu không có việc nào cho phép thao tác này trên ngăn này. Xem danh sách việc của phiếu, hoặc nhờ Quản trị viên thêm việc.',
+  // BE #125: an open removal task of the column is counted through its result, so a close with a count is refused.
+  USE_TASK_RESULT: 'Ngăn này còn việc rút hộp chưa nhập kết quả nên chưa ghi được hộp kẹt. Bấm “Đóng tất cả”, nhập kết quả việc đó, rồi mở và đóng lại ngăn dưới để ghi hộp kẹt.',
   NOT_RECONCILABLE: 'Lệnh này đã được đối soát hoặc không cần đối soát nữa. Lịch sử đã được tải lại.',
   EFFECT_NOT_POSSIBLE: 'Không áp dụng được “máy đã làm”: hộp ở đáy ngăn không còn là hộp của lệnh. Chọn “Máy chưa làm” hoặc kiểm tra lại tại máy.',
 }

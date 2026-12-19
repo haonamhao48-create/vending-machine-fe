@@ -511,6 +511,21 @@ const CONFLICT_TEXT: Record<TicketAction, string> = {
 /** 409 codes that explain why the step cannot run now; retrying later can help, so the dialog stays open. */
 /** Backend #118: check-out refused while a column holds bowls but none lies in the selling position. */
 export const HEAD_NOT_READY_TEXT = 'Còn ngăn chưa có hộp ở vị trí bán. Ở bước “Thao tác ngăn”, đóng ngăn dưới trước, nạp hàng nếu cần rồi bấm “Đóng tất cả”: hộp tự nằm ở vị trí bán, rồi check-out lại.'
+/** The same with the columns the server names (BE #168: params.slotCodes), e.g. "Ngăn A, B chưa có hộp…". */
+export function headNotReadyText(error: ApiError, text = HEAD_NOT_READY_TEXT): string {
+  const codes = Array.isArray(error.params?.slotCodes) ? error.params.slotCodes.filter(code => typeof code === 'string' && code) : []
+  return codes.length ? text.replace('Còn ngăn chưa có hộp', `Ngăn ${codes.join(', ')} chưa có hộp`) : text
+}
+/** BE #168 (CHK-1): what the checklist still lacks at check-out, with the items named in params ("…: Lau khay, Chụp khay"). */
+export function evidenceText(error: ApiError): string {
+  const itemsOf = (key: string) => {
+    const text = error.params?.[key]
+    return typeof text === 'string' ? text.slice(text.indexOf(':') + 1).trim() : undefined
+  }
+  const unchecked = itemsOf('CHECKLIST_INCOMPLETE'), photos = itemsOf('CHECKLIST_PHOTO_REQUIRED')
+  const parts = [unchecked && `chưa đánh dấu: ${unchecked}`, photos && `thiếu ảnh: ${photos}`].filter(Boolean)
+  return parts.length ? `Danh sách kiểm tra chưa đủ (${parts.join('; ')}). Làm xong các mục này rồi check-out lại.` : BLOCKERS.CHECKLIST_INCOMPLETE
+}
 const BLOCKERS: Readonly<Record<string, string>> = {
   MACHINE_INACTIVE: 'Máy đang Ngừng hoạt động nên không bắt đầu được. Nhờ quản trị viên bật máy (Hoạt động hoặc Bảo trì) rồi thử lại.',
   MACHINE_HAS_ACTIVE_ORDERS: 'Máy còn đơn của khách đang chờ thanh toán hoặc đang nhả hàng. Chờ tối đa 5 phút rồi bấm lại “Check-in”.',
@@ -518,6 +533,7 @@ const BLOCKERS: Readonly<Record<string, string>> = {
   RESTOCK_WITHOUT_LINES: 'Phiếu nạp hàng chưa có dòng nạp (ngăn, sản phẩm, số hộp) nên chưa check-in được. Nhờ quản trị viên lập kế hoạch nạp.',
   REFILL_GATE_OPEN: 'Còn ngăn đang mở cổng nạp. Đóng hết cổng nạp ở màn Thực hiện nạp hàng rồi check-out.',
   CHECKLIST_INCOMPLETE: 'Còn mục kiểm tra bắt buộc chưa đánh dấu (hoặc thiếu ảnh). Hoàn thành danh sách kiểm tra rồi check-out lại.',
+  EVIDENCE_INCOMPLETE: 'Còn mục kiểm tra bắt buộc chưa đánh dấu (hoặc thiếu ảnh). Hoàn thành danh sách kiểm tra rồi check-out lại.',
   RESTOCK_VARIANCE_REASON_REQUIRED: 'Có dòng nạp khác kế hoạch mà chưa có lý do. Ghi lý do cho từng dòng lệch ở màn Thực hiện nạp hàng.',
   // backend #91 / #93
   COLUMN_OPEN: 'Một cột của máy còn mở cổng. Bấm “Đóng tất cả” ở việc theo cột của phiếu này rồi check-out lại.',
@@ -543,6 +559,8 @@ export function ticketActionError(error: unknown, action: TicketAction, screen: 
   if (!(error instanceof ApiError)) return error
   const code = errorCode(error)
   if (error.status === 400 && code && PHOTO_REQUIRED[code]) return new ApiError(400, PHOTO_REQUIRED[code], error.fieldErrors)
+  if (error.status === 409 && code === 'EVIDENCE_INCOMPLETE') return new ApiError(409, evidenceText(error))
+  if (error.status === 409 && code === 'HEAD_NOT_READY') return new ApiError(409, headNotReadyText(error), error.fieldErrors)
   if (error.status === 409 && code && BLOCKERS[code]) return new ApiError(409, BLOCKERS[code], error.fieldErrors)
   if (error.status === 409 && code === 'STALE_VERSION') return new ApiError(409, `${STALE_TEXT}. Xem nội dung mới nhất rồi thao tác lại.`, error.fieldErrors)
   if (error.status === 409) return new ApiError(409, `${CONFLICT_TEXT[action]} ${RELOADED[screen]}; xem trạng thái mới nhất.`, error.fieldErrors)
