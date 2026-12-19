@@ -465,7 +465,7 @@ function LineFigures({ line, summary }: { line: RestockLine; summary?: Inventory
         {full ? <><Check aria-hidden="true" className="mr-1 inline size-4 text-primary" />Đã nạp đủ</> : `Cần nạp ${bowls(leftToLoad(line))}`}
       </span>
     </div>
-    <p className="text-[13px] text-muted-foreground">{lineBatchText(line)}</p>
+    <p className={cn('text-[13px]', line.batchShort ? 'font-medium text-amber-700 dark:text-amber-300' : 'text-muted-foreground')}>{lineBatchText(line)}</p>
     {removal && <p className={cn('text-[13px]', removal.open ? 'rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200' : 'text-muted-foreground')}>{removal.text}</p>}
     <dl className="grid grid-cols-3 gap-2 text-center text-[13px]">
       <div className="rounded-md bg-muted/40 px-2 py-1.5"><dt className="text-muted-foreground">Kế hoạch</dt><dd className="font-semibold">{bowls(line.plannedQuantity ?? 0)}</dd></div>

@@ -4,6 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { NEW_LINE, lineInputBody, lineSupply } from '../src/admin/restock.ts'
 
+const NOW = Date.parse('2026-12-19T12:00:00Z')
 const stock = [
   { batchId: 'old', batchCode: 'TEST-004', expiresAt: '2026-12-13T12:33:00Z', expired: true, saleBlocked: false, remaining: 82 },
   { batchId: 'b', batchCode: 'LO-NER4', expiresAt: '2026-12-22T16:59:00Z', expired: false, saleBlocked: false, remaining: 5 },
@@ -13,23 +14,38 @@ const stock = [
 ]
 
 test('the first expiring usable batch is the default; short when it has fewer boxes than planned', () => {
-  const supply = lineSupply(stock, 6)
+  const supply = lineSupply(stock, 6, '', NOW)
   assert.equal(supply.batch?.code, 'LO-4EJ6')
   assert.equal(supply.short, 2)
   assert.equal(supply.better, undefined, 'no other usable batch holds 6 (expired, stopped and empty ones do not count)')
-  assert.equal(lineSupply(stock, 4).short, 0)
+  assert.equal(lineSupply(stock, 4, '', NOW).short, 0)
 })
 
 test('a batch that alone covers the line is offered, and a chosen batch is used', () => {
   const more = [...stock, { batchId: 'new', batchCode: 'LO-NEW', expiresAt: '2026-12-25T16:59:00Z', expired: false, saleBlocked: false, remaining: 10 }]
-  assert.equal(lineSupply(more, 6).better?.id, 'new')
-  const chosen = lineSupply(more, 6, 'new')
+  assert.equal(lineSupply(more, 6, 'b', NOW).better?.id, 'new')
+  const chosen = lineSupply(more, 6, 'new', NOW)
   assert.equal(chosen.batch?.code, 'LO-NEW')
   assert.equal(chosen.short, 0)
 })
 
+test('the default is the first to expire that covers the line, as the server picks it', () => {
+  assert.equal(lineSupply(stock, 5, '', NOW).batch?.code, 'LO-NER4')
+})
+
+test('a batch that expires today (Vietnam day) is not counted on: the form warns (WO-20261220-P8R4)', () => {
+  const live = [
+    { batchId: 'r', batchCode: 'LO-R4UN', expiresAt: '2026-12-20T16:59:00Z', expired: false, saleBlocked: false, remaining: 9 },
+    { batchId: 'n', batchCode: 'LO-NER4', expiresAt: '2026-12-22T16:59:00Z', expired: false, saleBlocked: false, remaining: 5 },
+  ]
+  const before = lineSupply(live, 6, '', Date.parse('2026-12-19T16:59:00Z'))
+  assert.deepEqual([before.batch?.code, before.short], ['LO-R4UN', 0], '23:59 on 19/12')
+  const after = lineSupply(live, 6, '', Date.parse('2026-12-19T17:05:00Z'))
+  assert.deepEqual([after.batch?.code, after.short, after.today?.code], ['LO-NER4', 1, 'LO-R4UN'], '00:05 on 20/12')
+})
+
 test('no usable batch: the whole line is short', () => {
-  assert.deepEqual(lineSupply(stock.slice(0, 1), 6), { batch: undefined, short: 6, better: undefined })
+  assert.deepEqual(lineSupply(stock.slice(0, 1), 6, '', NOW), { batch: undefined, short: 6, better: undefined })
 })
 
 test('a chosen batch goes in the restock line body, none lets the server choose', () => {
