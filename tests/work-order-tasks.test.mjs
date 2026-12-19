@@ -178,10 +178,8 @@ test('mock: Admin adds, edits and (unused) deletes tasks; staff inspects, skips 
   await signIn(state, 'staff')
   await rejects(workOrderTasksApi.skip(wo.id, added.task.id, 'x'), 409, error => error.message.startsWith('WORK_ORDER_NOT_IN_PROGRESS'))
   await checkInWork(wo.id)
-  // Đợt 4 (luồng staff): a damaged-bowls task is inspected first (how many must go, what is wrong).
-  assert.equal((await workOrderTasksApi.list(wo.id))[0].blockedReason, 'INSPECTION_REQUIRED')
-  await rejects(maintenanceCommandsApi.gate(MACHINE_1, M1_A1, { operation: 'OPEN_ALL', workOrderId: wo.id }, key()), 409, error => error.message.startsWith('OPERATION_NOT_IN_TASKS') || error.message.startsWith('INSPECTION'))
-  await rejects(workOrderTasksApi.result(wo.id, added.task.id, { count: 1 }), 409, error => error.message.startsWith('INSPECTION_REQUIRED'))
+  // BE #158 (RUN-11): the inspection of a damaged-bowls task is optional; nothing waits for it.
+  assert.equal((await workOrderTasksApi.list(wo.id))[0].blockedReason, null)
   await rejects(workOrderTasksApi.inspect(wo.id, added.task.id, { count: 1, note: '' }), 400, error => 'note' in error.fieldErrors)
   const inspected = await workOrderTasksApi.inspect(wo.id, added.task.id, { count: 2, note: 'Móp nắp' })
   assert.deepEqual([inspected.inspectedCount, inspected.expectedCount, inspected.blockedReason], [2, 2, null])

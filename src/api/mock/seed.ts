@@ -26,7 +26,8 @@ type S = components['schemas']
 export const MOCK_PASSWORDS = { admin: 'mock-admin-password', staff: 'mock-staff-password' } as const
 export const MOCK_ACCOUNTS = { admin: 'admin@freshvend.test', staff: 'staff@freshvend.test' } as const
 
-export type MockUser = S['UserResponse'] & { password: string }
+/** mustChangePassword (BE #160): set by an administrator's TEMPORARY reset, cleared by change-password. */
+export type MockUser = S['UserResponse'] & { password: string; mustChangePassword?: boolean }
 /** Backend #78: issuedVia (keys issued before #78 are ADMIN), deviceLabel and lastUsedAt are null when absent. */
 export type MockCredential = Omit<S['KioskCredentialResponse'], 'deviceLabel' | 'lastUsedAt' | 'revokedBy'> & { credentialId: string; machineId: string; apiKey: string; deviceLabel?: string | null; lastUsedAt?: string | null; revokedBy?: string | null }
 export type MockBatch = S['ProductBatchResponse'] & { id: string; productId: string; batchCode: string; expiresAt: string; quantity: number; createdAt: string; saleBlocked?: boolean; saleBlockReason?: string | null; saleBlockedAt?: string | null }
@@ -220,7 +221,7 @@ export function createStore(nowMs: number): MockStore {
   const staffId = users[1].id
 
   const machine = (n: number, code: string, name: string, status: S['MachineResponse']['status'], lastSeenAt: string | null): MockStore['machines'][number] =>
-    ({ id: uuid('20000000', n), code, name, location: 'Local development', status, minTemperature: 2, maxTemperature: 8, lastSeenAt, connectivity: lastSeenAt ? 'ONLINE' : 'NEVER_SEEN', ...stamp })
+    ({ id: uuid('20000000', n), code, name, location: 'Local development', status, minTemperature: 2, maxTemperature: 8, lastSeenAt, connectivity: lastSeenAt ? 'ONLINE' : 'NEVER_SEEN', version: 0, ...stamp })
   const machines = [
     machine(1, 'DEV-MACHINE-01', 'Development fruit machine', 'ACTIVE', iso(0)),
     // Unlike backend/db/dev/seed.sql (last_seen_at NULL), the mock has it silent for 35 minutes (FE 6.4): OFFLINE with a
@@ -233,11 +234,11 @@ export function createStore(nowMs: number): MockStore {
   const slot = (n: number, machineIndex: number, slotCode: string, capacity: number): MockStore['slots'][number] =>
     // The real backend only allows slot codes A and B (one per column); the mock keeps its older multi-slot layout so the
     // sample stock stays rich, hence the cast.
-    ({ id: uuid('30000000', n), machineId: machines[machineIndex].id, slotCode: slotCode as S['MachineSlotResponse']['slotCode'], capacity, status: 'ACTIVE', refillGateOpen: false, columnOpen: false, ...stamp })
+    ({ id: uuid('30000000', n), machineId: machines[machineIndex].id, slotCode: slotCode as S['MachineSlotResponse']['slotCode'], capacity, status: 'ACTIVE', refillGateOpen: false, columnOpen: false, version: 0, ...stamp })
   const slots = [slot(1, 0, 'A1', 10), slot(2, 0, 'A2', 10), slot(3, 0, 'B1', 10), slot(4, 1, 'A1', 8), slot(5, 1, 'A2', 8)]
 
   const product = (n: number, sku: string, name: string, price: number, status: S['ProductResponse']['status'] = 'ACTIVE'): S['ProductResponse'] =>
-    ({ id: uuid('40000000', n), sku, name, description: status === 'ACTIVE' ? 'Development sample' : 'Development sample (inactive)', price, imageUrl: null, status, ...stamp })
+    ({ id: uuid('40000000', n), sku, name, description: status === 'ACTIVE' ? 'Development sample' : 'Development sample (inactive)', price, imageUrl: null, status, version: 0, ...stamp })
   const products = [
     product(1, 'DEV-MIXED-FRUIT', 'Mixed fruit bowl', 35000),
     product(2, 'DEV-WATERMELON', 'Watermelon bowl', 25000),
@@ -251,7 +252,7 @@ export function createStore(nowMs: number): MockStore {
 
   const batch = (n: number, batchCode: string, productIndex: number, made: number, expires: number, quantity: number): MockBatch => ({
     id: uuid('50000000', n), batchCode, productId: products[productIndex].id, productSku: products[productIndex].sku, productName: products[productIndex].name,
-    manufacturedAt: iso(made), expiresAt: iso(expires), quantity, createdBy: staffId, createdAt: iso(made),
+    manufacturedAt: iso(made), expiresAt: iso(expires), quantity, createdBy: staffId, createdAt: iso(made), version: 0,
   })
   // End of today's business day in Vietnam (UTC+7), relative to now.
   const endOfToday = Date.parse(`${new Date(nowMs + 7 * HOUR).toISOString().slice(0, 10)}T00:00:00+07:00`) + DAY - nowMs

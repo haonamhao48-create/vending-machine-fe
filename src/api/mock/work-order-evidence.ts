@@ -7,6 +7,7 @@ import type { HandlerContext, Route } from './handlers.ts'
 import { readImage } from './media.ts'
 import type { MockStore, MockUser } from './seed.ts'
 import type { MockPlan, MockWorkOrder, MockWorkOrderEvent } from './work-orders.ts'
+import { planTemplates } from './plan-templates.ts'
 import { checkVersion, findExecutable, findWorkOrder, planView, recordEvent, workOrderCode, workOrderView } from './work-orders.ts'
 import type { components } from '../schema'
 
@@ -242,6 +243,15 @@ export const workOrderEvidenceRoutes: Route[] = [
     return ok(planView(store, plan, now))
   }),
 ]
+
+// BE #164 (PLAN-1): the checklist template sent with the plan's create / PATCH.
+planTemplates.checklist = (ctx, plan, raw) => {
+  const form = new Form({ items: raw }, ['items'])
+  const items = checklistItems(form, { items: raw })
+  form.done()
+  ctx.store.planChecklist = ctx.store.planChecklist.filter(item => item.planId !== plan.id)
+  for (const item of items) ctx.store.planChecklist.push({ id: newId(), planId: plan.id, ...item })
+}
 
 // ---- seed
 

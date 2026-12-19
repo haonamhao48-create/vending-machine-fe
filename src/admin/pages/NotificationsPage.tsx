@@ -18,8 +18,8 @@ import { notifyAlertsChanged } from '../alert-bell.ts'
 import { DataTable, PAGE_SIZE, PageHead, Pagination } from '../kit.tsx'
 import type { Column } from '../kit.tsx'
 import {
-  NOTIFICATION_ACTION_TEXT, NOTIFICATION_FILTER_KEYS, NOTIFICATION_SORT_RULE, NOTIFICATION_TYPES, NOTIFICATION_TYPE_LABELS, notificationListQuery, notificationTarget,
-  notificationTypeLabel, readNotificationFilters,
+  NOTIFICATION_FILTER_KEYS, NOTIFICATION_SORT_RULE, NOTIFICATION_TYPES, NOTIFICATION_TYPE_LABELS, notificationListQuery, notificationTarget,
+  notificationHint, notificationTypeLabel, notificationWorkOrderLine, readNotificationFilters,
 } from '../notifications.ts'
 import { errorMessage, useApi } from '../useApi.ts'
 
@@ -58,7 +58,8 @@ function NotificationsPage() {
   const columns: Column<Notification>[] = [
     { head: 'Thông báo', cell: row => {
       const target = notificationTarget(row)
-      const hint = row.type ? NOTIFICATION_ACTION_TEXT[row.type] : undefined
+      const hint = notificationHint(row)
+      const workOrder = notificationWorkOrderLine(row)
       return <button type="button" onClick={() => open(row)} disabled={!target && row.read}
         className="grid w-full gap-0.5 rounded-md text-left focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-default"
         aria-label={`${row.read ? '' : 'Chưa đọc. '}${notificationTypeLabel(row)}: ${row.title}.${hint && target ? ` ${hint}.` : ''}`}>
@@ -66,6 +67,7 @@ function NotificationsPage() {
           <span aria-hidden="true" className={cn('mt-2 size-2 shrink-0 rounded-full', row.read ? 'bg-transparent' : 'bg-primary')} />{row.title}
         </span>
         {row.message && <span className="pl-4 text-[13px] text-muted-foreground">{row.message}</span>}
+        {workOrder && <span className="pl-4 text-[13px] text-muted-foreground">{workOrder}</span>}
         {hint && target && <span className="pl-4 text-[13px] text-primary">{hint} →</span>}
       </button>
     } },

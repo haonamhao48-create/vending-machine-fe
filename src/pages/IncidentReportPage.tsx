@@ -59,7 +59,7 @@ function IncidentReportPage() {
     if (!token) return
     const controller = new AbortController()
     const read: Promise<Load> = byOrder
-      ? publicReportsApi.orderForm(token, controller.signal).then(order => ({ kind: 'ready', order, form: { machineCode: order.machineCode, machineName: order.machineName ?? undefined, types: order.types, maxPhotos: order.maxPhotos, maxPhotoBytes: order.maxPhotoBytes } }))
+      ? publicReportsApi.orderForm(token, controller.signal).then((order): Load => order.existingReportCode ? { kind: 'reported', code: order.existingReportCode } : ({ kind: 'ready', order, form: { machineCode: order.machineCode, machineName: order.machineName ?? undefined, types: order.types, maxPhotos: order.maxPhotos, maxPhotoBytes: order.maxPhotoBytes } }))
       : publicReportsApi.form(token, controller.signal).then(form => ({ kind: 'ready', form }))
     read.then(
       next => { if (!controller.signal.aborted) setLoad(next) },
@@ -76,7 +76,7 @@ function IncidentReportPage() {
         <ThemeToggle />
       </div>
       <div className="mx-auto w-full max-w-[520px] px-4 pt-4 pb-12">
-        {load.kind === 'ready' ? <ReportFormView token={token} form={load.form} order={load.order} onGone={() => setLoad({ kind: 'gone' })} onExpired={() => setLoad({ kind: 'expired' })} />
+        {load.kind === 'ready' ? <ReportFormView token={token} form={load.form} order={load.order} onGone={() => setLoad({ kind: 'gone' })} onExpired={() => setLoad({ kind: 'expired' })} onReported={code => setLoad({ kind: 'reported', code })} />
           : load.kind === 'loading' ? <div role="status" className={`${CARD} flex items-center gap-3 text-[16px]`}><LoaderCircle className="size-5 animate-spin motion-reduce:animate-none" aria-hidden="true" />{byOrder ? 'Đang mở đơn hàng của bạn…' : 'Đang mở trang báo sự cố của máy…'}</div>
           : <Problem load={load} retry={retry} />}
       </div>
@@ -87,6 +87,11 @@ function IncidentReportPage() {
 function Problem({ load, retry }: { load: Exclude<Load, { kind: 'loading' } | { kind: 'ready' }>; retry: () => void }) {
   const headingRef = useRef<HTMLHeadingElement>(null)
   useEffect(() => { headingRef.current?.focus() }, [load.kind])
+  if (load.kind === 'reported') return <section aria-labelledby="incident-problem" className={CARD} role="status">
+    <CircleCheck className="size-10 text-primary" aria-hidden="true" />
+    <h1 id="incident-problem" ref={headingRef} tabIndex={-1} className={`rounded-sm pt-3 text-[26px] leading-tight font-bold tracking-[-0.5px] ${FOCUS}`}>Đơn này đã được phản ánh</h1>
+    <p className="pt-3 text-[16px] leading-relaxed">{load.code ? <>Phản ánh <strong className="font-semibold">{load.code}</strong> của đơn này </> : 'Phản ánh của đơn này '}đã được ghi nhận và đang được xử lý. Mỗi đơn chỉ gửi một phản ánh, bạn không cần gửi lại.</p>
+  </section>
   const title = load.kind === 'missing' ? 'Hãy quét mã QR trên máy' : load.kind === 'gone' ? 'Mã QR không còn dùng được' : load.kind === 'expired' ? 'Đường dẫn đã hết hạn' : load.kind === 'busy' ? 'Hệ thống đang bận' : 'Chưa mở được trang báo sự cố'
   const text = load.kind === 'missing'
     ? 'Trang báo sự cố mở từ mã QR dán trên máy bán trái cây (hoặc nút “Báo sự cố” trên màn hình máy), để báo cáo đến đúng máy. Hãy quét lại mã QR đó bằng camera điện thoại.'
@@ -102,7 +107,7 @@ function Problem({ load, retry }: { load: Exclude<Load, { kind: 'loading' } | { 
   </section>
 }
 
-function ReportFormView({ token, form, order, onGone, onExpired }: { token: string; form: ReportForm; order?: OrderReportForm; onGone: () => void; onExpired: () => void }) {
+function ReportFormView({ token, form, order, onGone, onExpired, onReported }: { token: string; form: ReportForm; order?: OrderReportForm; onGone: () => void; onExpired: () => void; onReported: (code: string) => void }) {
   const limits = limitsOf(form)
   const byOrder = !!order
   // Form 2 of V33 (kind MACHINE): machine types only, no order code; the current backend's form keeps the order code.
@@ -221,7 +226,7 @@ function ReportFormView({ token, form, order, onGone, onExpired }: { token: stri
       if (controller.signal.aborted) return
       // Whatever went wrong, everything typed (and the photos) stays in the form; a rotated QR leaves the form.
       const failure = describeIncidentError(error)
-      if (failure.gone) onGone(); else if (failure.expired) onExpired(); else fail(failure)
+      if (failure.gone) onGone(); else if (failure.expired) onExpired(); else if (failure.reported !== undefined) onReported(failure.reported); else fail(failure)
     } finally {
       requestRef.current = null
       if (!controller.signal.aborted) setPending(false)

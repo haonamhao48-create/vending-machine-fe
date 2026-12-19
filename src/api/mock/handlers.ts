@@ -102,7 +102,7 @@ export function permissionsOfUser(store: MockStore, user: Pick<MockUser, 'roles'
 }
 
 
-const userView = ({ password: _password, ...user }: MockUser) => user
+const userView = ({ password: _password, mustChangePassword: _mustChange, ...user }: MockUser) => user
 const credentialView = ({ apiKey: _apiKey, machineId: _machineId, ...credential }: MockCredential) => credential
 const isExpired = (item: MockItem, now: number) => Date.parse(item.expiresAt) <= now
 /** InventoryItemResponse: `expired`, and `discountEligibleToday` by the near-expiry rule of backend #61 (current setting). */
@@ -355,7 +355,7 @@ function issuePair(store: object, user: MockUser, now: number, endsAt: number, f
   refreshSessions(store).set(refreshToken, { userId: user.id!, family, endsAt, used: false, revoked: false })
   return {
     accessToken: `${base64Url(JSON.stringify({ alg: 'none', typ: 'JWT' }))}.${base64Url(JSON.stringify(claims))}.mock`,
-    tokenType: 'Bearer' as const, expiresIn, refreshToken, refreshExpiresAt: new Date(endsAt).toISOString(),
+    tokenType: 'Bearer' as const, expiresIn, refreshToken, refreshExpiresAt: new Date(endsAt).toISOString(), mustChangePassword: !!user.mustChangePassword,
   }
 }
 
@@ -409,6 +409,7 @@ export const routes: Route[] = [
     if (!errors.newPassword && confirm !== next) errors.confirmNewPassword = 'PASSWORD_MISMATCH: The two new passwords differ'
     if (Object.keys(errors).length) throw new MockHttpError(400, 'Validation Failed', errors)
     user.password = next
+    user.mustChangePassword = false
     for (const other of refreshSessions(ctx.store).values()) if (other.userId === user.id) other.revoked = true
     return ok(issuePair(ctx.store, user, ctx.now, ctx.now + REFRESH_SECONDS * 1000))
   }),
@@ -449,7 +450,7 @@ export const routes: Route[] = [
     const rank = (code: string) => { const index = (PERMISSIONS as readonly string[]).indexOf(code); return index < 0 ? PERMISSIONS.length : index }
     const permissions = permissionsOfUser(ctx.store, ctx.user!).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b, 'en'))
     const data: AuthMe['schemas']['AuthMeResponse'] = { id, email, fullName, phone, status, roles, permissions }
-    return ok(data)
+    return ok({ ...data, mustChangePassword: !!(ctx.user as MockUser).mustChangePassword })
   }),
 
   // ---- users
@@ -492,6 +493,21 @@ export const routes: Route[] = [
     return ok(userView(user))
   }),
 
+  // BE #160: an administrator resets someone else's password; every session of that user ends.
+  route('POST', '/users/:id/reset-password', 'admin', ctx => {
+    const user = findUser(ctx)
+    const form = new Form(ctx.body, ['method'])
+    const method = form.oneOf('method', ['EMAIL', 'TEMPORARY'] as const)
+    form.done()
+    if (user.id === ctx.user!.id) throw new MockHttpError(400, 'SELF_PASSWORD_RESET: Use change password for your own account')
+    if (user.status === 'INACTIVE') throw new MockHttpError(409, 'USER_INACTIVE: The account is inactive')
+    if (method === 'EMAIL') return ok({ method, expiresAt: iso(ctx.now + 24 * 3600_000), temporaryPassword: null })
+    const temporaryPassword = 'Mock' + Math.random().toString(36).slice(2, 14).padEnd(12, 'x')
+    Object.assign(user, { password: temporaryPassword, mustChangePassword: true, updatedAt: iso(ctx.now) })
+    for (const session of refreshSessions(ctx.store).values()) if (session.userId === user.id) session.revoked = true
+    return ok({ method, expiresAt: null, temporaryPassword })
+  }),
+
   // ---- products
   route('GET', '/products', 'any', ctx => {
     const { query } = ctx
@@ -507,7 +523,7 @@ export const routes: Route[] = [
     if (given && ctx.store.products.some(product => product.sku === given)) throw conflict('SKU is already in use') // the backend's message (contract example)
     const sku = given ?? generatedCode('SP', ctx.store.products.map(product => product.sku), ctx.now)
     const at = iso(ctx.now)
-    const product = { id: newId(), sku, ...values, status: 'ACTIVE' as const, createdAt: at, updatedAt: at }
+    const product = { id: newId(), sku, ...values, status: 'ACTIVE' as const, createdAt: at, updatedAt: at, version: 0 }
     ctx.store.products.push(product)
     return created(product)
   }),
@@ -542,7 +558,7 @@ export const routes: Route[] = [
     checkThresholdOrder(values)
     if (ctx.store.machines.some(machine => machine.code === code)) throw conflict('Machine code is already in use')
     const at = iso(ctx.now)
-    const machine = { id: newId(), code, ...values, status: 'INACTIVE' as const, lastSeenAt: null, connectivity: 'NEVER_SEEN' as const, createdAt: at, updatedAt: at }
+    const machine = { id: newId(), code, ...values, status: 'INACTIVE' as const, lastSeenAt: null, connectivity: 'NEVER_SEEN' as const, createdAt: at, updatedAt: at, version: 0 }
     ctx.store.machines.push(machine)
     return created(machineView(ctx.store, machine, ctx.now))
   }),
@@ -578,7 +594,7 @@ export const routes: Route[] = [
     form.done()
     if (ctx.store.slots.some(slot => slot.machineId === machine.id && slot.slotCode === slotCode)) throw conflict('Slot code is already in use for this machine') // MachineSlotService, English as the backend sends it
     const at = iso(ctx.now)
-    const slot = { id: newId(), machineId: machine.id, slotCode, capacity, status: 'ACTIVE' as const, refillGateOpen: false, columnOpen: false, createdAt: at, updatedAt: at }
+    const slot = { id: newId(), machineId: machine.id, slotCode, capacity, status: 'ACTIVE' as const, refillGateOpen: false, columnOpen: false, createdAt: at, updatedAt: at, version: 0 }
     ctx.store.slots.push(slot)
     return created(slot)
   }),
@@ -702,7 +718,7 @@ export const routes: Route[] = [
     if (expiresAt <= manufacturedAt) throw new MockHttpError(400, 'Hạn dùng phải sau thời điểm sản xuất.')
     if (expiresAt <= ctx.now) throw new MockHttpError(400, 'Hạn dùng phải ở tương lai.')
     const batchCode = given ?? generatedCode('LO', ctx.store.batches.map(batch => batch.batchCode), ctx.now)
-    const batch = { id: newId(), batchCode, productId, productSku: product.sku, productName: product.name, manufacturedAt: iso(manufacturedAt), expiresAt: iso(expiresAt), quantity, createdBy: ctx.user!.id, createdAt: iso(ctx.now) }
+    const batch = { id: newId(), batchCode, productId, productSku: product.sku, productName: product.name, manufacturedAt: iso(manufacturedAt), expiresAt: iso(expiresAt), quantity, createdBy: ctx.user!.id, createdAt: iso(ctx.now), version: 0 }
     ctx.store.batches.push(batch)
     return created(batch)
   }),
@@ -887,7 +903,7 @@ export const routes: Route[] = [
   route('GET', '/kiosk/catalog', 'kiosk', ctx => {
     const { store, now } = ctx
     const machine = findMachine(ctx, ctx.machineId)
-    if (machine.status !== 'ACTIVE' || ctx.options.maintenance) return ok({ machineId: machine.id, machineCode: machine.code, acceptingOrders: false, products: [] })
+    if (machine.status !== 'ACTIVE' || ctx.options.maintenance) return ok({ machineId: machine.id, machineCode: machine.code, acceptingOrders: false, reason: ctx.options.maintenance || machine.status === 'MAINTENANCE' ? 'MAINTENANCE' as const : 'INACTIVE' as const, products: [] })
     const heads = sellableHeads(ctx, machine.id)
     const holdUntil = now + RESERVATION_MS
     const products = [...new Set(heads.map(({ head }) => head.productId))].map(productId => {

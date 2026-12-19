@@ -6,6 +6,7 @@ import type { HandlerContext, Route } from './handlers.ts'
 import { headOf, history, machineView, permissionsOfUser, presentItems, setItemStatus } from './handlers.ts'
 import type { MockAlert, MockItem, MockStore } from './seed.ts'
 import type { components } from '../schema'
+import { planTemplates } from './plan-templates.ts'
 import { findWorkOrder, planView, recordEvent, syncPlans } from './work-orders.ts'
 import type { MockPlan, MockWorkOrder } from './work-orders.ts'
 
@@ -85,7 +86,6 @@ function allowed(store: MockStore, order: MockWorkOrder, task: MockTask, slot: S
   // Đợt 4 (luồng staff): the six gate buttons are free on the task's column; only the machine and a bowl held for an
   // order stop them. What was taken out is typed once afterwards (POST .../result).
   if (presentItems(store, slot.id!).some(item => item.status === 'RESERVED')) return none('SLOT_HAS_RESERVED_ITEM')
-  if (task.type === 'REMOVE_DAMAGED' && typeof task.inspectedCount !== 'number') return none('INSPECTION_REQUIRED')
   return { operations: ['REMOVE_ITEM', 'EMPTY_COLUMN', 'OPEN_REFILL'], blocked: null }
 }
 /** Bowls of the column the system expects the task to take out now: expired ones, all of them, or what the inspection found. */
@@ -337,7 +337,6 @@ export const workOrderTaskRoutes: Route[] = [
     if (task.status !== 'OPEN') throw conflict('TASK_CONDITION_NOT_MET: the task is not open')
     if (!RESULT_TYPES.includes(task.type)) throw conflict('RESULT_NOT_NEEDED: this task is finished with "done"')
     const slot = store.slots.find(candidate => candidate.id === task.slotId)!
-    if (task.type === 'REMOVE_DAMAGED' && typeof task.inspectedCount !== 'number') throw conflict('INSPECTION_REQUIRED: check the column and say how many bowls must go first')
     if (slot.lowerOpen || slot.upperOpen || slot.columnOpen || slot.refillGateOpen) throw conflict(`COLUMN_OPEN: close every gate of slot ${slot.slotCode} first`)
     const removable = presentItems(store, slot.id!).filter(item => item.status !== 'RESERVED')
     if (count > removable.length) throw new MockHttpError(400, 'Dữ liệu gửi lên chưa hợp lệ.', { count: `The column holds ${removable.length} bowl(s)` })
@@ -395,6 +394,9 @@ function replacePlanTasks(ctx: HandlerContext, plan: MockPlan) {
   if (new Set(keys).size !== keys.length) throw conflict('TASK_DUPLICATE: two templates for the same slot and type')
   ctx.store.planTasks = [...ctx.store.planTasks.filter(task => task.planId !== plan.id), ...parsed.map(input => ({ id: newId(), planId: plan.id, ...input }))]
 }
+
+// BE #164 (PLAN-1): the column task templates sent with the plan's create / PATCH.
+planTemplates.tasks = (ctx, plan, tasks) => replacePlanTasks({ ...ctx, body: { tasks } }, plan)
 
 workOrderTaskRoutes.push(route('PUT', '/maintenance-plans/:id/tasks', { permission: 'MAINTENANCE_PLAN_MANAGE' }, ctx => {
   const plan = ctx.store.maintenancePlans.find(candidate => candidate.id === decode(ctx.params.id))

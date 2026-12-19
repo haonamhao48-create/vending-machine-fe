@@ -66,6 +66,8 @@ export const usersApi = {
   create: (body: S['CreateUserRequest']) => api.post<User>('/users', body),
   update: (userId: string, body: S['UpdateUserRequest']) => api.put<User>(`/users/${id(userId)}`, body),
   setStatus: (userId: string, status: S['UpdateUserStatusRequest']['status']) => api.patch<User>(`/users/${id(userId)}/status`, { status }),
+  /** BE #160: EMAIL sends a 24-hour reset link; TEMPORARY sets a password shown once. Every session of the user ends. */
+  resetPassword: (userId: string, method: S['AdminPasswordResetRequest']['method']) => api.post<S['AdminPasswordResetResponse']>(`/users/${id(userId)}/reset-password`, { method }),
 }
 
 export const productsApi = {
@@ -535,6 +537,7 @@ export function orderReportForm(data: OrderReportForm | S['OrderReportFormRespon
     },
     expiresAt: flat.expiresAt ?? '', types: (flat.types ?? []).filter((type): type is OrderReportForm['types'][number] => type === 'PAID_NOT_RECEIVED' || type === 'WRONG_ITEM' || type === 'SPOILED_FRUIT'),
     maxPhotos: flat.maxPhotos ?? 3, maxPhotoBytes: flat.maxPhotoBytes ?? 2 * 1024 * 1024,
+    existingReportCode: flat.existingReportCode ?? null,
   }
 }
 

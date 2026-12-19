@@ -65,12 +65,15 @@ export function resolutionLabel(value: string | undefined | null): string {
 
 export interface ReportFilters {
   status: ReportStatus | ''; type: string; verdict: ReportVerdict | ''; machineId: string
+  /** BE #164: how a closed report ended (Không đúng sự thật, Đã hoàn tiền…). */
+  resolution: ReportResolution | ''
   /** Vietnam days of createdAt, inclusive. */
   from: string; to: string
   hasOrder: 'true' | 'false' | ''
   page: number
 }
-export const REPORT_FILTER_KEYS = ['status', 'type', 'verdict', 'machineId', 'from', 'to', 'hasOrder'] as const
+export const REPORT_FILTER_KEYS = ['status', 'type', 'verdict', 'resolution', 'machineId', 'from', 'to', 'hasOrder'] as const
+export const REPORT_RESOLUTIONS = Object.keys(RESOLUTION_LABELS) as ReportResolution[]
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 const dateParam = (value: string | null) => (value && DATE.test(value) && Number.isFinite(Date.parse(`${value}T00:00:00Z`)) ? value : '')
 
@@ -82,6 +85,7 @@ export function readReportFilters(params: URLSearchParams): ReportFilters {
     status: oneOf(params.get('status'), REPORT_STATUSES) as ReportStatus | '',
     type: oneOf(params.get('type'), REPORT_TYPE_VALUES),
     verdict: oneOf(params.get('verdict'), REPORT_VERDICTS) as ReportVerdict | '',
+    resolution: oneOf(params.get('resolution'), REPORT_RESOLUTIONS) as ReportResolution | '',
     machineId: uuidParam((params.get('machineId') ?? '').trim()),
     from, to,
     hasOrder: oneOf(params.get('hasOrder'), ['true', 'false']) as ReportFilters['hasOrder'],
@@ -92,7 +96,7 @@ export function readReportFilters(params: URLSearchParams): ReportFilters {
 export function reportListQuery(filters: ReportFilters, size: number): CustomerReportListQuery {
   return {
     page: filters.page, size, status: filters.status || undefined, type: (filters.type || undefined) as CustomerReportListQuery['type'],
-    verdict: filters.verdict || undefined, machineId: filters.machineId || undefined, from: filters.from || undefined, to: filters.to || undefined,
+    verdict: filters.verdict || undefined, resolution: filters.resolution || undefined, machineId: filters.machineId || undefined, from: filters.from || undefined, to: filters.to || undefined,
     hasOrder: filters.hasOrder ? filters.hasOrder === 'true' : undefined,
   }
 }

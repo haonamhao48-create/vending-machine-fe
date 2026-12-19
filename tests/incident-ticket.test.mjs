@@ -112,9 +112,12 @@ test('CUSTOMER_REPORT_READ opens the report screens for ADMIN only (Đợt 4); m
 
 test('report filters live in the URL and only contract parameters are sent (Vietnam days, no sort)', () => {
   const filters = readReportFilters(new URLSearchParams(`status=NEW&type=MACHINE_FAULT&verdict=WHAT&machineId=${MACHINE_1}&from=2026-11-30&to=2026-11-01&hasOrder=true&page=2`))
-  assert.deepEqual(filters, { status: 'NEW', type: 'MACHINE_FAULT', verdict: '', machineId: MACHINE_1, from: '2026-11-01', to: '2026-11-30', hasOrder: 'true', page: 2 })
-  assert.deepEqual(reportListQuery(filters, 20), { page: 2, size: 20, status: 'NEW', type: 'MACHINE_FAULT', verdict: undefined, machineId: MACHINE_1, from: '2026-11-01', to: '2026-11-30', hasOrder: true })
+  assert.deepEqual(filters, { status: 'NEW', type: 'MACHINE_FAULT', verdict: '', resolution: '', machineId: MACHINE_1, from: '2026-11-01', to: '2026-11-30', hasOrder: 'true', page: 2 })
+  assert.deepEqual(reportListQuery(filters, 20), { page: 2, size: 20, status: 'NEW', type: 'MACHINE_FAULT', verdict: undefined, resolution: undefined, machineId: MACHINE_1, from: '2026-11-01', to: '2026-11-30', hasOrder: true })
   assert.equal(reportListQuery(readReportFilters(new URLSearchParams('hasOrder=false')), 20).hasOrder, false)
+  // BE #164: resolution filter of closed reports; an unknown value is dropped.
+  assert.equal(reportListQuery(readReportFilters(new URLSearchParams('resolution=NOT_VALID')), 20).resolution, 'NOT_VALID')
+  assert.equal(reportListQuery(readReportFilters(new URLSearchParams('resolution=MAYBE')), 20).resolution, undefined)
   assert.equal(reportListQuery(readReportFilters(new URLSearchParams('hasOrder=maybe')), 20).hasOrder, undefined)
 })
 

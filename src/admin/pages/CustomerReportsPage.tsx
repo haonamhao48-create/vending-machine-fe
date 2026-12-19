@@ -12,7 +12,7 @@ import { activeFilterCount, clearFiltersPatch } from '../../lib/table-query.ts'
 import { Badge, DataTable, DateFilter, Forbidden, Link, PAGE_SIZE, PageHead, Pagination, SelectFilter, enumOptions } from '../kit.tsx'
 import type { Column } from '../kit.tsx'
 import {
-  REPORT_FILTER_KEYS, REPORT_VERDICTS, VERDICT_LABELS, contactText, customerReportPath, readReportFilters, reportListQuery, reportTypeLabel, resolutionLabel, verdictLabel,
+  REPORT_FILTER_KEYS, REPORT_RESOLUTIONS, REPORT_VERDICTS, RESOLUTION_LABELS, VERDICT_LABELS, contactText, customerReportPath, readReportFilters, reportListQuery, reportTypeLabel, resolutionLabel, verdictLabel,
 } from '../customer-reports.ts'
 import { REPORT_TYPES } from '../../features/incident/incident.ts'
 import { LINK as BASE_LINK } from '../payment-parts.tsx'
@@ -26,6 +26,7 @@ import { useSession } from '../useSession.ts'
 const LINK = `${BASE_LINK} whitespace-nowrap`
 const TYPE_OPTIONS = REPORT_TYPES.map(option => ({ value: option.value, label: option.label }))
 const VERDICT_OPTIONS = REPORT_VERDICTS.map(verdict => ({ value: verdict, label: VERDICT_LABELS[verdict].label }))
+const RESOLUTION_OPTIONS = REPORT_RESOLUTIONS.map(resolution => ({ value: resolution, label: RESOLUTION_LABELS[resolution] }))
 const ORDER_OPTIONS = [{ value: 'true', label: 'Có đơn đã xác minh' }, { value: 'false', label: 'Không có đơn' }]
 
 function CustomerReportsPage() {
@@ -64,6 +65,7 @@ function CustomerReportsPage() {
         <SelectFilter label="Trạng thái" value={filters.status} onChange={value => set({ status: value })} options={enumOptions('customerReport')} />
         <SelectFilter label="Loại" value={filters.type} onChange={value => set({ type: value })} options={TYPE_OPTIONS} />
         <SelectFilter label="Đối chiếu đơn" value={filters.verdict} onChange={value => set({ verdict: value })} options={VERDICT_OPTIONS} />
+        <SelectFilter label="Kết quả xử lý" value={filters.resolution} onChange={value => set({ resolution: value })} options={RESOLUTION_OPTIONS} />
         <SelectFilter label="Đơn hàng" value={filters.hasOrder} onChange={value => set({ hasOrder: value })} options={ORDER_OPTIONS} />
         <SelectFilter label="Máy" value={filters.machineId} onChange={value => set({ machineId: value })} options={machines} />
         <DateFilter label="Gửi từ ngày" value={filters.from} onChange={value => set({ from: value })} />

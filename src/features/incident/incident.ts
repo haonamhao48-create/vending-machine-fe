@@ -7,7 +7,7 @@
 // photo limits) and POST /public/report-forms/{reportToken}/reports, multipart: part `report` (PublicReportRequest JSON)
 // and 0..3 `photos` (JPEG/PNG, at most 2 MB and 4000 x 4000 px each). Pure rules only (no React), unit-tested in
 // tests/incident-report.test.mjs.
-import { ApiError } from '../../api/client.ts'
+import { ApiError, errorCodeOf } from '../../api/client.ts'
 import type { OrderReportBody, OrderReportType, PublicReportBody, ReportForm, ReportType } from '../../api/resources.ts'
 
 export type { ReportType }
@@ -335,6 +335,8 @@ export interface IncidentFailure {
   gone?: boolean
   /** 410: the order's link is past its 7 days. */
   expired?: boolean
+  /** BE #164, 409 REPORT_ALREADY_EXISTS: the order already has this report (one report per order). */
+  reported?: string
 }
 
 /** Backend field messages are English validation text; the form uses its own wording per field. */
@@ -376,6 +378,11 @@ export function describeIncidentError(error: unknown): IncidentFailure {
     case 422: return onFields({ photos: SERVER_FIELD_MESSAGES.photos })
     case 404: return { ...formOnly(GONE_MESSAGE), gone: true }
     case 410: return { ...formOnly(EXPIRED_MESSAGE), expired: true }
+    case 409: {
+      if (errorCodeOf(error) !== 'REPORT_ALREADY_EXISTS') break
+      const code = error.params?.reportCode
+      return { ...formOnly(''), reported: typeof code === 'string' ? code : '' }
+    }
     case 400: {
       const fieldErrors: IncidentFieldErrors = {}
       const keys = Object.keys(error.fieldErrors)
@@ -389,7 +396,7 @@ export function describeIncidentError(error: unknown): IncidentFailure {
 }
 
 /** What the page shows when the form information cannot be read (before the form is shown). */
-export type FormLoadProblem = { kind: 'gone' } | { kind: 'expired' } | { kind: 'busy'; retryAfterSeconds?: number } | { kind: 'failed'; message: string }
+export type FormLoadProblem = { kind: 'gone' } | { kind: 'expired' } | { kind: 'busy'; retryAfterSeconds?: number } | { kind: 'failed'; message: string } | { kind: 'reported'; code: string }
 export function formLoadProblem(error: unknown): FormLoadProblem {
   if (error instanceof ApiError && error.status === 410) return { kind: 'expired' }
   if (error instanceof ApiError && (error.status === 404 || error.status === 400)) return { kind: 'gone' }

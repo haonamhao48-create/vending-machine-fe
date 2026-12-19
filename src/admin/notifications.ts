@@ -3,6 +3,8 @@
 // checks that it is a page of this web and otherwise falls back to the page of its target.
 import type { Notification, NotificationQuery, NotificationType } from '../api/resources.ts'
 import { formatDateTime } from '../lib/format.ts'
+import { statusMeta } from '../lib/status.ts'
+import { TICKET_TYPE_LABELS } from './tickets.ts'
 import { parseSort, sortParam } from '../lib/table-query.ts'
 import type { SortRule, SortState } from '../lib/table-query.ts'
 
@@ -20,9 +22,33 @@ export const NOTIFICATION_TYPE_LABELS: Readonly<Record<NotificationType, string>
   WORK_ORDER_REVIEW_REMINDER: 'Nhắc duyệt phiếu', WORK_ORDER_APPROVED: 'Phiếu được duyệt', WORK_ORDER_REJECTED: 'Phiếu bị trả lại',
   COLUMN_OPEN_TOO_LONG: 'Cổng mở quá lâu', COMMAND_ATTENTION: 'Lệnh máy cần xử lý', PLAN_SKIPPED: 'Lịch bảo trì bị bỏ qua', SYSTEM: 'Hệ thống',
 }
-export function notificationTypeLabel(notification: Pick<Notification, 'type' | 'alertId' | 'workOrderId'>): string {
-  if (notification.type && NOTIFICATION_TYPE_LABELS[notification.type]) return NOTIFICATION_TYPE_LABELS[notification.type]
-  return notification.workOrderId ? 'Phiếu công việc' : notification.alertId ? 'Cảnh báo máy' : 'Thông báo'
+type WorkOrderPart = Partial<Pick<Notification, 'workOrderCode' | 'workOrderType' | 'workOrderStatus' | 'assigneeName'>>
+/**
+ * The kind of notification; a work order notice names the kind of work (BE #162): "Phiếu bảo trì hoàn tất",
+ * "Được giao việc sự cố" instead of "Phiếu hoàn tất".
+ */
+export function notificationTypeLabel(notification: Pick<Notification, 'type' | 'alertId' | 'workOrderId'> & WorkOrderPart): string {
+  const base = notification.type && NOTIFICATION_TYPE_LABELS[notification.type]
+  if (!base) return notification.workOrderId ? 'Phiếu công việc' : notification.alertId ? 'Cảnh báo máy' : 'Thông báo'
+  const kind = notification.type?.startsWith('WORK_ORDER_') && notification.workOrderType ? TICKET_TYPE_LABELS[notification.workOrderType]?.toLowerCase() : undefined
+  if (!kind) return base
+  if (base.startsWith('Phiếu ')) return `Phiếu ${kind} ${base.slice('Phiếu '.length)}`
+  return base.endsWith('việc') || base.endsWith('phiếu') ? `${base} ${kind}` : base
+}
+/** BE #162: the linked work order as it is now: "WO-… · Bảo trì · Đang thực hiện · Lê Văn A" (or "Chưa phân công"). */
+export function notificationWorkOrderLine(notification: WorkOrderPart): string | undefined {
+  if (!notification.workOrderCode) return undefined
+  const parts = [notification.workOrderCode]
+  if (notification.workOrderType) parts.push(TICKET_TYPE_LABELS[notification.workOrderType])
+  if (notification.workOrderStatus) parts.push(statusMeta('ticket', notification.workOrderStatus).label)
+  if (notification.assigneeName && notification.workOrderStatus !== 'OPEN') parts.push(notification.assigneeName)
+  return parts.join(' · ')
+}
+/** What clicking does; "để giao việc" is dropped once the work order already has someone (BE #162). */
+export function notificationHint(notification: Pick<Notification, 'type'> & WorkOrderPart): string | undefined {
+  const base = notification.type ? NOTIFICATION_ACTION_TEXT[notification.type] : undefined
+  if (!base || !notification.assigneeName || notification.workOrderStatus === 'OPEN') return base
+  return base.replace(/ để giao (việc|lại)$/, '')
 }
 /** What clicking does, said on the item for screen readers and as a hint. */
 export const NOTIFICATION_ACTION_TEXT: Readonly<Record<NotificationType, string>> = {

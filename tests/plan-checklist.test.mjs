@@ -7,7 +7,7 @@ import { ApiError } from '../src/api/client.ts'
 import { ValidationError } from '../src/admin/form-error.ts'
 import {
   CHECKLIST_LIMITS, checklistBody, checklistChanged, checklistDraft, checklistField, checklistFieldErrors, checklistSummary, describeChecklistError,
-  copyChecklistToWorkOrder, generatedBeforeCheckIn, moveChecklistItem, newChecklistItem, validateChecklist,
+  copyChecklistToWorkOrder, generatedBeforeCheckIn, moveChecklistItem, newChecklistItem, planSaveError, validateChecklist,
 } from '../src/admin/maintenance-schedules.ts'
 
 const saved = [
@@ -114,4 +114,14 @@ test('copyChecklistToWorkOrder gives the generated work order the template once,
   order = { ...order, status: 'IN_PROGRESS', checklist: [] }
   assert.equal(await copyChecklistToWorkOrder(api, 'w1', items), 'started')
   assert.equal(sent.length, 1)
+})
+
+test('BE #164 (PLAN-1): errors of the one-request save land on the checklist row or say what is wrong with a column task', () => {
+  const row = planSaveError(new ApiError(400, 'Validation Failed', { 'checklist[1].label': 'must not be blank' }), 'create')
+  assert.ok(row instanceof ValidationError)
+  assert.deepEqual(Object.keys(row.fieldErrors), [checklistField(1)])
+  const task = planSaveError(new ApiError(409, 'TASK_DUPLICATE: two templates', {}, undefined, { code: 'TASK_DUPLICATE' }), 'update', code => (code === 'TASK_DUPLICATE' ? 'Ngăn này đã có việc cùng loại.' : undefined))
+  assert.equal(task.message, 'Ngăn này đã có việc cùng loại.')
+  const plain = new ApiError(400, 'Validation Failed', { title: 'must not be blank' })
+  assert.equal(planSaveError(plain, 'create'), plain)
 })
