@@ -537,6 +537,7 @@ export function orderReportForm(data: OrderReportForm | S['OrderReportFormRespon
     },
     expiresAt: flat.expiresAt ?? '', types: (flat.types ?? []).filter((type): type is OrderReportForm['types'][number] => type === 'PAID_NOT_RECEIVED' || type === 'WRONG_ITEM' || type === 'SPOILED_FRUIT'),
     maxPhotos: flat.maxPhotos ?? 3, maxPhotoBytes: flat.maxPhotoBytes ?? 2 * 1024 * 1024,
+    existingReportCode: flat.existingReportCode ?? null,
   }
 }
 

@@ -32,6 +32,8 @@ export interface OrderReportForm {
   }
   /** orders.created_at + 7 days. */
   expiresAt: string
+  /** BE #164: the report already sent for this order (one report per order); a new one answers 409 REPORT_ALREADY_EXISTS. */
+  existingReportCode?: string | null
   types: OrderReportType[]
   maxPhotos: number
   maxPhotoBytes: number

@@ -668,6 +668,7 @@ function list(ctx: HandlerContext): Reply {
   const errors: Record<string, string> = {}
   const check = (name: string, values: readonly string[]) => { const value = query.get(name); if (value && !values.includes(value)) errors[name] = `Must be one of: ${values.join(', ')}` }
   check('status', STATUSES); check('type', REPORT_TYPES); check('verdict', VERDICTS)
+  check('resolution', ['REFUNDED', 'FIXED', 'NO_ACTION_NEEDED', 'SPAM', 'DUPLICATE', 'NOT_VALID', 'DELIVERED_MANUALLY'])
   const machineId = query.get('machineId')
   if (machineId && !UUID.test(machineId)) errors.machineId = 'Must be a valid UUID'
   const hasOrder = query.get('hasOrder')
@@ -675,7 +676,7 @@ function list(ctx: HandlerContext): Reply {
   const range = dateRange(query, errors)
   if (Object.keys(errors).length) throw new MockHttpError(400, 'Invalid request parameter', errors)
   const eq = (name: string, value: string | null) => !query.get(name) || query.get(name) === value
-  const rows = store.customerReports.filter(report => visible(ctx, report) && eq('status', report.status) && eq('type', report.type) && eq('verdict', report.verdict)
+  const rows = store.customerReports.filter(report => visible(ctx, report) && eq('status', report.status) && eq('type', report.type) && eq('verdict', report.verdict) && eq('resolution', report.resolution ?? null)
     && eq('machineId', report.machineId) && (!hasOrder || (hasOrder === 'true') === !!report.orderId)
     && (range.from === null || Date.parse(report.createdAt) >= range.from) && (range.to === null || Date.parse(report.createdAt) < range.to))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
