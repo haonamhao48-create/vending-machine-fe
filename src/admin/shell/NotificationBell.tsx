@@ -7,7 +7,7 @@
 import { Bell, CheckCheck } from 'lucide-react'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { markBackground } from '../../api/client.ts'
-import { notificationsApi } from '../../api/resources.ts'
+import { alertsApi, notificationsApi } from '../../api/resources.ts'
 import type { Notification } from '../../api/resources.ts'
 import { Button } from '../../components/ui/button.tsx'
 import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover.tsx'
@@ -18,6 +18,7 @@ import { documentVisibility } from '../../lib/poller.ts'
 import { navigate } from '../../lib/router.ts'
 import { onAlertsChanged } from '../alert-bell.ts'
 import { createNotificationBell } from '../notification-bell.ts'
+import { settleNotifications } from '../notification-settle.ts'
 import type { NotificationBell as Controller, NotificationBellSnapshot } from '../notification-bell.ts'
 import {
   NOTIFICATIONS_PATH, NOTIFICATION_POLL_MS, notificationHint, notificationWorkOrderLine, notificationBadge, notificationBellLabel, notificationQuery, notificationTarget, notificationTime,
@@ -28,6 +29,12 @@ import { errorMessage } from '../useApi.ts'
 import { useSession } from '../useSession.ts'
 
 const ANNOUNCE_DELAY_MS = 120
+const settle = (signal: AbortSignal) => settleNotifications({ mine: notificationsApi.mine, read: notificationsApi.read, alert: alertsApi.get }, markBackground(signal))
+/** The unread count once the notifications of finished work are out of it. */
+async function loadUnread(signal: AbortSignal): Promise<{ unread: number }> {
+  const { unread } = await notificationsApi.unreadCount(markBackground(signal))
+  return { unread: unread > 0 ? Math.max(0, unread - await settle(signal)) : unread }
+}
 
 interface ListState { rows: Notification[]; page: number; totalPages: number; loading: boolean; error?: unknown }
 const EMPTY_LIST: ListState = { rows: [], page: 0, totalPages: 0, loading: false }
@@ -47,7 +54,7 @@ export function NotificationBell() {
 
   useEffect(() => {
     const bell = createNotificationBell({
-      load: signal => notificationsApi.unreadCount(markBackground(signal)),
+      load: loadUnread,
       intervalMs: NOTIFICATION_POLL_MS, onChange: setSnapshot, visibility: documentVisibility(),
     })
     controller.current = bell
@@ -68,7 +75,9 @@ export function NotificationBell() {
   const load = useCallback(async (page: number, onlyUnread: boolean, append: boolean) => {
     setList(previous => ({ ...(append ? previous : EMPTY_LIST), loading: true, error: undefined }))
     try {
-      const result = await notificationsApi.mine(notificationQuery(onlyUnread, page), markBackground(new AbortController().signal))
+      const signal = new AbortController().signal
+      if (page === 0 && onlyUnread) await settle(signal)
+      const result = await notificationsApi.mine(notificationQuery(onlyUnread, page), markBackground(signal))
       setList(previous => ({ rows: append ? [...previous.rows, ...result.content] : result.content, page: result.page, totalPages: result.totalPages, loading: false }))
       setNow(Date.now())
     } catch (error) {
