@@ -335,7 +335,8 @@ export function FormSheet({ title, description, submitLabel = 'Lưu', successMes
           <SheetTitle className="text-lg">{title}</SheetTitle>
           {description && <SheetDescription className="mt-1">{description}</SheetDescription>}
         </header>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+        {/* ko 19/12/2026: no visible scrollbar; the body still scrolls by wheel, touch and keyboard. */}
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {children}
         </div>
         {/* Outside the scrolling body, just above the buttons: always in view, also on a phone with a long form. */}
