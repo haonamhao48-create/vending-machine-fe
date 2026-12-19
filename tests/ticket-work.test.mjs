@@ -1,6 +1,7 @@
 // ko 19/12/2026: every MAINTENANCE / INCIDENT work order follows the four restock steps (src/admin/ticket-work.ts).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { TASK_TYPES, taskTypesFor } from '../src/admin/work-order-tasks.ts'
 import { checkoutBlockers, shownWorkStep, taskOutcomeText, usesWorkScreen, workPath, workProgress, workStep, workStepState } from '../src/admin/ticket-work.ts'
 
 const open = { status: 'OPEN' }, done = { status: 'DONE' }
@@ -47,4 +48,11 @@ test('what came of each task, compared with the system', () => {
   assert.equal(taskOutcomeText({ status: 'DONE', type: 'GATE_SERVICE' }), 'Đã xong')
   assert.equal(taskOutcomeText({ status: 'DONE', type: 'REMOVE_EXPIRED', reportedCount: 3, expectedCount: 3 }), 'Đã xong · 3 hộp lấy ra')
   assert.equal(taskOutcomeText({ status: 'DONE', type: 'REMOVE_DAMAGED', reportedCount: 2, expectedCount: 5 }), 'Đã xong · 2 hộp hỏng bỏ đi (hệ thống ghi nhận 5, lệch -3)')
+})
+
+test('ko 19/12: each kind of work order takes only its own column tasks', () => {
+  assert.deepEqual(taskTypesFor('RESTOCK'), ['REMOVE_EXPIRED'])
+  assert.deepEqual(taskTypesFor('MAINTENANCE'), ['GATE_SERVICE', 'EMPTY_COLUMN'])
+  assert.deepEqual(taskTypesFor('INCIDENT'), ['REMOVE_JAMMED', 'REMOVE_DAMAGED'])
+  assert.deepEqual(taskTypesFor(''), TASK_TYPES, 'type not chosen yet')
 })

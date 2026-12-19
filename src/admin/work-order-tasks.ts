@@ -16,6 +16,16 @@ import { errorCode } from './form-error.ts'
 
 export const TASK_TYPES = ['REMOVE_EXPIRED', 'REMOVE_JAMMED', 'REMOVE_DAMAGED', 'EMPTY_COLUMN', 'GATE_SERVICE'] as const satisfies readonly WorkOrderTaskType[]
 export const TASK_LIMIT = 20
+/**
+ * ko 19/12/2026: each kind of work order takes only its own column tasks. Restock: take the old (expired) bowls out
+ * before loading; maintenance: gate check, empty the column (cleaning, repair); incident: jammed or damaged bowls.
+ */
+export const TASK_TYPES_BY_WORK_ORDER: Readonly<Record<string, readonly typeof TASK_TYPES[number][]>> = {
+  RESTOCK: ['REMOVE_EXPIRED'], MAINTENANCE: ['GATE_SERVICE', 'EMPTY_COLUMN'], INCIDENT: ['REMOVE_JAMMED', 'REMOVE_DAMAGED'],
+}
+/** The column task types a work order of this type may hold (every type while the type is not chosen yet). */
+export const taskTypesFor = (workOrderType: string | undefined): readonly typeof TASK_TYPES[number][] =>
+  (workOrderType && TASK_TYPES_BY_WORK_ORDER[workOrderType]) || TASK_TYPES
 export const TASK_TEXT_MAX = 500
 /** The note of a bowl taken out by hand under a task (RemoveInventoryRequest.note). */
 export const REMOVE_NOTE_MAX = 450

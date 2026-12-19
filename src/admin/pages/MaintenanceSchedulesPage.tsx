@@ -270,7 +270,7 @@ function ScheduleSheet({ plan, close, saved, reload }: { plan?: MaintenancePlan;
     </FormField>
     <ChecklistEditor items={checklist} errors={errors}
       onChange={(next, row) => { setChecklist(next); form.setErrors(previous => clearChecklistErrors(previous, row)) }} />
-    {values.machineId && <TaskRows machineId={values.machineId} tasks={tasks} setTasks={setTasks} />}
+    {values.machineId && <TaskRows machineId={values.machineId} tasks={tasks} setTasks={setTasks} workOrderType="MAINTENANCE" />}
   </FormSheet>
 }
 const errorText = (error: unknown) => (error instanceof Error ? error.message : 'Lịch đã thay đổi.')

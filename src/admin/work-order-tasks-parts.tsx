@@ -25,7 +25,7 @@ import { HEADING, HINT, PANEL } from './payment-parts.tsx'
 import type { TicketViewer } from './tickets.ts'
 import { errorMessage, useApi } from './useApi.ts'
 import {
-  TASK_LIMIT, TASK_TEXT_MAX, TASK_TYPES, TASK_TYPE_LABELS, blockedText, describeTaskError, duplicateTask, isLegacy, jamClearedText,
+  TASK_LIMIT, TASK_TEXT_MAX, TASK_TYPE_LABELS, taskTypesFor, blockedText, describeTaskError, duplicateTask, isLegacy, jamClearedText,
   needsResult, operateWarning, resultBody, resultCompareText, taskInputBody, taskProgressText, taskStatusLabel, taskSummaryText, taskTypeLabel,
 } from './work-order-tasks.ts'
 
@@ -242,7 +242,7 @@ function AddTaskSheet({ ticket, tasks, close, changed }: { ticket: WorkOrder; ta
     <FormField label="Loại việc" required error={errors.type} className="mb-3">
       <NativeSelect value={values.type} className="max-sm:h-11 max-sm:text-base" onChange={event => form.set('type')(event.target.value)}>
         <option value="">Chọn loại việc</option>
-        {TASK_TYPES.map(type => <option key={type} value={type} disabled={duplicateTask(tasks, values.slotId, type)}>{TASK_TYPE_LABELS[type]}</option>)}
+        {taskTypesFor(ticket.type).map(type => <option key={type} value={type} disabled={duplicateTask(tasks, values.slotId, type)}>{TASK_TYPE_LABELS[type]}</option>)}
       </NativeSelect>
     </FormField>
     <FormField label="Hướng dẫn (không bắt buộc)" error={errors.instructions}>

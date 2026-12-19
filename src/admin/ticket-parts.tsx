@@ -33,7 +33,7 @@ import {
 } from './tickets.ts'
 import type { EditValues, TicketAction, TicketScreen, TicketValues, TicketViewer } from './tickets.ts'
 import { PhotoPicker } from './check-photos.tsx'
-import { TASK_LIMIT, TASK_TYPES, TASK_TYPE_HELP, TASK_TYPE_LABELS, cancelColumnWarning, operateWarning, taskErrorText } from './work-order-tasks.ts'
+import { TASK_LIMIT, TASK_TYPE_HELP, taskTypesFor, TASK_TYPE_LABELS, cancelColumnWarning, operateWarning, taskErrorText } from './work-order-tasks.ts'
 import type { WorkOrderTaskInput } from '../api/resources.ts'
 
 const summary = (ticket: WorkOrder) => `${ticket.code ?? ticketTypeLabel(ticket.type)} · máy ${ticket.machineCode}`
@@ -403,7 +403,7 @@ export function CreateTicketSheet({ initial = NEW_TICKET, alertId, close, create
     }}>
     <div className="grid grid-cols-2 gap-x-3 max-[480px]:grid-cols-1">
       <FormField label="Loại phiếu" required error={errors.type} className="mb-4">
-        <NativeSelect value={values.type} className="max-sm:h-11 max-sm:text-base" onChange={event => { form.setErrors({}); form.set('type')(event.target.value) }}>
+        <NativeSelect value={values.type} className="max-sm:h-11 max-sm:text-base" onChange={event => { const type = event.target.value; form.setErrors({}); form.set('type')(type); setTasks(tasks.filter(task => !task.type || taskTypesFor(type).includes(task.type as never))) }}>
           <option value="">Chọn loại…</option>
           {CREATABLE_TICKET_TYPE_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
         </NativeSelect>
@@ -448,7 +448,7 @@ export function CreateTicketSheet({ initial = NEW_TICKET, alertId, close, create
       <DateTimeFields label="Thời hạn (không bắt buộc)" value={values.dueAt} min={localMinute(now)} error={errors.dueAt} defaultTime="17:00"
         className="col-span-full mb-4" onChange={form.set('dueAt')} />
     </div>
-    {!fromSuggestions && values.machineId && <TaskRows machineId={values.machineId} tasks={tasks} setTasks={setTasks} />}
+    {!fromSuggestions && values.machineId && <TaskRows machineId={values.machineId} tasks={tasks} setTasks={setTasks} workOrderType={values.type} />}
   </FormSheet>
 }
 
@@ -494,7 +494,7 @@ function RestockRows({ machineId, lines, setLines, onSlots }: { machineId: strin
  * "Việc theo cột" rows: column + type (at most 20, no column twice with the same type). For a new work order, and as the
  * templates of a maintenance plan (`hint` replaces the help line).
  */
-export function TaskRows({ machineId, tasks, setTasks, hint }: { machineId: string; tasks: WorkOrderTaskInput[]; setTasks: (tasks: WorkOrderTaskInput[]) => void; hint?: string }) {
+export function TaskRows({ machineId, tasks, setTasks, hint, workOrderType }: { machineId: string; tasks: WorkOrderTaskInput[]; setTasks: (tasks: WorkOrderTaskInput[]) => void; hint?: string; workOrderType?: string }) {
   const slots = useApi(signal => slotsApi.list(machineId, { page: 0, size: 100 }, signal), `${machineId}|create-task-slots`)
   const options = slots.data?.content ?? []
   const set = (index: number, patch: Partial<WorkOrderTaskInput>) => setTasks(tasks.map((task, at) => at === index ? { ...task, ...patch } : task))
@@ -511,7 +511,7 @@ export function TaskRows({ machineId, tasks, setTasks, hint }: { machineId: stri
       <span className="grid gap-1">
         <NativeSelect aria-label={`Loại việc ${index + 1}`} value={task.type} className="max-sm:h-11 max-sm:text-base" onChange={event => set(index, { type: event.target.value as WorkOrderTaskInput['type'] })}>
           <option value="">Chọn loại việc</option>
-          {TASK_TYPES.map(type => <option key={type} value={type} disabled={taken(index, task.slotId, type)}>{TASK_TYPE_LABELS[type]}</option>)}
+          {taskTypesFor(workOrderType).map(type => <option key={type} value={type} disabled={taken(index, task.slotId, type)}>{TASK_TYPE_LABELS[type]}</option>)}
         </NativeSelect>
         {task.type && <span className="text-xs text-muted-foreground">{TASK_TYPE_HELP[task.type]}</span>}
       </span>
