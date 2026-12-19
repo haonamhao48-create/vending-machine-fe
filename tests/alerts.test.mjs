@@ -176,6 +176,7 @@ test('who acknowledged and who closed: emails as sent, "system" and "Condition c
   ])
   assert.deepEqual(handledByLines(alert), ['Xác nhận: staff@freshvend.test, 30/11/2026 13:05', 'Đóng: Hệ thống (tự đóng khi sự cố hết), 30/11/2026 14:10'])
   assert.deepEqual(handledByLines({ ...alert, status: 'OPEN', acknowledgedAt: null, resolvedAt: null }), [])
+  assert.deepEqual(handledByLines({ ...alert, acknowledgedByName: 'Nhân viên vận hành' })[0], 'Xác nhận: Nhân viên vận hành, 30/11/2026 13:05', 'BE #162: the name first')
   assert.equal(actorText(null), 'Không rõ người thực hiện')
   assert.equal(resolutionNoteText('  Đã rút hộp  '), 'Đã rút hộp')
   assert.equal(resolutionNoteText(''), undefined)

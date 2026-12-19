@@ -100,9 +100,11 @@ export function typedLoad(raw: string): number | null {
   return /^\d{1,4}$/.test(text) && Number(text) <= LOAD_MAX_PER_REQUEST ? Number(text) : null
 }
 /** "Lô B-0412 · HSD 14/12" or why there is none. */
-export function lineBatchText(line: Pick<RestockLine, 'batchCode' | 'batchChosen'>): string {
+export function lineBatchText(line: Pick<RestockLine, 'batchCode' | 'batchChosen' | 'batchShort'>): string {
   if (!line.batchCode) return 'Chưa có lô còn hạn cho sản phẩm này: nhờ quản trị viên chọn lô.'
-  return `Lô ${line.batchCode}${line.batchChosen === false ? ' (hết hạn sớm nhất, hệ thống chọn)' : ''}`
+  // BE #164 (L6): the batch has fewer bowls left than the line still needs.
+  const short = line.batchShort ? ' · lô này không còn đủ hộp cho số cần nạp: chọn lô khác hoặc giảm số nạp' : ''
+  return `Lô ${line.batchCode}${line.batchChosen === false ? ' (hết hạn sớm nhất, hệ thống chọn)' : ''}${short}`
 }
 
 /** Position for the progress bar: 1-based, and how many steps are behind. `done` counts as after the last step. */

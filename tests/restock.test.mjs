@@ -105,6 +105,7 @@ test('shown step: operate → count → reconcile while IN_PROGRESS; counts and 
   assert.equal(lineBatchText({ batchCode: 'B-1', batchChosen: true }), 'Lô B-1')
   assert.match(lineBatchText({ batchCode: 'B-1', batchChosen: false }), /hệ thống chọn/)
   assert.match(lineBatchText({ batchCode: null }), /quản trị viên chọn lô/)
+  assert.match(lineBatchText({ batchCode: 'B-1', batchChosen: true, batchShort: true }), /không còn đủ hộp/)
 })
 
 // ---- columns, commands, gates
