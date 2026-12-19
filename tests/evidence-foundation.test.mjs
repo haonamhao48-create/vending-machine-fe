@@ -216,6 +216,17 @@ test('mock plan template: Admin replaces it (STAFF 403); a generated work order 
   assert.equal((await workOrdersApi.get(generated.id)).checklist.length, 2, 'work orders already generated keep theirs')
 })
 
+test('BE #164 (PLAN-1): the checklist goes with the plan create / PATCH, so the work order generated right away has it', async () => {
+  const { state } = setup()
+  await signIn(state, 'admin')
+  const created = await maintenancePlansApi.create({ machineId: MACHINE_1, title: 'Kiểm tra cửa', intervalDays: 14, leadDays: 0, firstDueDate: '2026-12-20', checklist: [{ label: 'Lau gioăng cửa' }] })
+  assert.deepEqual(created.checklist.map(item => item.label), ['Lau gioăng cửa'])
+  const generated = await maintenancePlansApi.generateNow(created.id)
+  assert.deepEqual(generated.checklist.map(item => item.label), ['Lau gioăng cửa'])
+  const cleared = await maintenancePlansApi.update(created.id, { version: (await maintenancePlansApi.get(created.id)).version, checklist: [] })
+  assert.equal(cleared.checklist.length, 0)
+})
+
 // ---- mock: catalog images (#80)
 
 test('mock images: ADMIN uploads JPEG/PNG ≤ 10 MB (STAFF 403); DELETE is idempotent and brings back the typed imageUrl; kiosk sees thumbnailUrl', async () => {

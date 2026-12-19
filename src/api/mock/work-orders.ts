@@ -5,6 +5,7 @@
 import { conflict, created, fixedPage, Form, MockHttpError, notFound, ok } from './http.ts'
 import type { Reply } from './http.ts'
 import type { HandlerContext, Route } from './handlers.ts'
+import { planTemplates } from './plan-templates.ts'
 import { headOf, history, machineView, permissionsOfUser, presentItems, setItemStatus } from './handlers.ts'
 import type { MockAlert, MockItem, MockStore, MockUser } from './seed.ts'
 import type { components } from '../schema'
@@ -1249,6 +1250,14 @@ function generate(store: MockStore, plan: MockPlan, now: number): MockWorkOrder 
   return order
 }
 /** The hourly job of #70, played when plans are read or written: due plans (nextDueDate − leadDays ≤ today) get their work order. */
+/** BE #164 (PLAN-1): plan create / PATCH carry the checklist and column task templates (null or absent = unchanged). */
+function applyPlanTemplates(ctx: HandlerContext, plan: MockPlan, data: Record<string, unknown>): boolean {
+  let changed = false
+  if (data.checklist !== undefined && data.checklist !== null) { planTemplates.checklist?.(ctx, plan, data.checklist); changed = true }
+  if (data.tasks !== undefined && data.tasks !== null) { planTemplates.tasks?.(ctx, plan, data.tasks); changed = true }
+  return changed
+}
+
 export function syncPlans(store: MockStore, now: number) {
   for (const plan of store.maintenancePlans) {
     if (!plan.active || addDays(plan.nextDueDate, -plan.leadDays) > today(now)) continue
@@ -1613,7 +1622,7 @@ export const workOrderRoutes: Route[] = [
   route('POST', '/maintenance-plans', { permission: 'MAINTENANCE_PLAN_MANAGE' }, ctx => {
     const { store, now } = ctx
     const data = ctx.body as Record<string, unknown>
-    const form = new Form(ctx.body, ['machineId', 'title', 'instructions', 'intervalDays', 'repeatUnit', 'leadDays', 'dueTime', 'priority', 'defaultAssigneeId', 'firstDueDate'])
+    const form = new Form(ctx.body, ['machineId', 'title', 'instructions', 'intervalDays', 'repeatUnit', 'leadDays', 'dueTime', 'priority', 'defaultAssigneeId', 'firstDueDate', 'checklist', 'tasks'])
     const machineId = typeof data.machineId === 'string' && UUID.test(data.machineId) ? data.machineId : (form.reject('machineId', 'Must be a valid UUID'), '')
     const values = planFields(ctx, form, data, false)
     const firstDue = checkDate(form, data, 'firstDueDate', now)
@@ -1630,13 +1639,14 @@ export const workOrderRoutes: Route[] = [
       nextDueDate: firstDue ?? (values.repeatUnit ? addPeriod(today(now), values.repeatUnit) : addDays(today(now), values.intervalDays!)), active: true, lastCompletedAt: null, createdById: ctx.user!.id, version: 0, createdAt: at, updatedAt: at,
     }
     store.maintenancePlans.push(plan)
+    applyPlanTemplates(ctx, plan, data)
     syncPlans(store, now)
     return created(planView(store, plan, now))
   }),
   route('PATCH', '/maintenance-plans/:id', { permission: 'MAINTENANCE_PLAN_MANAGE' }, ctx => {
     const { store, now } = ctx
     const data = ctx.body as Record<string, unknown>
-    const form = new Form(ctx.body, ['version', 'title', 'instructions', 'intervalDays', 'repeatUnit', 'leadDays', 'dueTime', 'priority', 'defaultAssigneeId', 'clearDefaultAssignee', 'nextDueDate'])
+    const form = new Form(ctx.body, ['version', 'title', 'instructions', 'intervalDays', 'repeatUnit', 'leadDays', 'dueTime', 'priority', 'defaultAssigneeId', 'clearDefaultAssignee', 'nextDueDate', 'checklist', 'tasks'])
     const version = versionOf(form)
     const values = planFields(ctx, form, data, true)
     const nextDue = checkDate(form, data, 'nextDueDate', now)
@@ -1659,7 +1669,8 @@ export const workOrderRoutes: Route[] = [
     if (data.clearDefaultAssignee === true) plan.defaultAssigneeId = null
     else if (values.defaultAssigneeId) plan.defaultAssigneeId = values.defaultAssigneeId
     if (nextDue) plan.nextDueDate = nextDue
-    if (JSON.stringify(plan) !== before) { plan.version += 1; plan.updatedAt = iso(now) }
+    const templated = applyPlanTemplates(ctx, plan, data)
+    if (templated || JSON.stringify(plan) !== before) { plan.version += 1; plan.updatedAt = iso(now) }
     syncPlans(store, now)
     return ok(planView(store, plan, now))
   }),

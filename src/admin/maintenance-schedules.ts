@@ -428,6 +428,22 @@ export function checklistFieldErrors(fieldErrors: Record<string, string>): Recor
 }
 
 /**
+ * BE #164 (PLAN-1): the whole plan (fields, checklist and column tasks) is saved in one create / PATCH. Its errors: a
+ * checklist row (`checklist[i].label`) goes beside that row, a column task code gets its sentence, the rest as before.
+ */
+export function planSaveError(error: unknown, action: 'create' | 'update', taskText?: (code: string) => string | undefined): unknown {
+  if (error instanceof ApiError && error.status === 400) {
+    const renamed = Object.fromEntries(Object.entries(error.fieldErrors).map(([field, message]) => [field.replace(/^checklist(?=[[.]|$)/, 'items'), message]))
+    const rows = checklistFieldErrors(renamed)
+    if (Object.keys(rows).length) return new ValidationError(rows)
+  }
+  const code = errorCode(error)
+  const text = code ? taskText?.(code) : undefined
+  if (text && error instanceof ApiError) return new ApiError(error.status, text)
+  return scheduleActionError(error, action)
+}
+
+/**
  * Vietnamese explanation of a failed checklist PUT: a 400 naming items goes beside those rows (ValidationError), other
  * 400s get the limits, 403/404 the next step. 401 and network errors keep the client's message.
  */

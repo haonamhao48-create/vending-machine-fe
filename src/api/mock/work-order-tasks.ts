@@ -6,6 +6,7 @@ import type { HandlerContext, Route } from './handlers.ts'
 import { headOf, history, machineView, permissionsOfUser, presentItems, setItemStatus } from './handlers.ts'
 import type { MockAlert, MockItem, MockStore } from './seed.ts'
 import type { components } from '../schema'
+import { planTemplates } from './plan-templates.ts'
 import { findWorkOrder, planView, recordEvent, syncPlans } from './work-orders.ts'
 import type { MockPlan, MockWorkOrder } from './work-orders.ts'
 
@@ -393,6 +394,9 @@ function replacePlanTasks(ctx: HandlerContext, plan: MockPlan) {
   if (new Set(keys).size !== keys.length) throw conflict('TASK_DUPLICATE: two templates for the same slot and type')
   ctx.store.planTasks = [...ctx.store.planTasks.filter(task => task.planId !== plan.id), ...parsed.map(input => ({ id: newId(), planId: plan.id, ...input }))]
 }
+
+// BE #164 (PLAN-1): the column task templates sent with the plan's create / PATCH.
+planTemplates.tasks = (ctx, plan, tasks) => replacePlanTasks({ ...ctx, body: { tasks } }, plan)
 
 workOrderTaskRoutes.push(route('PUT', '/maintenance-plans/:id/tasks', { permission: 'MAINTENANCE_PLAN_MANAGE' }, ctx => {
   const plan = ctx.store.maintenancePlans.find(candidate => candidate.id === decode(ctx.params.id))
