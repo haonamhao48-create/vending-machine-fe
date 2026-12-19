@@ -328,9 +328,9 @@ export function FormSheet({ title, description, submitLabel = 'Lưu', successMes
   return <Sheet open onOpenChange={open => { if (!open && !pending) close() }}>
     <SheetContent aria-busy={pending} closeDisabled={pending} onEscapeKeyDown={block} onInteractOutside={event => event.preventDefault()} onCloseAutoFocus={onCloseAutoFocus}
       {...(description ? {} : { 'aria-describedby': undefined })}
-      className="gap-0 p-0 motion-reduce:animate-none!">
+      side="center" className="gap-0 p-0 motion-reduce:animate-none!">
       {/* N5/N20: the form-level alert speaks of the values that were sent; once the user changes one it is stale. */}
-      <form ref={formRef} onSubmit={submit} onChange={() => { if (message && !pending) setMessage('') }} noValidate className="flex h-full min-h-0 flex-col">
+      <form ref={formRef} onSubmit={submit} onChange={() => { if (message && !pending) setMessage('') }} noValidate className="flex min-h-0 flex-1 flex-col">
         <header className="border-b px-5 py-4 pr-12">
           <SheetTitle className="text-lg">{title}</SheetTitle>
           {description && <SheetDescription className="mt-1">{description}</SheetDescription>}

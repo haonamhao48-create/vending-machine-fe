@@ -102,7 +102,6 @@ export function AdminShell({ nav, route, email, roles, onLogout, children, bell 
               <Search className="mx-auto sm:mx-0" aria-hidden="true" /><span className="sr-only sm:hidden">Tìm màn hình</span><span className="hidden flex-1 text-left font-normal sm:inline">Tìm màn hình…</span><Kbd className="hidden sm:inline-flex">Ctrl K</Kbd>
             </Button>
             {bell}
-            <ThemeMenu />
             <div className="mx-1 h-5 w-px bg-border" aria-hidden="true" />
             <AccountMenu {...account} />
           </div>
@@ -171,6 +170,7 @@ function SidebarBody({ nav, route, collapsed }: { nav: NavItem[]; route: RouteMa
 function AccountMenu({ email, roles, onLogout, onChangePassword }: { email: string; roles: Role[]; onLogout: () => void; onChangePassword: () => void }) {
   const initial = (email[0] ?? '?').toUpperCase()
   const roleText = roles.map(role => ROLE_LABELS[role]).join(' · ')
+  const { choice, setTheme } = useTheme()
   return <DropdownMenu>
     <DropdownMenuTrigger asChild>
       <button type="button" aria-label={`Tài khoản: ${email || 'Tài khoản'}`}
@@ -183,6 +183,12 @@ function AccountMenu({ email, roles, onLogout, onChangePassword }: { email: stri
         <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">{initial}</span>
         <span className="min-w-0"><span className="block truncate text-sm font-medium text-foreground">{email}</span><span className="block text-xs">{roleText}</span></span>
       </DropdownMenuLabel>
+      <DropdownMenuSeparator />
+      {/* ko 19/12/2026: the light / dark choice lives in the account menu. */}
+      <DropdownMenuLabel className="text-xs font-normal">Giao diện</DropdownMenuLabel>
+      <DropdownMenuRadioGroup value={choice} onValueChange={value => setTheme(value as ThemeChoice)}>
+        {THEMES.map(theme => <DropdownMenuRadioItem key={theme.value} value={theme.value} onSelect={event => event.preventDefault()}><theme.icon />{theme.label}</DropdownMenuRadioItem>)}
+      </DropdownMenuRadioGroup>
       <DropdownMenuSeparator />
       <DropdownMenuItem onSelect={() => { window.location.href = '/' }}><Home />Trang giới thiệu</DropdownMenuItem>
       <DropdownMenuItem onSelect={onChangePassword}><KeyRound />Đổi mật khẩu</DropdownMenuItem>
@@ -207,24 +213,6 @@ function Breadcrumb({ route }: { route: RouteMatch | undefined }) {
       })}
     </ol>
   </nav>
-}
-
-function ThemeMenu() {
-  const { choice, resolved, setTheme } = useTheme()
-  const Current = resolved === 'dark' ? Moon : Sun
-  return <DropdownMenu>
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="Giao diện sáng/tối"><Current /></Button></DropdownMenuTrigger>
-      </TooltipTrigger>
-      <TooltipContent>Giao diện</TooltipContent>
-    </Tooltip>
-    <DropdownMenuContent align="end" className="min-w-44">
-      <DropdownMenuRadioGroup value={choice} onValueChange={value => setTheme(value as ThemeChoice)}>
-        {THEMES.map(theme => <DropdownMenuRadioItem key={theme.value} value={theme.value}><theme.icon />{theme.label}</DropdownMenuRadioItem>)}
-      </DropdownMenuRadioGroup>
-    </DropdownMenuContent>
-  </DropdownMenu>
 }
 
 function CommandPalette({ open, onOpenChange, nav, onLogout, onChangePassword }: { open: boolean; onOpenChange: (open: boolean) => void; nav: NavItem[]; onLogout: () => void; onChangePassword: () => void }) {

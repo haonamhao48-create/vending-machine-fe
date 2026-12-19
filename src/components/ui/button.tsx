@@ -29,6 +29,12 @@ export const buttonVariants = cva(
         'icon-sm': 'size-8',
       },
     },
+    // ko 19/12/2026: a ghost button with words (e.g. "Bật lại") gets a hairline border so it reads as a button;
+    // icon-only ghost buttons (close ×, sidebar toggle) stay borderless.
+    compoundVariants: [
+      { variant: 'ghost', size: ['default', 'sm', 'lg'], className: 'border border-border' },
+      { variant: 'destructive-ghost', size: ['default', 'sm', 'lg'], className: 'border border-border hover:border-destructive/40' },
+    ],
     defaultVariants: { variant: 'default', size: 'default' },
   },
 )
