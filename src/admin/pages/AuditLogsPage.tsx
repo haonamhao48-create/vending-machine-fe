@@ -62,7 +62,7 @@ function AuditLogsPage() {
 function EntityCell({ log }: { log: AuditLog }) {
   const path = auditEntityPath(log)
   return <span className="grid gap-0.5">
-    <span>{auditEntityLabel(log.entityType)}</span>
+    <span>{auditEntityLabel(log.entityType)}{log.targetLabel ? <span className="text-muted-foreground"> · {log.targetLabel}</span> : null}</span>
     {path
       ? <Link to={path} className={`${LINK} font-mono text-xs break-all`} label={`Mở ${auditEntityLabel(log.entityType).toLowerCase()} ${log.entityId}`}>{log.entityId}</Link>
       : <span className="font-mono text-xs text-muted-foreground break-all">{log.entityId}</span>}
@@ -84,7 +84,7 @@ function AuditDetail({ log, close }: { log: AuditLog; close: () => void }) {
       <div className="grid gap-4 px-5 py-4 text-[14px]">
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 rounded-lg border bg-muted/40 px-3.5 py-2.5 text-[13px]">
           <dt className="text-muted-foreground">Mã hành động</dt><dd className="font-mono break-all">{log.action}</dd>
-          <dt className="text-muted-foreground">Đối tượng</dt><dd>{auditEntityLabel(log.entityType)}</dd>
+          <dt className="text-muted-foreground">Đối tượng</dt><dd>{auditEntityLabel(log.entityType)}{log.targetLabel ? ` · ${log.targetLabel}` : ''}</dd>
           <dt className="text-muted-foreground">Mã đối tượng</dt>
           <dd className="font-mono break-all">{path ? <Link to={path} className={LINK}>{log.entityId}</Link> : log.entityId}</dd>
           <dt className="text-muted-foreground">Người thực hiện</dt><dd className="break-all">{auditActorText(log)}</dd>

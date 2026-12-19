@@ -76,7 +76,7 @@ export function describePasswordFailure(error: unknown, action: 'change' | 'rese
   return { message: error.message || 'Không đổi được mật khẩu. Vui lòng thử lại.', fieldErrors: {} }
 }
 
-export const RESET_LINK_INVALID = 'Liên kết đặt lại mật khẩu không còn dùng được: đã hết hạn (15 phút), đã dùng, hoặc đã có liên kết mới hơn. Gửi lại yêu cầu để nhận liên kết mới.'
+export const RESET_LINK_INVALID = 'Liên kết đặt lại mật khẩu không còn dùng được: đã hết hạn (liên kết tự yêu cầu dùng được 15 phút, liên kết quản trị viên gửi dùng được 24 giờ), đã dùng, hoặc đã có liên kết mới hơn. Gửi lại yêu cầu để nhận liên kết mới.'
 
 /** Forgot-password form: only the email shape is checked here. */
 export function validateResetEmail(email: string): string | undefined {
