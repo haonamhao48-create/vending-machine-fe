@@ -230,6 +230,13 @@ test('issue #118 / X3: after the jam, bowls left wait for "Đưa hộp xuống v
   assert.equal(jamClearedText(task), '')
 })
 
+test('headEmptySlots: the closed columns the check-out refuses with HEAD_NOT_READY', async () => {
+  const { headEmptySlots } = await import('../src/admin/slot-control.ts')
+  const slots = [{ slotCode: 'A', headReady: true }, { slotCode: 'B', headReady: false }, { slotCode: 'C', headReady: false, lowerOpen: true }, { slotCode: 'D' }]
+  assert.deepEqual(headEmptySlots(slots).map(slot => slot.slotCode), ['B'])
+  assert.deepEqual(headEmptySlots(undefined), [])
+})
+
 test('canFeed: only with bowls, none in place, every gate closed', () => {
   assert.equal(canFeed({ headReady: false, lowerOpen: false, upperOpen: false }, { occupiedCount: 3 }), true)
   assert.equal(canFeed({ headReady: true, lowerOpen: false, upperOpen: false }, { occupiedCount: 3 }), false)

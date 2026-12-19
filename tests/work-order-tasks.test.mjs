@@ -302,6 +302,15 @@ test('ko 19/12: a column with a restock line gets all its gates without a task; 
   assert.equal(commandScope(restock, [expired], 's1', 'OPEN_ALL', true).task?.id, 'e1', 'an OPEN task still goes first')
 })
 
+test('FLOW-4a: a column without a bowl in place opens its upper gate after its tasks are finished', () => {
+  const wo = { type: 'INCIDENT', legacyColumnScope: false }
+  const done = { id: 'd1', slotId: 's1', type: 'REMOVE_DAMAGED', status: 'DONE' }
+  assert.equal(commandScope(wo, [done], 's1', 'OPEN_UPPER', false, true).allowed, true)
+  assert.equal(commandScope(wo, [done], 's1', 'OPEN_ALL', false, true).allowed, false, 'BE accepts only the upper gate')
+  assert.equal(commandScope(wo, [done], 's1', 'OPEN_UPPER').allowed, false)
+  assert.equal(commandScope(wo, [done], 's1', 'CLOSE_ALL', false, true).allowed, true)
+})
+
 test('X3: wording of a jammed-bowl task whose column has no jam left', () => {
   const task = { type: 'REMOVE_JAMMED', status: 'OPEN', remaining: 0, headReady: false, slotCode: 'A2' }
   assert.equal(jamClearedText(task), 'Ngăn A2 không còn hộp kẹt. Ngăn chưa có hộp ở vị trí bán: đóng ngăn dưới trước, nạp hàng nếu cần rồi bấm “Đóng tất cả”: hộp tự nằm ở vị trí bán. Rồi bấm “Đánh dấu xong”. Nếu việc này được tạo nhầm, bấm “Bỏ qua” và ghi lý do.')

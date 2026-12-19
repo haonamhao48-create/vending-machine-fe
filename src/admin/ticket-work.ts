@@ -67,12 +67,17 @@ export function workStepState(key: WorkStepKey, step: WorkStep): 'done' | 'curre
 }
 
 /** Why check-out cannot be pressed yet: gates open, tasks still OPEN. Empty when ready. */
-export function checkoutBlockers(openColumns: readonly string[], tasks: readonly Pick<WorkOrderTask, 'status' | 'slotCode' | 'type'>[] | undefined): string[] {
-  const blockers: string[] = []
+export function checkoutBlockers(openColumns: readonly string[], tasks: readonly Pick<WorkOrderTask, 'status' | 'slotCode' | 'type'>[] | undefined, emptyHeads: readonly string[] = []): string[] {
+  const blockers = emptyHeadBlockers(emptyHeads)
   if (openColumns.length) blockers.push(`Ngăn ${openColumns.join(', ')} còn cổng mở: quay lại “Thao tác ngăn” để đóng.`)
   const open = (tasks ?? []).filter(task => task.status === 'OPEN')
   if (open.length) blockers.push(`Còn ${open.length} việc chưa xong (${open.map(task => `ngăn ${task.slotCode} · ${taskTypeLabel(task.type).toLowerCase()}`).join('; ')}): ghi kết quả hoặc “Bỏ qua” ở bước “Nhập kết quả”.`)
   return blockers
+}
+
+/** Columns whose selling position is empty (BE #168, 409 HEAD_NOT_READY at check-out): said before the photo and the note are filled in. */
+export function emptyHeadBlockers(codes: readonly string[]): string[] {
+  return codes.length ? [`Ngăn ${codes.join(', ')} chưa có hộp ở vị trí bán: quay lại “Thao tác ngăn”, bấm “Đóng tất cả” ở ngăn đó.`] : []
 }
 
 /**

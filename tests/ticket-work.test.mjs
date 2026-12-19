@@ -36,6 +36,7 @@ test('progress, step marks, path and which work orders use the screen', () => {
 
 test('check-out waits for every gate closed and every task done or skipped', () => {
   assert.deepEqual(checkoutBlockers([], [done]), [])
+  assert.match(checkoutBlockers([], [done], ['B'])[0], /^Ngăn B chưa có hộp ở vị trí bán: quay lại “Thao tác ngăn”, bấm “Đóng tất cả”/)
   const blockers = checkoutBlockers(['A1'], [{ status: 'OPEN', slotCode: 'A2', type: 'REMOVE_JAMMED' }])
   assert.equal(blockers.length, 2)
   assert.match(blockers[0], /Ngăn A1 còn cổng mở/)
