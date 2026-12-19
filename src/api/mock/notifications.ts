@@ -66,8 +66,18 @@ export function actionPathOf(notification: MockNotification): string {
     default: return `/admin/tickets/${target}`
   }
 }
+/** BE #162: the work order of the notification (its own, else the one handling its alert) as it is now. */
+function workOrderOf(store: MockStore, notification: MockNotification) {
+  const order = notification.workOrderId ? store.workOrders.find(row => row.id === notification.workOrderId)
+    : notification.alertId ? store.workOrders.filter(row => row.alertIds.includes(notification.alertId!) && row.status !== 'CANCELLED').at(-1) : undefined
+  if (!order) return { workOrderId: notification.workOrderId }
+  return {
+    workOrderId: order.id, workOrderCode: order.code, workOrderType: order.type, workOrderStatus: order.status,
+    assigneeName: store.users.find(user => user.id === order.assigneeId)?.fullName ?? null,
+  }
+}
 const view = (store: MockStore, notification: MockNotification): NotificationWithTarget => ({
-  id: notification.id, alertId: notification.alertId, workOrderId: notification.workOrderId, title: notification.title, message: notification.message,
+  id: notification.id, alertId: notification.alertId, title: notification.title, message: notification.message, ...workOrderOf(store, notification),
   severity: notification.severity, read: !!notification.readAt, readAt: notification.readAt, createdAt: notification.createdAt,
   type: notification.type, targetType: notification.targetType, targetId: notification.targetId, actionPath: actionPathOf(notification),
   machineId: notification.machineId, machineCode: store.machines.find(machine => machine.id === notification.machineId)?.code ?? null,
