@@ -2,7 +2,7 @@
 // the planned boxes (the staff member was stopped at the machine with "Lô … không còn đủ hộp").
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { NEW_LINE, lineInputBody, lineSupply } from '../src/admin/restock.ts'
+import { NEW_LINE, expiresToday, lineInputBody, lineSupply, supplyBatches } from '../src/admin/restock.ts'
 
 const NOW = Date.parse('2026-12-19T12:00:00Z')
 const stock = [
@@ -42,6 +42,16 @@ test('a batch that expires today (Vietnam day) is not counted on: the form warns
   assert.deepEqual([before.batch?.code, before.short], ['LO-R4UN', 0], '23:59 on 19/12')
   const after = lineSupply(live, 6, '', Date.parse('2026-12-19T17:05:00Z'))
   assert.deepEqual([after.batch?.code, after.short, after.today?.code], ['LO-NER4', 1, 'LO-R4UN'], '00:05 on 20/12')
+})
+
+test('"Lô hàng" offers every batch with boxes left, one expiring today included, and a chosen one is kept', () => {
+  assert.deepEqual(supplyBatches(stock).map(row => row.id), ['a', 'b'])
+  const today = { batchId: 't', batchCode: 'LO-T', expiresAt: '2026-12-20T16:59:00Z', expired: false, saleBlocked: false, remaining: 9 }
+  const now = Date.parse('2026-12-19T17:05:00Z')
+  const chosen = lineSupply([...stock, today], 6, 't', now)
+  assert.deepEqual([chosen.batch?.id, chosen.short], ['t', 0])
+  assert.equal(expiresToday(chosen.batch, now), true)
+  assert.equal(expiresToday({ expiresAt: '2026-12-22T16:59:00Z' }, now), false)
 })
 
 test('no usable batch: the whole line is short', () => {

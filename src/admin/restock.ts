@@ -500,13 +500,20 @@ function vietnamDayEnd(now: number): number {
   const offset = 7 * 3_600_000, day = 86_400_000
   return (Math.floor((now + offset) / day) + 1) * day - offset
 }
-export function lineSupply(stock: readonly { batchId?: string; batchCode?: string; expiresAt?: string; expired?: boolean; saleBlocked?: boolean; remaining?: number }[], quantity: number | undefined, chosenId = '', now = Date.now()): LineSupply {
-  const left = stock
+/** The batches a line may be loaded from, first to expire first (the choices of "Lô hàng"). */
+export function supplyBatches(stock: readonly { batchId?: string; batchCode?: string; expiresAt?: string; expired?: boolean; saleBlocked?: boolean; remaining?: number }[]): SupplyBatch[] {
+  return stock
     .filter(row => row.batchId && !row.expired && !row.saleBlocked && (row.remaining ?? 0) > 0)
     .map(row => ({ id: row.batchId!, code: row.batchCode ?? row.batchId!, expiresAt: row.expiresAt, remaining: row.remaining ?? 0 }))
     .sort((a, b) => (a.expiresAt ?? '').localeCompare(b.expiresAt ?? '') || a.code.localeCompare(b.code))
-  const dayEnd = vietnamDayEnd(now)
-  const endsToday = (row: SupplyBatch) => !!row.expiresAt && Date.parse(row.expiresAt) < dayEnd
+}
+/** Expires before the Vietnam day ends: the server never picks it by itself; the planner still may. */
+export function expiresToday(batch: Pick<SupplyBatch, 'expiresAt'>, now = Date.now()): boolean {
+  return !!batch.expiresAt && Date.parse(batch.expiresAt) < vietnamDayEnd(now)
+}
+export function lineSupply(stock: readonly { batchId?: string; batchCode?: string; expiresAt?: string; expired?: boolean; saleBlocked?: boolean; remaining?: number }[], quantity: number | undefined, chosenId = '', now = Date.now()): LineSupply {
+  const left = supplyBatches(stock)
+  const endsToday = (row: SupplyBatch) => expiresToday(row, now)
   const usable = left.filter(row => !endsToday(row))
   const want = quantity ?? 0
   const batch = (chosenId && left.find(row => row.id === chosenId)) || usable.find(row => row.remaining >= want) || usable[0]

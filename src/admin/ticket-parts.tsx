@@ -494,7 +494,7 @@ function RestockRows({ machineId, lines, setLines, onSlots }: { machineId: strin
           {EMPTY_COLUMN_LABEL} (nạp được tới sức chứa của ngăn)
         </label>
         <LineSupply productId={line.productId} productName={products.find(option => option.value === line.productId)?.label.replace(/ \([^)]*\)$/, '')} quantity={parseBoxCount(line.plannedQuantity)}
-          batchId={line.batchId} choose={batchId => set(index, { batchId })} reduce={quantity => set(index, { plannedQuantity: String(quantity) })} />
+          label={`Lô của dòng nạp ${index + 1}`} batchId={line.batchId} choose={batchId => set(index, { batchId })} reduce={quantity => set(index, { plannedQuantity: String(quantity) })} />
       </div>
     })}
     <Button type="button" variant="outline" size="sm" className="justify-self-start max-sm:h-11" disabled={lines.length >= 50}
