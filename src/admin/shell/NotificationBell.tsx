@@ -20,7 +20,7 @@ import { onAlertsChanged } from '../alert-bell.ts'
 import { createNotificationBell } from '../notification-bell.ts'
 import type { NotificationBell as Controller, NotificationBellSnapshot } from '../notification-bell.ts'
 import {
-  NOTIFICATIONS_PATH, NOTIFICATION_ACTION_TEXT, NOTIFICATION_POLL_MS, notificationBadge, notificationBellLabel, notificationQuery, notificationTarget, notificationTime,
+  NOTIFICATIONS_PATH, NOTIFICATION_POLL_MS, notificationHint, notificationWorkOrderLine, notificationBadge, notificationBellLabel, notificationQuery, notificationTarget, notificationTime,
   notificationTypeLabel,
 } from '../notifications.ts'
 import { canOpen } from '../routes.ts'
@@ -134,7 +134,8 @@ export function NotificationBell() {
           {list.rows.length > 0 && <ul className="grid gap-1" aria-label="Thông báo mới nhất">
             {list.rows.map(notification => {
               const target = notificationTarget(notification)
-              const hint = notification.type ? NOTIFICATION_ACTION_TEXT[notification.type] : undefined
+              const hint = notificationHint(notification)
+              const workOrder = notificationWorkOrderLine(notification)
               return <li key={notification.id}>
                 <button type="button" onClick={() => void go(notification)} disabled={!target && notification.read}
                   className={cn('grid w-full gap-0.5 rounded-md px-2.5 py-2 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-default disabled:hover:bg-transparent', !notification.read && 'bg-primary/5')}
@@ -147,6 +148,7 @@ export function NotificationBell() {
                   </span>
                   <span className={cn('break-words', !notification.read && 'font-medium')}>{notification.title}</span>
                   {notification.message && <span className="line-clamp-2 text-xs text-muted-foreground">{notification.message}</span>}
+                  {workOrder && <span className="text-xs text-muted-foreground">{workOrder}</span>}
                   {hint && target && <span className="text-xs text-primary">{hint} →</span>}
                 </button>
               </li>
