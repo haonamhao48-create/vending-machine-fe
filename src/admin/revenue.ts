@@ -359,3 +359,36 @@ export function exportFileName(filters: Pick<RevenueFilters, 'from' | 'to'>, for
 }
 /** Shown next to the export buttons. */
 export const EXPORT_HINT = 'File do máy chủ tạo từ đúng bộ lọc đang xem: CSV mở được bằng Excel (UTF-8), PDF khổ A4. Mỗi lần xuất được ghi nhật ký.'
+
+// ---- redesign (ko 19/12/2026): fewer controls, four main figures, comparison with the period before
+
+/** Split chosen from the length of the range: days up to 31 days, weeks up to 6 months, months beyond. */
+export function autoGranularity(from: string, to: string): SalesGranularity {
+  const days = daysBetween(from, to) + 1
+  return days <= 31 ? 'DAY' : days <= 183 ? 'WEEK' : 'MONTH'
+}
+/** The URL's split when it names one, else the automatic one. */
+export function effectiveFilters(filters: RevenueFilters, explicitGranularity: boolean): RevenueFilters {
+  return explicitGranularity ? filters : { ...filters, granularity: autoGranularity(filters.from, filters.to) }
+}
+/** The range of the same length right before this one (for "so với kỳ trước"). */
+export function previousRange(from: string, to: string): { from: string; to: string } {
+  const days = daysBetween(from, to) + 1
+  return { from: addDays(from, -days), to: addDays(from, -1) }
+}
+/** Change against the period before: up, down or flat, and the percent (undefined when the period before is 0). */
+export function changeOf(current: number, previous: number | undefined): { direction: 'up' | 'down' | 'flat'; percent?: number } | undefined {
+  if (previous === undefined) return undefined
+  if (current === previous) return { direction: 'flat', percent: 0 }
+  const direction = current > previous ? 'up' : 'down'
+  if (previous === 0) return { direction }
+  return { direction, percent: Math.round(Math.abs(current - previous) / Math.abs(previous) * 100) }
+}
+/** The four figures shown first; the other six sit under "Chi tiết các khoản". */
+export const MAIN_FIGURES: readonly FigureKey[] = ['netRevenue', 'ordersSold', 'averageOrderValue', 'moneyRefunded']
+/** Rows shown in a breakdown before "Xem tất cả". */
+export const TOP_ROWS = 10
+/** Share of a part in a total, in whole percent (0 when the total is not positive). */
+export function sharePercent(part: number | undefined, total: number): number {
+  return total > 0 ? Math.round((part ?? 0) / total * 1000) / 10 : 0
+}
