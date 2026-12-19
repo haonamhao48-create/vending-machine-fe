@@ -11,6 +11,7 @@ import { actionPathOf, notifyCustomerReport } from '../src/api/mock/notification
 import {
   NOTIFICATION_PAGE_SIZE, isAdminPath, notificationBadge, notificationBellLabel, notificationQuery, notificationTarget, notificationTime, notificationTypeLabel, unreadAnnouncement,
 } from '../src/admin/notifications.ts'
+import { settleNotifications, workIsOver } from '../src/admin/notification-settle.ts'
 import { createNotificationBell } from '../src/admin/notification-bell.ts'
 
 const id = (prefix, n) => `${prefix}-0000-0000-0000-${String(n).padStart(12, '0')}`
@@ -218,4 +219,36 @@ test('mock (draft, BE spec 9f): GET /notifications/me narrows by type and machin
   }
   assert.equal(bySeverity[0].severity, 'CRITICAL')
   await assert.rejects(notificationsApi.mine({ sort: 'title,asc' }), error => error instanceof ApiError && error.status === 400)
+})
+
+test('finished work: its notices are marked read, results and open problems stay', async () => {
+  const row = (id, type, workOrderStatus, alertId) => ({ id, type, workOrderStatus, alertId })
+  const content = [
+    row('assigned', 'WORK_ORDER_ASSIGNED', 'DONE'), row('overdue', 'WORK_ORDER_OVERDUE', 'CANCELLED'), row('running', 'WORK_ORDER_ASSIGNED', 'IN_PROGRESS'),
+    row('result', 'WORK_ORDER_DONE', 'DONE'), row('cancelled', 'WORK_ORDER_CANCELLED', 'CANCELLED'), row('refund', 'REFUND_CANDIDATE', 'DONE'),
+    row('fixed', 'ALERT', 'DONE', 'a1'), row('still', 'ALERT', 'DONE', 'a2'), row('unknown', 'ALERT', 'DONE', 'a3'), row('dropped', 'ALERT', 'CANCELLED', 'a1'),
+  ]
+  const read = [], asked = []
+  const api = {
+    mine: async query => { assert.deepEqual(query, { unreadOnly: true, page: 0, size: 100 }); return { content } },
+    read: async id => { read.push(id); return { marked: 1 } },
+    alert: async id => { asked.push(id); if (id === 'a3') throw new ApiError(403, 'forbidden'); return { status: id === 'a1' ? 'RESOLVED' : 'OPEN' } },
+  }
+  assert.equal(await settleNotifications(api), 3)
+  assert.deepEqual(read, ['assigned', 'overdue', 'fixed'])
+  assert.deepEqual(asked, ['a1', 'a2', 'a3'], 'only alerts whose work order is done are looked up')
+  assert.equal(workIsOver({ type: 'WORK_ORDER_ASSIGNED' }), false)
+  assert.equal(await settleNotifications({ ...api, mine: async () => { throw new ApiError(500, 'x') } }), 0, 'a failure never breaks the bell')
+})
+
+test('mock: the assignment notice goes away once the work order is cancelled; the cancellation stays', async () => {
+  const state = setup()
+  await signIn(state, 'admin')
+  const order = await workOrdersApi.create({ type: 'MAINTENANCE', machineId: MACHINE_2, title: 'Lau kính', assigneeId: STAFF })
+  await workOrdersApi.cancel(order.id, { reason: 'Trùng việc', version: order.version })
+  await signIn(state, 'staff')
+  await settleNotifications({ mine: notificationsApi.mine, read: notificationsApi.read, alert: async () => ({ status: 'OPEN' }) })
+  const rows = (await notificationsApi.mine({ size: 100 })).content.filter(row => row.targetId === order.id)
+  assert.equal(rows.find(row => row.type === 'WORK_ORDER_ASSIGNED').read, true)
+  assert.equal(rows.find(row => row.type === 'WORK_ORDER_CANCELLED').read, false)
 })
