@@ -19,6 +19,12 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   // BE #141, #143 (16/12/2026): a user changed their password, or set a new one from the reset link.
   PASSWORD_CHANGED: 'Đổi mật khẩu',
   PASSWORD_RESET: 'Đặt lại mật khẩu qua email',
+  // BE #155, #160 (19/12/2026): sign-in events, sessions ended by the server, and a reset by an administrator.
+  LOGIN: 'Đăng nhập',
+  LOGIN_FAILED: 'Đăng nhập sai',
+  LOGOUT: 'Đăng xuất',
+  SESSION_REVOKED: 'Phiên đăng nhập bị hủy',
+  USER_PASSWORD_RESET: 'Quản trị viên đặt lại mật khẩu',
   // BE #137 (15/12/2026): products, batches, work orders, column tasks, restock lines and alerts.
   PRODUCT_CREATED: 'Tạo sản phẩm',
   PRODUCT_UPDATED: 'Sửa sản phẩm',

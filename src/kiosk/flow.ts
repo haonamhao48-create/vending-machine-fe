@@ -126,10 +126,17 @@ export function chargeOutcome(order: Pick<KioskOrder, 'currentPayment'>): 'not-c
 
 export type MachineState = 'unconfigured' | 'offline' | 'busy' | 'maintenance' | 'inactive' | 'paused' | 'sold-out'
 
-/** Why the kiosk cannot sell right now, from GET /kiosk/me and GET /kiosk/catalog. */
-export function machineStateOf(machineStatus: string | undefined, acceptingOrders: boolean | undefined, productCount: number): MachineState | null {
-  // The catalog is the live answer; the machine status (from /kiosk/me) only explains a refusal.
-  if (acceptingOrders === false) return machineStatus === 'MAINTENANCE' ? 'maintenance' : machineStatus === 'INACTIVE' ? 'inactive' : 'paused'
+/** The catalog's `reason` (BE #151) as a kiosk state: OFFLINE, MAINTENANCE or INACTIVE; null for none or an unknown one. */
+export function stateOfReason(reason: string | null | undefined): MachineState | null {
+  return reason === 'OFFLINE' ? 'offline' : reason === 'MAINTENANCE' ? 'maintenance' : reason === 'INACTIVE' ? 'inactive' : null
+}
+
+/**
+ * Why the kiosk cannot sell right now, from GET /kiosk/me and GET /kiosk/catalog. The catalog is the live answer: its
+ * `reason` (BE #151) says why it refuses; without one, the machine status (from /kiosk/me) explains the refusal.
+ */
+export function machineStateOf(machineStatus: string | undefined, acceptingOrders: boolean | undefined, productCount: number, reason?: string | null): MachineState | null {
+  if (acceptingOrders === false) return stateOfReason(reason) ?? (machineStatus === 'MAINTENANCE' ? 'maintenance' : machineStatus === 'INACTIVE' ? 'inactive' : 'paused')
   return productCount === 0 ? 'sold-out' : null
 }
 

@@ -554,7 +554,7 @@ function summaryView(store: MockStore, report: MockCustomerReport): Omit<S['Cust
   return {
     id: report.id, code: report.code, type: report.type, status: report.status, verdict: report.verdict, machineId: report.machineId, machineCode: machine?.code,
     orderCode: order?.orderCode ?? report.orderCodeInput ?? undefined, orderId: order?.id, contact: contactView(report, false), workOrder: workOrderRef(store, report),
-    resolution: report.resolution ?? undefined, createdAt: report.createdAt, resolvedAt: report.resolvedAt ?? undefined,
+    resolution: report.resolution ?? undefined, createdAt: report.createdAt, resolvedAt: report.resolvedAt ?? undefined, version: 0,
   }
 }
 
@@ -625,6 +625,7 @@ export function detailView(ctx: HandlerContext, report: MockCustomerReport): Cus
   const batch = report.batchCode ? store.batches.find(candidate => candidate.batchCode === report.batchCode) : undefined
   const resolver = store.users.find(user => user.id === report.resolvedById)
   return {
+    version: 0,
     id: report.id, code: report.code, type: wireType(report.type), status: report.status, verdict: report.verdict, machineId: report.machineId, machineCode: machine?.code, machineName: machine?.name,
     description: report.description ?? undefined, orderCodeInput: report.orderCodeInput ?? undefined,
     order: order ? { id: order.id, orderCode: order.orderCode, status: order.status } : undefined,

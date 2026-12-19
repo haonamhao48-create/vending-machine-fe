@@ -3,6 +3,7 @@
 // as X-Kiosk-Key. The key is never rendered, logged or put in a URL. VITE_KIOSK_API_KEY survives only as a dev fallback.
 import { ApiError } from '../api/client.ts'
 import { errorCode } from '../admin/form-error.ts'
+import { stateOfReason, type MachineState } from './flow.ts'
 
 /** localStorage key of the paired kiosk key. */
 export const KIOSK_KEY_STORAGE = 'fv-kiosk-key'
@@ -101,6 +102,19 @@ export function orderInProgress(error: unknown): { orderId?: string } | null {
   if (!(error instanceof ApiError) || error.status !== 409 || errorCode(error) !== 'KIOSK_ORDER_IN_PROGRESS') return null
   const orderId = error.fieldErrors.orderId?.trim()
   return orderId ? { orderId } : {}
+}
+
+/**
+ * BE #151: order creation refused because the machine cannot sell (409 MACHINE_OFFLINE, or MACHINE_NOT_ACCEPTING_ORDERS
+ * with params.reason): the kiosk state to show instead of the catalog; null for any other error.
+ */
+export function refusedMachineState(error: unknown): MachineState | null {
+  if (!(error instanceof ApiError) || error.status !== 409) return null
+  const code = errorCode(error)
+  if (code === 'MACHINE_OFFLINE') return 'offline'
+  if (code !== 'MACHINE_NOT_ACCEPTING_ORDERS') return null
+  const reason = error.params?.reason
+  return stateOfReason(typeof reason === 'string' ? reason : null) ?? 'paused'
 }
 
 // ---- hidden gesture that opens the setup screen (technicians only)

@@ -31,7 +31,11 @@ export interface Session {
   refreshExpiresAt?: number
 }
 /** The refresh part of a login, change-password or refresh answer. */
-export interface RefreshPart { refreshToken?: string | null; refreshExpiresAt?: string | number | null }
+export interface RefreshPart {
+  refreshToken?: string | null; refreshExpiresAt?: string | number | null
+  /** BE #160: the password is a temporary one set by an administrator and must be changed before anything else. */
+  mustChangePassword?: boolean | null
+}
 
 const STORAGE_KEY = 'fruit-vending-session-v1'
 
@@ -59,6 +63,8 @@ let current: Session | null = null
 let loaded = false
 /** Set once the session-expiry redirect has started, so a burst of 401s redirects only once. */
 let expiryHandled = false
+/** BE #160: the session whose password must be changed first (login, refresh, /auth/me or a 403 said so). */
+let mustChangeToken: string | null = null
 const listeners = new Set<() => void>()
 
 /** Whether the session's refresh token can still be exchanged at `now`. */
@@ -138,6 +144,7 @@ export function startSession(token: string, remember = true, refresh: RefreshPar
   if (refresh.refreshToken && refreshExpiresAt) { session.refreshToken = refresh.refreshToken; session.refreshExpiresAt = refreshExpiresAt }
   current = session; loaded = true
   expiryHandled = false
+  mustChangeToken = refresh.mustChangePassword ? session.token : null
   remembered = remember
   persist(session, remember)
   emit()
@@ -222,7 +229,11 @@ export function logout(): void {
   if (refreshToken) void api.logout(refreshToken).catch(() => undefined)
 }
 /** GET /auth/me (V33): the account's display name and effective permissions, read from the database per request. */
-export interface Me { id: string; email: string; fullName: string; roles: string[]; permissions: string[] }
+export interface Me {
+  id: string; email: string; fullName: string; roles: string[]; permissions: string[]
+  /** BE #160: a temporary password must be changed first (every other call answers 403 PASSWORD_CHANGE_REQUIRED). */
+  mustChangePassword?: boolean
+}
 let me: Me | null = null
 /** Token the loaded (or loading) profile belongs to: a profile never outlives its session. */
 let meToken: string | null = null
@@ -243,7 +254,9 @@ export function loadMe(): Promise<Me | null> {
   meToken = token; me = null
   const loading = api.get<Me>('/auth/me').then(profile => {
     if (meToken !== token) return null
-    me = profile; emit()
+    me = profile
+    if (profile?.mustChangePassword) mustChangeToken = token
+    emit()
     return profile
   }, () => null).finally(() => { if (meLoading === loading) meLoading = null })
   meLoading = loading
@@ -305,8 +318,18 @@ export function expireSession(location: { pathname: string; search: string } = w
   return target
 }
 
+/** Whether the signed-in user must change a temporary password before using anything else. */
+export function isPasswordChangeRequired(): boolean {
+  return !!mustChangeToken && mustChangeToken === (current?.token ?? null)
+}
+function notePasswordChangeRequired(token: string | null) {
+  if (!token || token !== (current?.token ?? null) || mustChangeToken === token) return
+  mustChangeToken = token; emit()
+}
+
 configureClient({
   getToken: () => getSession()?.token ?? null,
+  onPasswordChangeRequired: notePasswordChangeRequired,
   beforeRequest: ensureFresh,
   retryAfterUnauthorized,
   onUnauthorized: token => { expireSession(window.location, token) },

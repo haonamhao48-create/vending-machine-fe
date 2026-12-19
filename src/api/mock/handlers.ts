@@ -507,7 +507,7 @@ export const routes: Route[] = [
     if (given && ctx.store.products.some(product => product.sku === given)) throw conflict('SKU is already in use') // the backend's message (contract example)
     const sku = given ?? generatedCode('SP', ctx.store.products.map(product => product.sku), ctx.now)
     const at = iso(ctx.now)
-    const product = { id: newId(), sku, ...values, status: 'ACTIVE' as const, createdAt: at, updatedAt: at }
+    const product = { id: newId(), sku, ...values, status: 'ACTIVE' as const, createdAt: at, updatedAt: at, version: 0 }
     ctx.store.products.push(product)
     return created(product)
   }),
@@ -542,7 +542,7 @@ export const routes: Route[] = [
     checkThresholdOrder(values)
     if (ctx.store.machines.some(machine => machine.code === code)) throw conflict('Machine code is already in use')
     const at = iso(ctx.now)
-    const machine = { id: newId(), code, ...values, status: 'INACTIVE' as const, lastSeenAt: null, connectivity: 'NEVER_SEEN' as const, createdAt: at, updatedAt: at }
+    const machine = { id: newId(), code, ...values, status: 'INACTIVE' as const, lastSeenAt: null, connectivity: 'NEVER_SEEN' as const, createdAt: at, updatedAt: at, version: 0 }
     ctx.store.machines.push(machine)
     return created(machineView(ctx.store, machine, ctx.now))
   }),
@@ -578,7 +578,7 @@ export const routes: Route[] = [
     form.done()
     if (ctx.store.slots.some(slot => slot.machineId === machine.id && slot.slotCode === slotCode)) throw conflict('Slot code is already in use for this machine') // MachineSlotService, English as the backend sends it
     const at = iso(ctx.now)
-    const slot = { id: newId(), machineId: machine.id, slotCode, capacity, status: 'ACTIVE' as const, refillGateOpen: false, columnOpen: false, createdAt: at, updatedAt: at }
+    const slot = { id: newId(), machineId: machine.id, slotCode, capacity, status: 'ACTIVE' as const, refillGateOpen: false, columnOpen: false, createdAt: at, updatedAt: at, version: 0 }
     ctx.store.slots.push(slot)
     return created(slot)
   }),
@@ -702,7 +702,7 @@ export const routes: Route[] = [
     if (expiresAt <= manufacturedAt) throw new MockHttpError(400, 'Hạn dùng phải sau thời điểm sản xuất.')
     if (expiresAt <= ctx.now) throw new MockHttpError(400, 'Hạn dùng phải ở tương lai.')
     const batchCode = given ?? generatedCode('LO', ctx.store.batches.map(batch => batch.batchCode), ctx.now)
-    const batch = { id: newId(), batchCode, productId, productSku: product.sku, productName: product.name, manufacturedAt: iso(manufacturedAt), expiresAt: iso(expiresAt), quantity, createdBy: ctx.user!.id, createdAt: iso(ctx.now) }
+    const batch = { id: newId(), batchCode, productId, productSku: product.sku, productName: product.name, manufacturedAt: iso(manufacturedAt), expiresAt: iso(expiresAt), quantity, createdBy: ctx.user!.id, createdAt: iso(ctx.now), version: 0 }
     ctx.store.batches.push(batch)
     return created(batch)
   }),
@@ -887,7 +887,7 @@ export const routes: Route[] = [
   route('GET', '/kiosk/catalog', 'kiosk', ctx => {
     const { store, now } = ctx
     const machine = findMachine(ctx, ctx.machineId)
-    if (machine.status !== 'ACTIVE' || ctx.options.maintenance) return ok({ machineId: machine.id, machineCode: machine.code, acceptingOrders: false, products: [] })
+    if (machine.status !== 'ACTIVE' || ctx.options.maintenance) return ok({ machineId: machine.id, machineCode: machine.code, acceptingOrders: false, reason: ctx.options.maintenance || machine.status === 'MAINTENANCE' ? 'MAINTENANCE' as const : 'INACTIVE' as const, products: [] })
     const heads = sellableHeads(ctx, machine.id)
     const holdUntil = now + RESERVATION_MS
     const products = [...new Set(heads.map(({ head }) => head.productId))].map(productId => {

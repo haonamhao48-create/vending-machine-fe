@@ -71,6 +71,8 @@ export interface ClientConfig {
   beforeRequest: () => Promise<void>
   /** After a 401 for `token`: whether a newer access token is available, so the call is sent once more with it. */
   retryAfterUnauthorized: (token: string | null) => Promise<boolean>
+  /** BE #160: 403 PASSWORD_CHANGE_REQUIRED for `token` (a temporary password set by an administrator). */
+  onPasswordChangeRequired: (token: string | null) => void
 }
 
 const API_PREFIX = '/api/v1'
@@ -90,6 +92,7 @@ const config: ClientConfig = {
   onUnauthorized: () => {},
   beforeRequest: async () => {},
   retryAfterUnauthorized: async () => false,
+  onPasswordChangeRequired: () => {},
 }
 
 export function configureClient(patch: Partial<ClientConfig>) {
@@ -189,6 +192,7 @@ async function send<T>(method: string, path: string, options: RequestOptions, re
       if (!retried && await config.retryAfterUnauthorized(token)) return send<T>(method, path, options, true)
       config.onUnauthorized(token)
     }
+    if (response.status === 403 && auth && errorCodeOf(error) === 'PASSWORD_CHANGE_REQUIRED') config.onPasswordChangeRequired(token)
     throw error
   }
   if (response.status === 204) return { data: undefined as T, status: 204 }

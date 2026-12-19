@@ -19,7 +19,7 @@ import type { MachineState, OrderView } from '../kiosk/flow'
 import { incidentReportConfig, reportLinkProblem, safeReportUrl } from '../kiosk/incident'
 import {
   DEVICE_LABEL_MAX, HOLD_TO_OPEN_MS, createTapCounter, deviceStorage, forgetKioskKey, formatPairingInput, isCompletePairingCode, isRateLimited, issuedViaText,
-  orderInProgress, pairingBody, pairingProblem, resolveKioskKey, retryAfterMs, storeKioskKey, waitSecondsLeft,
+  orderInProgress, pairingBody, refusedMachineState, pairingProblem, resolveKioskKey, retryAfterMs, storeKioskKey, waitSecondsLeft,
 } from '../kiosk/pairing'
 import { formatDateTime, formatMoney as money } from '../lib/format'
 import { discountReasonText, lineView, orderDiscount, priceView } from '../lib/price'
@@ -141,7 +141,7 @@ export default function PurchasePage() {
       if (result.data.acceptingOrders === false) {
         try { const me = await api.me(); identity = me.data; rememberMachine(me.data) } catch { /* keep the last known status */ }
       }
-      const state = machineStateOf(identity?.machineStatus, result.data.acceptingOrders, list.length)
+      const state = machineStateOf(identity?.machineStatus, result.data.acceptingOrders, list.length, result.data.reason)
       if (['booting', 'service', 'catalog'].includes(screenRef.current.kind)) setScreen(state ? { kind: 'service', state } : { kind: 'catalog' })
     } catch (error) {
       setCheckedAt(new Date().toISOString())
@@ -254,6 +254,9 @@ export default function PurchasePage() {
       // Backend #78: one unpaid order per machine. The open one (left by a reload or a double tap) is shown instead of an error.
       const inProgress = orderInProgress(error)
       if (inProgress && await resumeOpenOrder(inProgress.orderId)) return
+      // BE #151: the machine went offline (or stopped selling) since the catalog was read: no order, no box held.
+      const refused = refusedMachineState(error)
+      if (refused) { setScreen({ kind: 'service', state: refused }); return }
       if (isRateLimited(error)) {
         startCooldown('order', error)
         setScreen({ kind: 'catalog' })

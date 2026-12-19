@@ -1,7 +1,8 @@
-import { lazy, Suspense, useEffect } from 'react'
+import { lazy, Suspense, useEffect, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import '@fontsource-variable/inter/wght.css'
-import { expireSession, loadMe, loginPathFor, logout as endLoginSession, setLoginRedirect } from '../api/session.ts'
+import { expireSession, isPasswordChangeRequired, loadMe, loginPathFor, logout as endLoginSession, setLoginRedirect, subscribeSession } from '../api/session.ts'
+import { ForcedPasswordChange } from './ForcedPasswordChange.tsx'
 import { ROUTE_MESSAGE } from '../lib/route-message.ts'
 import { areaOf, confirmLeave, navigate, publicPath, setArea, useLocation } from '../lib/router.ts'
 import { Forbidden, Link, PageSkeleton } from './kit.tsx'
@@ -48,6 +49,7 @@ const MAX_TIMER_MS = 2 ** 31 - 1
 function AdminApp() {
   const { pathname, search } = useLocation()
   const { session, roles, subject } = useSession()
+  const mustChangePassword = useSyncExternalStore(subscribeSession, isPasswordChangeRequired, () => false)
   const route = matchRoute(pathname)
   // Staff (field work) see their screens as /staff/...; everyone else as /admin/... (lib/area.ts).
   const area = session && worksOnSite(subject) ? '/staff' : '/admin'
@@ -81,7 +83,9 @@ function AdminApp() {
   if (!session) return <main className={ROUTE_MESSAGE} role="status"><p>Đang chuyển đến trang đăng nhập…</p></main>
 
   let content: ReactNode
-  if (KitPage && pathname.replace(/\/+$/, '') === '/admin/_kit') content = <KitPage />
+  // BE #160: a temporary password is changed before anything else (every other call is refused until then).
+  if (mustChangePassword) content = <ForcedPasswordChange email={session.user.email} onLogout={logout} />
+  else if (KitPage && pathname.replace(/\/+$/, '') === '/admin/_kit') content = <KitPage />
   else if (!route) content = pathname.replace(/\/+$/, '') === '/admin' ? <PageSkeleton /> : <NotFound />
   else if (!canOpen(subject, route)) content = <Forbidden page permission={can(subject, route.permission) ? undefined : route.permission} />
   else {
@@ -127,7 +131,7 @@ function AdminApp() {
   }
 
   return <AdminShell nav={navFor(subject)} route={route} email={session.user.email} roles={roles} onLogout={logout}
-    bell={<NotificationBell key={session.user.email} />}>
+    bell={mustChangePassword ? undefined : <NotificationBell key={session.user.email} />}>
     <Suspense fallback={<PageSkeleton />}>{content}</Suspense>
   </AdminShell>
 }
