@@ -108,7 +108,7 @@ test('L2 of the manual test: a full column the server counts sellable is "Đang 
   assert.equal(columnSaleText(selling), 'Đang bán: hộp đáy được bán tiếp theo.')
   const notReady = build({ ...row, headReady: false, counts: { ...row.counts, sellable: 0 } })
   assert.equal(notReady.selling, false)
-  assert.match(columnSaleText(notReady), /chưa có hộp ở vị trí bán.*Đưa hộp xuống vị trí bán/)
+  assert.match(columnSaleText(notReady), /chưa có hộp ở vị trí bán.*đóng ngăn dưới trước.*“Đóng tất cả”/)
   assert.match(columnSaleText(build({ ...row, upperOpen: true, counts: { ...row.counts, sellable: 0 } })), /cổng của ngăn đang mở/)
   assert.doesNotMatch(columnSaleText(build({ ...row, counts: { ...row.counts, sellable: 0 } })), /có thể đang ngừng bán/, 'no guessing')
 })

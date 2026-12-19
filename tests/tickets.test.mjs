@@ -83,13 +83,13 @@ test('URL filters keep contract values only; READ_ALL sends every filter, /me on
 test('Tiêu chí xong: nút chỉ hiện đúng bước tiếp theo theo quyền và trạng thái', () => {
   const matrix = viewer => Object.fromEntries(TICKET_STATUSES.map(status => [status, nextActions(order(status), viewer)]))
   // The assignee accepts or declines, checks in, checks out; a manager never acts for them (reassigns instead).
-  assert.deepEqual(matrix(staffViewer), { OPEN: [], ASSIGNED: ['accept', 'decline'], ACCEPTED: ['checkIn'], IN_PROGRESS: ['checkOut'], DONE: [], CANCELLED: [] })
+  assert.deepEqual(matrix(staffViewer), { OPEN: [], ASSIGNED: ['accept', 'decline'], ACCEPTED: ['work'], IN_PROGRESS: ['work'], DONE: [], CANCELLED: [] })
   assert.deepEqual(matrix(adminViewer), {
     OPEN: ['assign', 'cancel'], ASSIGNED: ['assign', 'unassign', 'cancel'], ACCEPTED: ['assign', 'unassign', 'cancel'], IN_PROGRESS: ['assign', 'cancel'], DONE: [], CANCELLED: [],
   })
   assert.deepEqual(nextActions(order('ASSIGNED', { assignee: { id: ADMIN } }), adminViewer).slice(0, 2), ['accept', 'decline'], 'only the assignee accepts')
   assert.deepEqual(nextActions(order('PENDING_REVIEW'), adminViewer), ['cancel'], 'an old row can only be cancelled')
-  assert.deepEqual(nextActions(order('IN_PROGRESS', { assignee: { id: ADMIN } }), adminViewer), ['checkOut', 'assign', 'cancel'], 'an admin who is the assignee checks out')
+  assert.deepEqual(nextActions(order('IN_PROGRESS', { assignee: { id: ADMIN } }), adminViewer), ['work', 'assign', 'cancel'], 'an admin who is the assignee carries it out')
   assert.match(nextStepText(order('IN_PROGRESS'), adminViewer), /đang thực hiện tại máy/)
   assert.doesNotMatch(nextStepText(order('ACCEPTED'), adminViewer), /Check-in/)
   // Someone else's work order: staff get nothing; never a delete.
@@ -108,8 +108,8 @@ test('Tiêu chí xong: nút chỉ hiện đúng bước tiếp theo theo quyền
 test('next step sentence, assignee text and overdue as the server says', () => {
   assert.match(nextStepText(order('OPEN'), adminViewer), /Chọn người phụ trách/)
   assert.match(nextStepText(order('ASSIGNED'), staffViewer), /“Nhận việc”.*“Từ chối”/)
-  assert.match(nextStepText(order('ACCEPTED'), staffViewer), /“Check-in” và chụp ảnh máy.*Bảo trì/)
-  assert.match(nextStepText(order('IN_PROGRESS'), staffViewer), /“Check-out”: chụp ảnh/)
+  assert.match(nextStepText(order('ACCEPTED'), staffViewer), /mở “Thực hiện phiếu”.*check-in \(chụp ảnh máy\)/)
+  assert.match(nextStepText(order('IN_PROGRESS'), staffViewer), /“Thực hiện phiếu”: chỉ check-out được khi mọi cổng đã đóng/)
   assert.match(nextStepText(order('ACCEPTED', { type: 'RESTOCK' }), staffViewer), /mở “Thực hiện nạp hàng”/)
   assert.match(nextStepText(order('IN_PROGRESS', { type: 'RESTOCK' }), staffViewer), /cổng nạp đã đóng/)
   assert.match(nextStepText(order('DONE'), staffViewer), /Hồ sơ làm việc/)

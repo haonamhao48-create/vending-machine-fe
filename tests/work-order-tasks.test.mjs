@@ -292,7 +292,7 @@ test('ko 19/12 (replaces X7): any OPEN task of a column opens all its gates; the
 
 test('X3: wording of a jammed-bowl task whose column has no jam left', () => {
   const task = { type: 'REMOVE_JAMMED', status: 'OPEN', remaining: 0, headReady: false, slotCode: 'A2' }
-  assert.equal(jamClearedText(task), 'Ngăn A2 không còn hộp kẹt. Bấm “Đưa hộp xuống vị trí bán” để việc tự xong. Nếu việc này được tạo nhầm, bấm “Bỏ qua” và ghi lý do.')
+  assert.equal(jamClearedText(task), 'Ngăn A2 không còn hộp kẹt. Ngăn chưa có hộp ở vị trí bán: đóng ngăn dưới trước, nạp hàng nếu cần rồi bấm “Đóng tất cả”: hộp tự nằm ở vị trí bán. Rồi bấm “Đánh dấu xong”. Nếu việc này được tạo nhầm, bấm “Bỏ qua” và ghi lý do.')
   assert.match(jamClearedText({ ...task, headReady: true }), /Bấm “Đánh dấu xong” để đóng việc/)
   assert.equal(jamClearedText({ ...task, remaining: 1 }), '')
   assert.equal(jamClearedText({ ...task, status: 'DONE' }), '')

@@ -220,7 +220,7 @@ test('issue #118 / X3: after the jam, bowls left wait for "Đưa hộp xuống v
   assert.equal(canFeed(slot, { occupiedCount: left }), true)
   let [task] = await workOrderTasksApi.list(wo.id)
   assert.deepEqual([task.status, task.remaining, task.headReady], ['OPEN', 0, false])
-  assert.match(jamClearedText(task), /không còn hộp kẹt\. Bấm “Đưa hộp xuống vị trí bán” để việc tự xong/)
+  assert.match(jamClearedText(task), /không còn hộp kẹt\. Ngăn chưa có hộp ở vị trí bán: đóng ngăn dưới trước.*“Đóng tất cả”/)
   await press(state, MACHINE_2, M2_A1, { operation: 'FEED_ONE', workOrderId: wo.id })
   assert.equal((await slotOf(MACHINE_2, M2_A1)).headReady, true)
   ;[task] = await workOrderTasksApi.list(wo.id)

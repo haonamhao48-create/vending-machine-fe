@@ -102,7 +102,7 @@ export function openGatesText(codes: readonly string[]): string {
   if (!codes.length) return ''
   return `Đang mở cổng: ngăn ${codes.join(', ')}. Máy không bán cho tới khi đóng hết cổng; đóng hết mới check-out được.`
 }
-export const FEED_HINT = 'Ngăn còn hộp nhưng chưa có hộp ở vị trí bán: máy chưa bán được ngăn này. Bấm “Đưa hộp xuống vị trí bán” (cần đóng hết cổng).'
+export const FEED_HINT = 'Ngăn còn hộp nhưng chưa có hộp ở vị trí bán: máy chưa bán được ngăn này. Mở ngăn rồi đóng ngăn dưới trước, nạp hàng nếu cần rồi bấm “Đóng tất cả”: hộp tự nằm ở vị trí bán.'
 
 // ---- what is asked when closing
 

@@ -21,6 +21,7 @@ import { useMachineOptions, useProductOptions, useStaffOptions } from './options
 import { StaffCombobox } from './staff-combobox.tsx'
 import { parseBoxCount } from './inventory-load.ts'
 import { LineSupply } from './line-supply.tsx'
+import { workPath } from './ticket-work.ts'
 import { EMPTY_COLUMN_LABEL, NEW_LINE, manualRestockLines, planConflictText, restockPath, suggestedProductOf, suggestionText } from './restock.ts'
 import type { LineValues } from './restock.ts'
 import { errorMessage, useApi } from './useApi.ts'
@@ -55,8 +56,8 @@ export function TicketActionButtons({ ticket, viewer, open, where }: {
       const label = actionLabel(action, ticket)
       const primary = index === 0 && action !== 'cancel' && action !== 'decline' && where === 'detail'
       // FE 7.2: a RESTOCK work order is checked in and out on the restock screen (old bowls, loads, gates, variances).
-      if (action === 'restock') return <Button key={index === 0 ? 'next' : action} asChild size={where === 'list' ? 'sm' : 'default'} className={TOUCH} variant={primary ? 'default' : 'outline'}>
-        <Link to={restockPath(ticket.id!)} label={where === 'list' ? `${label}: ${ticket.title}` : undefined}>{label}</Link>
+      if (action === 'restock' || action === 'work') return <Button key={index === 0 ? 'next' : action} asChild size={where === 'list' ? 'sm' : 'default'} className={TOUCH} variant={primary ? 'default' : 'outline'}>
+        <Link to={action === 'restock' ? restockPath(ticket.id!) : workPath(ticket.id!)} label={where === 'list' ? `${label}: ${ticket.title}` : undefined}>{label}</Link>
       </Button>
       // The first button keeps its React key across steps, so the same element (and its focus) becomes the new next step.
       return <Button key={index === 0 ? 'next' : action} type="button" size={where === 'list' ? 'sm' : 'default'} className={TOUCH}

@@ -64,9 +64,6 @@ export function TasksPanel({ ticket, viewer, changed, gatesElsewhere = false }: 
   // A column whose gate is still open, with no OPEN task showing its buttons: its close stays reachable.
   const taskSlots = new Set(list.filter(task => task.status === 'OPEN').map(task => task.slotId))
   const strayOpen = working && !gatesElsewhere ? gates.openSlots.filter(slot => !taskSlots.has(slot.id)) : []
-  // Issue #118: a column of the machine left without a bowl in the selling position (lower gate closed last) and no OPEN
-  // task: “Đưa hộp xuống vị trí bán” stays reachable (the backend allows it without a task while that position is empty).
-  const strayNotReady = working && !gatesElsewhere ? (gates.slots ?? []).filter(slot => !taskSlots.has(slot.id) && slot.headReady === false && !anyOpen(gatesOf(slot))) : []
 
   async function run(task: WorkOrderTask, what: 'done' | 'reopen') {
     if (busy) return
@@ -88,7 +85,7 @@ export function TasksPanel({ ticket, viewer, changed, gatesElsewhere = false }: 
     </h2>
     {warning && <p role="alert" className={WARN_BOX}>{warning}</p>}
     <p className={HINT}>{working && gatesElsewhere
-      ? 'Mở, đóng cổng bằng các nút ở bước “Thao tác ngăn”. Lấy hộp ra xong và đóng hết cổng thì bấm “Nhập số hộp đã lấy ra” ở việc của ngăn đó. Ngăn còn việc xả chưa ghi kết quả thì chưa nạp được.'
+      ? 'Mở, đóng cổng bằng các nút ở bước “Thao tác ngăn”. Đóng hết cổng rồi ghi kết quả từng việc ở đây: nhập số hộp đã lấy ra, “Đánh dấu xong”, hoặc “Bỏ qua” kèm lý do.'
       : working
       ? 'Mỗi ngăn có đủ 6 nút: mở/đóng ngăn trên, mở/đóng ngăn dưới, mở/đóng tất cả, bấm bao nhiêu lần cũng được. Làm xong và đóng hết cổng thì bấm “Nhập số hộp đã lấy ra” và đối chiếu. Check-out cần mọi việc xong hoặc bỏ qua và mọi cổng đã đóng.'
       : 'Mỗi việc nói rõ nhân viên được làm gì trên ngăn nào (rút hộp hết hạn / kẹt / hỏng, xả cả cột, kiểm tra cổng nạp). Ngoài các việc này nhân viên chỉ được đóng cột và đóng cổng nạp.'}</p>
@@ -102,9 +99,6 @@ export function TasksPanel({ ticket, viewer, changed, gatesElsewhere = false }: 
       {/* X1: the banner above already names every open column; here only the buttons to close the ones without an open task. */}
       <p className="text-[13px] text-muted-foreground">Ngăn {strayOpen.map(slot => slot.slotCode).join(', ')} không còn việc mở: đóng cổng ở đây.</p>
       {strayOpen.map(slot => <div key={slot.id}>{gates.control(slot.id, [])}</div>)}
-    </div>}
-    {strayNotReady.length > 0 && <div className="mb-3 grid gap-2 rounded-lg border px-3.5 py-3">
-      {strayNotReady.map(slot => <div key={slot.id}>{gates.control(slot.id, [])}</div>)}
     </div>}
     {failure && <p role="alert" className="mb-3 rounded-lg border border-destructive/30 bg-destructive/8 px-3.5 py-2.5 text-[13px] text-destructive">{failure}</p>}
     {tasks.error && !tasks.data ? <ErrorState error={tasks.error} retry={tasks.reload} />
@@ -202,12 +196,15 @@ function ResultForm({ ticket, task, present, back, changed }: { ticket: WorkOrde
       changed()
     } finally { setPending(false) }
   }
+  const damaged = task.type === 'REMOVE_DAMAGED' && task.reasonHint !== 'BATCH_BLOCKED'
   const what = task.type === 'REMOVE_EXPIRED' ? 'hộp hết hạn' : task.type === 'REMOVE_DAMAGED' ? (task.reasonHint === 'BATCH_BLOCKED' ? 'hộp của lô ngừng bán cần rút' : 'hộp hỏng cần bỏ') : 'hộp trong ngăn'
   return <div className="grid gap-3 rounded-lg border border-dashed px-3 py-3">
-    <p className="text-[13px] font-medium">Nhập số hộp đã lấy ra và đối chiếu</p>
+    <p className="text-[13px] font-medium">{damaged ? 'Nhập số hộp hỏng và đối chiếu' : 'Nhập số hộp đã lấy ra và đối chiếu'}</p>
     {/* N22: one sentence, shown only with its number (never "Hệ thống ghi nhận hộp trong ngăn." while it loads). */}
     {typeof expected === 'number' && Number.isFinite(expected) && <p className="text-[13px]">{`Hệ thống ghi nhận ${expected} ${what}.`}</p>}
-    <FormField label="Số hộp đã lấy ra" required error={errors.count || undefined} hint={compare || 'Nhập 0 nếu không lấy hộp nào.'}>
+    {/* ko 19/12/2026: for damaged bowls the whole column comes out to be checked; only the damaged ones are counted (the good ones go back in). */}
+    <FormField label={damaged ? 'Số hộp hỏng đã bỏ đi' : 'Số hộp đã lấy ra'} required error={errors.count || undefined}
+      hint={compare || (damaged ? 'Chỉ đếm hộp hỏng; hộp còn tốt đã cho lại vào ngăn thì không tính. Nhập 0 nếu không có hộp hỏng.' : 'Nhập 0 nếu không lấy hộp nào.')}>
       <Input value={values.count} inputMode="numeric" className="h-11 text-base sm:w-32 sm:text-sm" onChange={event => { const count = event.target.value; setValues(previous => ({ ...previous, count })); setErrors(previous => ({ ...previous, count: '' })) }} />
     </FormField>
     {differs && <FormField label="Lý do lệch" required error={errors.note || undefined}>

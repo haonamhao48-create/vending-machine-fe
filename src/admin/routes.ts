@@ -8,7 +8,7 @@ import type { Permission, Subject } from './permissions.ts'
 export type PageKey =
   | 'overview' | 'users' | 'products' | 'machines' | 'machine-detail' | 'batches' | 'inventory' | 'inventory-batches' | 'inventory-history'
   | 'orders' | 'order-detail' | 'payments' | 'payment-detail' | 'webhook-logs' | 'webhook-log-detail'
-  | 'alerts' | 'alert-detail' | 'tickets' | 'ticket-detail' | 'ticket-restock' | 'maintenance-schedules' | 'refunds'
+  | 'alerts' | 'alert-detail' | 'tickets' | 'ticket-detail' | 'ticket-restock' | 'ticket-work' | 'maintenance-schedules' | 'refunds'
   | 'revenue-report' | 'customer-reports' | 'customer-report-detail' | 'my-work' | 'audit-logs' | 'notifications'
 
 /** `roles` lists the roles that hold `permission` today (derived, for display and older callers). */
@@ -49,6 +49,8 @@ const ROUTES: { pattern: RegExp; page: PageKey; permission: Permission }[] = [
   { pattern: /^\/admin\/tickets\/([^/]+)$/, page: 'ticket-detail', permission: 'WORK_ORDER_READ_ASSIGNED' },
   // O4 (FE 7.2): carrying out a RESTOCK ticket on a phone; the server only discloses the ticket to its assignee/admins.
   { pattern: /^\/admin\/tickets\/([^/]+)\/restock$/, page: 'ticket-restock', permission: 'WORK_ORDER_READ_ASSIGNED' },
+  // ko 19/12/2026: a MAINTENANCE / INCIDENT ticket carried out in the same four steps as a restock.
+  { pattern: /^\/admin\/tickets\/([^/]+)\/work$/, page: 'ticket-work', permission: 'WORK_ORDER_READ_ASSIGNED' },
   // Customer reports (backend #74): STAFF only sees the reports of their own work orders (server-side, 404 otherwise).
   { pattern: /^\/admin\/customer-reports$/, page: 'customer-reports', permission: 'CUSTOMER_REPORT_READ' },
   { pattern: /^\/admin\/customer-reports\/([^/]+)$/, page: 'customer-report-detail', permission: 'CUSTOMER_REPORT_READ' },
@@ -98,7 +100,7 @@ export const NAV: NavItem[] = [
   // Công việc: the work orders. STAFF home (homeFor): the work orders assigned to the caller and what to do at their machines.
   { to: '/admin/my-work', label: 'Việc của tôi', group: 'Công việc', permission: 'WORK_ORDER_READ_ASSIGNED', match: ['my-work'], onSite: true },
   // Work orders of backend #66.
-  { to: '/admin/tickets', label: 'Phiếu công việc', group: 'Công việc', permission: 'WORK_ORDER_READ_ASSIGNED', match: ['tickets', 'ticket-detail', 'ticket-restock'], onSite: true },
+  { to: '/admin/tickets', label: 'Phiếu công việc', group: 'Công việc', permission: 'WORK_ORDER_READ_ASSIGNED', match: ['tickets', 'ticket-detail', 'ticket-restock', 'ticket-work'], onSite: true },
   // Maintenance plans of backend #70.
   { to: '/admin/maintenance-schedules', label: 'Lịch bảo trì', group: 'Công việc', permission: 'MAINTENANCE_PLAN_READ', match: ['maintenance-schedules'], onSite: true },
   // Máy & hàng hóa, in the order of the flow: create the product, then its batch, see the stock, load the machines.
@@ -124,7 +126,7 @@ export function breadcrumbFor(route: RouteMatch | undefined): { label: string; t
   if (!route) return []
   const item = NAV.find(entry => entry.match.includes(route.page))
   if (!item) return []
-  const detail = route.page === 'inventory-history' ? 'Lịch sử' : route.page === 'inventory-batches' ? 'Kho lô hàng' : route.page === 'ticket-restock' ? 'Thực hiện nạp hàng' : route.id ? 'Chi tiết' : undefined
+  const detail = route.page === 'inventory-history' ? 'Lịch sử' : route.page === 'inventory-batches' ? 'Kho lô hàng' : route.page === 'ticket-restock' ? 'Thực hiện nạp hàng' : route.page === 'ticket-work' ? 'Thực hiện phiếu' : route.id ? 'Chi tiết' : undefined
   return [{ label: item.group }, { label: item.label, to: detail ? item.to : undefined }, ...(detail ? [{ label: detail }] : [])]
 }
 

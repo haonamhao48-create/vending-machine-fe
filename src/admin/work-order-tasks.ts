@@ -32,13 +32,13 @@ export const TASK_TYPE_LABELS: Readonly<Record<WorkOrderTaskType, string>> = {
 /** What the task allows, for the Admin choosing it and the Staff doing it. */
 export const TASK_TYPE_HELP: Readonly<Record<WorkOrderTaskType, string>> = {
   REMOVE_EXPIRED: 'Dùng 6 nút cổng để lấy hộp hết hạn ra, đóng hết cổng, bấm “Nhập số hộp đã lấy ra” rồi đối chiếu với số hệ thống ghi nhận.',
-  REMOVE_JAMMED: 'Dùng 6 nút cổng để gỡ hộp kẹt; khi “Đóng ngăn dưới” chọn Giao tay cho khách hoặc Bỏ đi. Tự xong khi ngăn hết hộp kẹt.',
-  REMOVE_DAMAGED: 'Dùng 6 nút cổng để lấy hộp hỏng ra, đóng hết cổng, bấm “Nhập số hộp đã lấy ra” rồi đối chiếu với số cảm biến máy đếm được.',
+  REMOVE_JAMMED: 'Dùng 6 nút cổng để gỡ hộp kẹt; khi “Đóng ngăn dưới” chọn Bỏ hộp đi hoặc Đưa lại vị trí bán. Tự xong khi ngăn hết hộp kẹt.',
+  REMOVE_DAMAGED: 'Bấm “Mở tất cả”, lấy hết hộp trong ngăn ra kiểm tra, cho hộp còn tốt vào lại, đóng hết cổng rồi nhập số hộp hỏng đã bỏ đi.',
   EMPTY_COLUMN: 'Dùng 6 nút cổng để lấy hết hộp, đóng hết cổng, bấm “Nhập số hộp đã lấy ra” rồi đối chiếu.',
   GATE_SERVICE: 'Dùng 6 nút cổng để kiểm tra, không đổi tồn kho. Đóng hết cổng rồi bấm “Đánh dấu xong”.',
   REFILL: 'Mở ngăn trên, xếp hộp vào, rồi đóng ngăn trên và ghi số hộp đã nạp theo lô.',
   REMOVE: 'Mở ngăn (dưới hoặc tất cả) để lấy hộp ra, đóng lại rồi ghi số hộp đã lấy ra.',
-  CLEAR_JAM: 'Mở ngăn dưới để gỡ hộp kẹt; khi đóng chọn Giao tay cho khách hoặc Bỏ đi.'
+  CLEAR_JAM: 'Mở ngăn dưới để gỡ hộp kẹt; khi đóng chọn Bỏ hộp đi hoặc Đưa lại vị trí bán.'
 }
 export const taskTypeLabel = (type: string | undefined) => TASK_TYPE_LABELS[type as WorkOrderTaskType] ?? type ?? '—'
 
@@ -254,7 +254,8 @@ export function taskProgressText(task: WorkOrderTask): string {
  */
 export function jamClearedText(task: Pick<WorkOrderTask, 'type' | 'status' | 'remaining' | 'headReady' | 'slotCode'>): string {
   if (task.type !== 'REMOVE_JAMMED' || task.status !== 'OPEN' || task.remaining !== 0) return ''
-  const feed = task.headReady === false ? ' Bấm “Đưa hộp xuống vị trí bán” để việc tự xong.' : ' Bấm “Đánh dấu xong” để đóng việc.'
+  // ko 19/12/2026: no "Đưa hộp xuống vị trí bán" button; closing the lower gate, then all, leaves a bowl in the selling position.
+  const feed = task.headReady === false ? ' Ngăn chưa có hộp ở vị trí bán: đóng ngăn dưới trước, nạp hàng nếu cần rồi bấm “Đóng tất cả”: hộp tự nằm ở vị trí bán. Rồi bấm “Đánh dấu xong”.' : ' Bấm “Đánh dấu xong” để đóng việc.'
   return `Ngăn ${task.slotCode} không còn hộp kẹt.${feed} Nếu việc này được tạo nhầm, bấm “Bỏ qua” và ghi lý do.`
 }
 

@@ -20,6 +20,7 @@ import { HEADING, HINT, LINK, PANEL } from '../payment-parts.tsx'
 import { DueText, PriorityText, TicketActionButtons, TicketActionDialog, TicketHistory } from '../ticket-parts.tsx'
 import type { TicketActionState } from '../ticket-parts.tsx'
 import { restockPath, restockSummaryText } from '../restock.ts'
+import { workPath } from '../ticket-work.ts'
 import { SCHEDULES_PATH } from '../maintenance-schedules.ts'
 import {
   TICKETS_PATH, actionLabel, assigneeText, creatorText, incidentTypeLabel, isClosed, isOverdue, isRestock, mayExecute,
@@ -98,7 +99,7 @@ function TicketDetailPage({ ticketId }: { ticketId: string }) {
       <section className={PANEL} aria-labelledby="ticket-progress">
         <h2 id="ticket-progress" className={HEADING}>Tiến trình</h2>
         <p className={HINT}><strong className="font-medium text-foreground">Bước tiếp theo: </strong>{nextStepText(ticket, viewer)}</p>
-        {isRestock(ticket) && <RestockEntry ticket={ticket} viewer={viewer} />}
+        {isRestock(ticket) ? <RestockEntry ticket={ticket} viewer={viewer} /> : <WorkEntry ticket={ticket} viewer={viewer} />}
         {events.error && !events.data ? <ErrorState error={events.error} retry={events.reload} />
           : !events.data ? <Loading label="Đang tải lịch sử phiếu…" rows={3} />
           : <>
@@ -150,6 +151,19 @@ function RestockEntry({ ticket, viewer }: { ticket: WorkOrder; viewer: TicketVie
     <p>{restockSummaryText(summary, closed)}
       {executes && !closed ? ' Màn nạp hàng dẫn bạn qua từng bước: check-in, thao tác 6 nút của ngăn, nhập số hộp đã nạp, đối chiếu và check-out.' : ''}</p>
     <p><Button asChild variant={executes && !closed ? 'default' : 'outline'} className="h-11 max-sm:w-full"><Link to={restockPath(ticket.id!)}>{label}</Link></Button></p>
+  </div>
+}
+
+/** ko 19/12/2026: a MAINTENANCE / INCIDENT work order is carried out step by step too, on its own screen. */
+function WorkEntry({ ticket, viewer }: { ticket: WorkOrder; viewer: TicketViewer }) {
+  const closed = isClosed(ticket)
+  const accepted = ticket.status === 'ACCEPTED' || ticket.status === 'IN_PROGRESS'
+  if (!closed && !accepted) return null
+  const executes = mayExecute(ticket, viewer) && !!ticket.assignee && accepted
+  const label = closed ? 'Xem kết quả từng việc' : executes ? 'Thực hiện phiếu từng bước' : 'Xem tiến độ thực hiện'
+  return <div className="mb-4 grid gap-2 rounded-lg border bg-muted/40 px-3.5 py-3 text-[13px]">
+    {executes && !closed && <p>Màn thực hiện dẫn bạn qua 4 bước: check-in, thao tác 6 nút của ngăn, nhập kết quả từng việc, đối chiếu và check-out.</p>}
+    <p><Button asChild variant={executes && !closed ? 'default' : 'outline'} className="h-11 max-sm:w-full"><Link to={workPath(ticket.id!)}>{label}</Link></Button></p>
   </div>
 }
 

@@ -38,6 +38,7 @@ const CustomerReportDetailPage = lazy(() => import('./pages/CustomerReportDetail
 const TicketsPage = lazy(() => import('./pages/TicketsPage.tsx'))
 const TicketDetailPage = lazy(() => import('./pages/TicketDetailPage.tsx'))
 const TicketRestockPage = lazy(() => import('./pages/TicketRestockPage.tsx'))
+const TicketWorkPage = lazy(() => import('./pages/TicketWorkPage.tsx'))
 const MaintenanceSchedulesPage = lazy(() => import('./pages/MaintenanceSchedulesPage.tsx'))
 const RevenueReportPage = lazy(() => import('./pages/RevenueReportPage.tsx'))
 // Component reference at /admin/_kit: the literal condition drops this chunk from production builds.
@@ -117,6 +118,7 @@ function AdminApp() {
       tickets: <TicketsPage />,
       'ticket-detail': <TicketDetailPage key={id} ticketId={id} />,
       'ticket-restock': <TicketRestockPage key={id} ticketId={id} />,
+      'ticket-work': <TicketWorkPage key={id} ticketId={id} />,
       'maintenance-schedules': <MaintenanceSchedulesPage />,
       'revenue-report': <RevenueReportPage />,
       'my-work': <MyWorkPage />,
