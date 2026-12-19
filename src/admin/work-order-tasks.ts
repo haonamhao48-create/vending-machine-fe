@@ -16,6 +16,16 @@ import { errorCode } from './form-error.ts'
 
 export const TASK_TYPES = ['REMOVE_EXPIRED', 'REMOVE_JAMMED', 'REMOVE_DAMAGED', 'EMPTY_COLUMN', 'GATE_SERVICE'] as const satisfies readonly WorkOrderTaskType[]
 export const TASK_LIMIT = 20
+/**
+ * ko 19/12/2026: each kind of work order takes only its own column tasks. Restock: take the old (expired) bowls out
+ * before loading; maintenance: gate check, empty the column (cleaning, repair); incident: jammed or damaged bowls.
+ */
+export const TASK_TYPES_BY_WORK_ORDER: Readonly<Record<string, readonly typeof TASK_TYPES[number][]>> = {
+  RESTOCK: ['REMOVE_EXPIRED'], MAINTENANCE: ['GATE_SERVICE', 'EMPTY_COLUMN'], INCIDENT: ['REMOVE_JAMMED', 'REMOVE_DAMAGED'],
+}
+/** The column task types a work order of this type may hold (every type while the type is not chosen yet). */
+export const taskTypesFor = (workOrderType: string | undefined): readonly typeof TASK_TYPES[number][] =>
+  (workOrderType && TASK_TYPES_BY_WORK_ORDER[workOrderType]) || TASK_TYPES
 export const TASK_TEXT_MAX = 500
 /** The note of a bowl taken out by hand under a task (RemoveInventoryRequest.note). */
 export const REMOVE_NOTE_MAX = 450
@@ -32,13 +42,13 @@ export const TASK_TYPE_LABELS: Readonly<Record<WorkOrderTaskType, string>> = {
 /** What the task allows, for the Admin choosing it and the Staff doing it. */
 export const TASK_TYPE_HELP: Readonly<Record<WorkOrderTaskType, string>> = {
   REMOVE_EXPIRED: 'Dùng 6 nút cổng để lấy hộp hết hạn ra, đóng hết cổng, bấm “Nhập số hộp đã lấy ra” rồi đối chiếu với số hệ thống ghi nhận.',
-  REMOVE_JAMMED: 'Dùng 6 nút cổng để gỡ hộp kẹt; khi “Đóng ngăn dưới” chọn Giao tay cho khách hoặc Bỏ đi. Tự xong khi ngăn hết hộp kẹt.',
-  REMOVE_DAMAGED: 'Dùng 6 nút cổng để lấy hộp hỏng ra, đóng hết cổng, bấm “Nhập số hộp đã lấy ra” rồi đối chiếu với số cảm biến máy đếm được.',
+  REMOVE_JAMMED: 'Dùng 6 nút cổng để gỡ hộp kẹt; khi “Đóng ngăn dưới” chọn Bỏ hộp đi hoặc Đưa lại vị trí bán. Tự xong khi ngăn hết hộp kẹt.',
+  REMOVE_DAMAGED: 'Bấm “Mở tất cả”, lấy hết hộp trong ngăn ra kiểm tra, cho hộp còn tốt vào lại, đóng hết cổng rồi nhập số hộp hỏng đã bỏ đi.',
   EMPTY_COLUMN: 'Dùng 6 nút cổng để lấy hết hộp, đóng hết cổng, bấm “Nhập số hộp đã lấy ra” rồi đối chiếu.',
   GATE_SERVICE: 'Dùng 6 nút cổng để kiểm tra, không đổi tồn kho. Đóng hết cổng rồi bấm “Đánh dấu xong”.',
   REFILL: 'Mở ngăn trên, xếp hộp vào, rồi đóng ngăn trên và ghi số hộp đã nạp theo lô.',
   REMOVE: 'Mở ngăn (dưới hoặc tất cả) để lấy hộp ra, đóng lại rồi ghi số hộp đã lấy ra.',
-  CLEAR_JAM: 'Mở ngăn dưới để gỡ hộp kẹt; khi đóng chọn Giao tay cho khách hoặc Bỏ đi.'
+  CLEAR_JAM: 'Mở ngăn dưới để gỡ hộp kẹt; khi đóng chọn Bỏ hộp đi hoặc Đưa lại vị trí bán.'
 }
 export const taskTypeLabel = (type: string | undefined) => TASK_TYPE_LABELS[type as WorkOrderTaskType] ?? type ?? '—'
 
@@ -114,8 +124,8 @@ export interface CommandScope {
   noteRequired: boolean
 }
 
-/** X7: why the upper gate stays shut in a jammed-bowl task. */
-export const JAM_UPPER_LOCKED = 'Việc rút hộp kẹt chỉ dùng cổng dưới: bấm “Mở ngăn dưới”. Cổng trên chỉ mở khi phiếu có việc nạp hoặc lấy hộp ra ở ngăn này.'
+/** ko, 19/12/2026 (replaces X7): a column with an OPEN task of the work order gets all 6 gate buttons, whatever the task. */
+export const GATE_OPEN_OPERATIONS: readonly MaintenanceOperation[] = ['OPEN_LOWER', 'OPEN_UPPER', 'OPEN_ALL']
 
 /**
  * Scope of `operation` on `slotId` under the work order. Legacy work orders allow everything (free reason). Otherwise
@@ -136,18 +146,17 @@ export function commandScope(workOrder: Pick<WorkOrder, 'type' | 'legacyColumnSc
   }
   const open = tasksOfSlot(tasks, slotId).filter(task => task.status === 'OPEN')
   const names = [operation, ...(GATE_AS_LEGACY[operation] ?? [])]
-  // X7 (decided 2026-12-15): a jammed bowl comes out through the lower gate only, so a REMOVE_JAMMED task does not open
-  // the upper gate ("Mở ngăn trên", "Mở tất cả"); another task of the column (or a restock line) still may.
-  const upper = operation === 'OPEN_UPPER' || operation === 'OPEN_ALL' || operation === 'OPEN_REFILL' || operation === 'EMPTY_COLUMN'
-  const fit = open.filter(task => !(upper && task.type === 'REMOVE_JAMMED') && names.some(name => task.allowedOperations?.includes(name as never)))
-  const preferred = fit.find(task => task.type !== 'REMOVE_DAMAGED') ?? fit[0]
+  const fit = open.filter(task => names.some(name => task.allowedOperations?.includes(name as never)))
+  // ko, 19/12/2026: every work order with column tasks opens any gate of a column that has an OPEN task (the 6 buttons),
+  // under the task that lists the gate, else the column's first task (non-damaged first). Replaces X7 (jam: lower only).
+  const gate = GATE_OPEN_OPERATIONS.includes(operation) ? open : []
+  const preferred = fit.find(task => task.type !== 'REMOVE_DAMAGED') ?? fit[0] ?? gate.find(task => task.type !== 'REMOVE_DAMAGED') ?? gate[0]
   if (preferred) {
     const reason = taskReason(preferred.type, workOrder.type)
     return { ...base, allowed: true, task: preferred, reason: removal ? reason : undefined, noteRequired: preferred.type === 'REMOVE_DAMAGED' }
   }
   if ((operation === 'OPEN_REFILL' || operation === 'OPEN_UPPER') && workOrder.type === 'RESTOCK') return { ...base, allowed: true }
   if (!tasks) return { ...base, allowed: false, blocked: 'Đang tải danh sách việc của phiếu…' }
-  if (upper && open.some(task => task.type === 'REMOVE_JAMMED')) return { ...base, allowed: false, blocked: JAM_UPPER_LOCKED }
   if (!open.length) return { ...base, allowed: false, blocked: 'Phiếu không có việc nào đang mở cho ngăn này. Cần rút hộp thì thêm việc vào phiếu (“Thêm việc”, quyền Quản trị viên).' }
   const why = open.map(task => blockedText(task.blockedReason)).find(Boolean)
   return { ...base, allowed: false, blocked: why || `Việc của ngăn này (${open.map(task => taskTypeLabel(task.type).toLowerCase()).join(', ')}) không gồm thao tác này.` }
@@ -255,7 +264,8 @@ export function taskProgressText(task: WorkOrderTask): string {
  */
 export function jamClearedText(task: Pick<WorkOrderTask, 'type' | 'status' | 'remaining' | 'headReady' | 'slotCode'>): string {
   if (task.type !== 'REMOVE_JAMMED' || task.status !== 'OPEN' || task.remaining !== 0) return ''
-  const feed = task.headReady === false ? ' Bấm “Đưa hộp xuống vị trí bán” để việc tự xong.' : ' Bấm “Đánh dấu xong” để đóng việc.'
+  // ko 19/12/2026: no "Đưa hộp xuống vị trí bán" button; closing the lower gate, then all, leaves a bowl in the selling position.
+  const feed = task.headReady === false ? ' Ngăn chưa có hộp ở vị trí bán: đóng ngăn dưới trước, nạp hàng nếu cần rồi bấm “Đóng tất cả”: hộp tự nằm ở vị trí bán. Rồi bấm “Đánh dấu xong”.' : ' Bấm “Đánh dấu xong” để đóng việc.'
   return `Ngăn ${task.slotCode} không còn hộp kẹt.${feed} Nếu việc này được tạo nhầm, bấm “Bỏ qua” và ghi lý do.`
 }
 

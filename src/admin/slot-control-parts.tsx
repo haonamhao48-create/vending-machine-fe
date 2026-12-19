@@ -5,13 +5,11 @@ import { useId, useState } from 'react'
 import { Lock as LockIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError } from '../api/client.ts'
-import { ordersApi } from '../api/resources.ts'
 import type { InventorySummary, MaintenanceCommand, MaintenanceReason, RestockLine, Slot } from '../api/resources.ts'
 import { Button } from '../components/ui/button.tsx'
 import { FormField } from '../components/ui/form-field.tsx'
 import { Input, NativeSelect, Textarea } from '../components/ui/input.tsx'
 import { cn } from '../lib/cn.ts'
-import { formatDateTime, formatMoney } from '../lib/format.ts'
 import { FormDialog } from './kit.tsx'
 import type { Attempts, Lock } from './maintenance-commands.ts'
 import { REASON_OPTIONS, reasonLabel } from './maintenance-commands.ts'
@@ -22,7 +20,6 @@ import {
 } from './slot-control.ts'
 import type { CloseKind, Gate, GateContext, JamOutcome, LoadRow } from './slot-control.ts'
 import type { CommandScope } from './work-order-tasks.ts'
-import { useApi } from './useApi.ts'
 import type { GateOperation } from '../api/resources.ts'
 
 const LOCKED = 'cursor-not-allowed border-dashed bg-card text-muted-foreground shadow-none hover:bg-card hover:text-muted-foreground'
@@ -72,13 +69,6 @@ export function SlotControl({ machineId, slot, summary, workOrderId, scopeOf, lo
     const scope = scopeOf?.(opening(operation))
     return { workOrderId, taskId: taskOf(operation)?.id, reason: scope?.reason }
   }
-  const [feeding, setFeeding] = useState(false)
-  async function feed() {
-    if (lock) { onLocked?.(); return }
-    if (feeding || busy) return
-    setFeeding(true)
-    try { sent(await sendGateCommand(attempts, machineId, slot.id!, { operation: 'FEED_ONE', workOrderId: workOrderId ?? '' })) } catch (error) { failed(error) } finally { setFeeding(false) }
-  }
   async function send(operation: GateOperation) {
     if (busy) return
     setBusy(operation)
@@ -114,11 +104,8 @@ export function SlotControl({ machineId, slot, summary, workOrderId, scopeOf, lo
           blocked={blockedOf(operation)} next={buttonState(operation, gates, summary).next} pending={busy === operation} busy={!!busy} onPress={() => press(operation)} />)}
       </li>)}
     </ul>
-    {!readOnly && canFeed(slot, summary) && <div className="grid gap-2 rounded-lg border border-status-warning-foreground/30 bg-status-warning px-3 py-3 text-status-warning-foreground">
-      <p className="text-[13px]">{FEED_HINT}</p>
-      <Button type="button" variant="default" className={cn('h-11 w-full justify-center sm:w-fit', (!!lock || feeding) && LOCKED)} aria-disabled={!!lock || feeding || undefined}
-        aria-describedby={lock ? lockId : undefined} onClick={() => void feed()}>{lock && <LockIcon aria-hidden="true" />}{feeding ? 'Đang gửi…' : 'Đưa hộp xuống vị trí bán'}</Button>
-    </div>}
+    {/* ko 19/12/2026: no "Đưa hộp xuống vị trí bán" button; the six buttons are enough (close the lower gate, load, close all). */}
+    {!readOnly && canFeed(slot, summary) && <p className="rounded-lg border border-status-warning-foreground/30 bg-status-warning px-3 py-2.5 text-[13px] text-status-warning-foreground" role="status">{FEED_HINT}</p>}
     {closing && <CloseDialog kind={closeKindOf(closing)!} operation={closing} machineId={machineId} slot={slot} summary={summary} lines={lines}
       reason={context(closing).reason} close={() => setClosing(null)}
       send={async values => {
@@ -216,17 +203,15 @@ function LoadRowFields({ row, index, productId, errors, change }: { row: LoadRow
   </fieldset>
 }
 
+// ko 19/12/2026: two outcomes only (no handing the bowl to the customer); the order waits for the Admin's refund either way.
 const JAM_CHOICES: readonly { value: JamOutcome; label: string; help: string }[] = [
-  { value: 'HANDED', label: 'Giao tay cho khách', help: 'Khách còn ở máy: đơn hoàn tất (Đã giao tay), không cần hoàn tiền, phản ánh của đơn tự đóng.' },
-  { value: 'REMOVED', label: 'Bỏ đi', help: 'Hộp bị hỏng hoặc khách đã đi: hộp ghi Đã rút, đơn chờ hoàn tiền.' },
-  { value: 'NONE', label: 'Không lấy hộp nào', help: 'Chỉ đóng cổng dưới.' },
+  { value: 'REMOVED', label: 'Bỏ hộp đi', help: 'Hộp hỏng hoặc không bán được: hộp ghi Đã rút, trừ khỏi kho.' },
+  { value: 'NONE', label: 'Đưa lại vị trí bán', help: 'Hộp còn tốt: để lại trong ngăn, đóng cổng dưới để hộp nằm ở vị trí bán và bán tiếp.' },
 ]
 
-function JamDialog({ title, machineId, close, send }: { title: string; machineId: string; close: () => void; send: CloseSend }) {
+function JamDialog({ title, close, send }: { title: string; machineId: string; close: () => void; send: CloseSend }) {
   const [values, setValues] = useState<{ outcome: JamOutcome | ''; orderId: string; note: string }>({ outcome: '', orderId: '', note: '' })
   const [errors, setErrors] = useState<Record<string, string>>({})
-  const failed = useApi(signal => ordersApi.list({ machineId, status: 'DISPENSE_FAILED', page: 0, size: 20 }, signal), `stuck-orders|${machineId}`)
-  const orders = failed.data?.content ?? []
   return <FormDialog title={title} submitLabel="Đóng ngăn dưới" close={close} onFieldErrors={setErrors} onSubmit={async () => {
     const problems = validateJam(values)
     setErrors(problems)
@@ -242,13 +227,7 @@ function JamDialog({ title, machineId, close, send }: { title: string; machineId
       </label>)}
       {errors.outcome && <span role="alert" className="text-[13px] text-destructive">{errors.outcome}</span>}
     </fieldset>
-    {values.outcome === 'HANDED' && <FormField label="Đơn của khách" required error={errors.orderId}
-      hint={failed.loading && !failed.data ? 'Đang tải đơn nhả hàng thất bại của máy…' : orders.length ? 'Đơn nhả hàng thất bại của máy này. Đối chiếu mã đơn trên màn hình khách.' : 'Máy không có đơn nhả hàng thất bại nào.'}>
-      <NativeSelect value={values.orderId} className="h-11 text-base sm:text-sm" onChange={event => setValues({ ...values, orderId: event.target.value })}>
-        <option value="">Chọn đơn…</option>
-        {orders.map(order => <option key={order.id} value={order.id}>{order.orderCode} · {formatMoney(order.totalAmount ?? 0)} · {formatDateTime(order.createdAt)}</option>)}
-      </NativeSelect>
-    </FormField>}
+    <p className="text-[13px] text-muted-foreground">Đơn của khách chờ quản trị viên hoàn tiền trong cả hai trường hợp.</p>
     <FormField label="Ghi chú (không bắt buộc)" error={errors.note}>
       <Textarea value={values.note} rows={2} onChange={event => setValues({ ...values, note: event.target.value })} />
     </FormField>

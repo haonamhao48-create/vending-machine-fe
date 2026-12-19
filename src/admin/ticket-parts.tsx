@@ -7,7 +7,7 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { ApiError } from '../api/client.ts'
 import { restockApi, slotsApi, workOrdersApi } from '../api/resources.ts'
-import type { Slot, SlotSuggestion, WorkOrder, WorkOrderEvent } from '../api/resources.ts'
+import type { Slot, WorkOrder, WorkOrderEvent } from '../api/resources.ts'
 import { Button } from '../components/ui/button.tsx'
 import { DateTimeFields } from '../components/ui/date-time-input.tsx'
 import { FormField } from '../components/ui/form-field.tsx'
@@ -21,18 +21,19 @@ import { useMachineOptions, useProductOptions, useStaffOptions } from './options
 import { StaffCombobox } from './staff-combobox.tsx'
 import { parseBoxCount } from './inventory-load.ts'
 import { LineSupply } from './line-supply.tsx'
-import { EMPTY_COLUMN_LABEL, NEW_LINE, manualRestockLines, planConflictText, restockPath, suggestedProductOf, suggestionText } from './restock.ts'
+import { workPath } from './ticket-work.ts'
+import { EMPTY_COLUMN_LABEL, NEW_LINE, manualRestockLines, planConflictText, restockPath, suggestedPlan } from './restock.ts'
 import type { LineValues } from './restock.ts'
 import { errorMessage, useApi } from './useApi.ts'
 import { useSession } from './useSession.ts'
 import {
   CREATABLE_TICKET_TYPE_OPTIONS, NEW_TICKET, PRIORITY_OPTIONS, TICKETS_PATH, CHECK_OUT_MAX_PHOTOS, STALE_TEXT, TICKETS_MISSING, TICKET_LIMITS, actionLabel, assigneeText, cancelBody, checkOutErrors, declineError,
-  createTicketBody, editValues, errorCode, isStale, nextActions, noteText, priorityLabel, restockFromSuggestionsBody, ticketActionError, ticketSteps, ticketTypeLabel,
+  createTicketBody, editValues, errorCode, isStale, nextActions, noteText, priorityLabel, ticketActionError, ticketSteps, ticketTypeLabel,
   ticketsAvailability, updateTicketBody, validateEdit, validateTicket,
 } from './tickets.ts'
 import type { EditValues, TicketAction, TicketScreen, TicketValues, TicketViewer } from './tickets.ts'
 import { PhotoPicker } from './check-photos.tsx'
-import { TASK_LIMIT, TASK_TYPES, TASK_TYPE_HELP, TASK_TYPE_LABELS, cancelColumnWarning, operateWarning, taskErrorText } from './work-order-tasks.ts'
+import { TASK_LIMIT, TASK_TYPE_HELP, taskTypesFor, TASK_TYPE_LABELS, cancelColumnWarning, operateWarning, taskErrorText } from './work-order-tasks.ts'
 import type { WorkOrderTaskInput } from '../api/resources.ts'
 
 const summary = (ticket: WorkOrder) => `${ticket.code ?? ticketTypeLabel(ticket.type)} · máy ${ticket.machineCode}`
@@ -55,8 +56,8 @@ export function TicketActionButtons({ ticket, viewer, open, where }: {
       const label = actionLabel(action, ticket)
       const primary = index === 0 && action !== 'cancel' && action !== 'decline' && where === 'detail'
       // FE 7.2: a RESTOCK work order is checked in and out on the restock screen (old bowls, loads, gates, variances).
-      if (action === 'restock') return <Button key={index === 0 ? 'next' : action} asChild size={where === 'list' ? 'sm' : 'default'} className={TOUCH} variant={primary ? 'default' : 'outline'}>
-        <Link to={restockPath(ticket.id!)} label={where === 'list' ? `${label}: ${ticket.title}` : undefined}>{label}</Link>
+      if (action === 'restock' || action === 'work') return <Button key={index === 0 ? 'next' : action} asChild size={where === 'list' ? 'sm' : 'default'} className={TOUCH} variant={primary ? 'default' : 'outline'}>
+        <Link to={action === 'restock' ? restockPath(ticket.id!) : workPath(ticket.id!)} label={where === 'list' ? `${label}: ${ticket.title}` : undefined}>{label}</Link>
       </Button>
       // The first button keeps its React key across steps, so the same element (and its focus) becomes the new next step.
       return <Button key={index === 0 ? 'next' : action} type="button" size={where === 'list' ? 'sm' : 'default'} className={TOUCH}
@@ -339,24 +340,23 @@ function createError(error: unknown): unknown {
   return error
 }
 
-/** What the restock suggestions would plan for a machine (RESTOCK_PLAN), shown before creating from them. */
-function SuggestionPreview({ machineId, toManual }: { machineId: string; toManual: (lines: LineValues[]) => void }) {
+/**
+ * ko 19/12/2026: "Theo gợi ý của hệ thống" fills the restock lines (and the expired-bowl tasks) of the form from the
+ * machine's suggestions, once per machine; the Admin then keeps or changes them like any line typed by hand.
+ */
+function SuggestionFill({ machineId, fill }: { machineId: string; fill: (plan: { lines: LineValues[]; tasks: WorkOrderTaskInput[] }) => void }) {
   const state = useApi(signal => machineId ? restockApi.suggestions(machineId, signal) : Promise.resolve(undefined), `suggestions|${machineId}`)
-  if (!machineId) return <p className="mb-4 text-[13px] text-muted-foreground">Chọn máy để xem gợi ý nạp hàng.</p>
-  if (state.error && !state.data) return <p role="alert" className="mb-4 text-[13px] text-destructive">Không tải được gợi ý nạp hàng: {errorMessage(state.error)}</p>
+  const [filled, setFilled] = useState('')
+  if (state.data && machineId && filled !== machineId) { setFilled(machineId); fill(suggestedPlan(state.data.slots ?? [])) }
+  if (!machineId) return <p className="mb-4 text-[13px] text-muted-foreground">Chọn máy để hệ thống đề xuất các dòng nạp.</p>
+  if (state.error && !state.data) return <p role="alert" className="mb-4 text-[13px] text-destructive">Không tải được gợi ý nạp hàng: {errorMessage(state.error)}. Tự điền các dòng nạp bên dưới.</p>
   if (!state.data) return <p role="status" className="mb-4 text-[13px] text-muted-foreground">Đang tính gợi ý nạp hàng…</p>
-  // Issue #110: an empty column is planned with the last product it held (suggestedProduct), not only with the one in it now.
-  const planned = (state.data.slots ?? []).filter((slot: SlotSuggestion) => slot.suggestedAction && slot.suggestedAction !== 'NONE' && suggestedProductOf(slot)?.id)
-  return <div className="mb-4 grid gap-1.5 rounded-lg border bg-muted/40 px-3.5 py-2.5 text-[13px]" role="status">
-    <p className="font-medium">Gợi ý nạp hàng của máy {state.data.machineCode}</p>
-    {planned.length
-      ? <ul className="grid gap-1.5">{planned.map(slot => <li key={slot.slotId} className="grid gap-1">{suggestionText(slot)}
-        {/* The server loads the first expiring batch; when it is short, plan by hand to pick another one. */}
-        <LineSupply productId={suggestedProductOf(slot)?.id ?? ''} productName={suggestedProductOf(slot)?.name} quantity={slot.suggestedLoadQuantity ?? 0}
-          manual={() => toManual(planned.map(row => ({ ...NEW_LINE, slotId: row.slotId ?? '', productId: suggestedProductOf(row)?.id ?? '', plannedQuantity: String(row.suggestedLoadQuantity ?? ''), emptyColumn: row.suggestedAction === 'EMPTY_THEN_LOAD' ? 'true' : '' })))} />
-      </li>)}</ul>
-      : <p className="text-muted-foreground">Không có ngăn nào cần nạp: các ngăn còn trên {state.data.lowStockThreshold ?? 2} hộp bán được, đã đầy, hoặc chưa biết sản phẩm (ngăn trống chưa từng nạp). Tạo phiếu sẽ bị từ chối; chọn “Tự chọn ngăn và sản phẩm” ở trên để tự lập kế hoạch.</p>}
-  </div>
+  const count = suggestedPlan(state.data.slots ?? []).lines.length
+  return <p role="status" className="mb-4 rounded-lg border bg-muted/40 px-3.5 py-2.5 text-[13px]">
+    {count
+      ? `Hệ thống đã điền sẵn ${count} dòng nạp cho máy ${state.data.machineCode ?? ''}. Kiểm tra lại: sửa ngăn, sản phẩm, số hộp, lô hoặc việc theo cột nếu chưa hợp lý, rồi bấm “Tạo phiếu”.`
+      : `Không có ngăn nào cần nạp: các ngăn còn trên ${state.data.lowStockThreshold ?? 2} hộp bán được, đã đầy, hoặc chưa biết sản phẩm (ngăn trống chưa từng nạp). Thêm dòng nạp bên dưới nếu vẫn muốn nạp.`}
+  </p>
 }
 
 /**
@@ -380,7 +380,6 @@ export function CreateTicketSheet({ initial = NEW_TICKET, alertId, close, create
   const [planMode, setPlanMode] = useState<'suggest' | 'manual'>('suggest')
   const planning = values.type === 'RESTOCK' && canPlan
   const fromSuggestions = planning && planMode === 'suggest'
-  const manualPlan = planning && planMode === 'manual'
   const [lines, setLines] = useState<LineValues[]>([])
   const [machineSlots, setMachineSlots] = useState<Slot[]>([])
   // #93: column tasks of the new work order (not for one created from the restock suggestions: those get theirs).
@@ -390,19 +389,20 @@ export function CreateTicketSheet({ initial = NEW_TICKET, alertId, close, create
     onSubmit={async () => {
       const problems = validateTicket(values, Date.now(), fromSuggestions)
       if (Object.keys(problems).length) form.fail(problems)
-      const planned = manualPlan ? manualRestockLines(lines, slotId => machineSlots.find(slot => slot.id === slotId)?.capacity) : {}
+      const planned = planning ? manualRestockLines(lines, slotId => machineSlots.find(slot => slot.id === slotId)?.capacity) : {}
       if (planned.error) throw new Error(planned.error)
       let ticket: WorkOrder
       try {
-        ticket = fromSuggestions ? await restockApi.createFromSuggestions(values.machineId, restockFromSuggestionsBody(values))
-          : await workOrdersApi.create(createTicketBody(values, tasks.filter(task => task.slotId && task.type), planned.lines ?? []))
+        // ko 19/12/2026: the suggestions only fill the form, so both ways send the lines the Admin kept or changed.
+        const title = values.title.trim() || (fromSuggestions ? `Nạp hàng máy ${machines.find(option => option.value === values.machineId)?.label ?? ''}`.trim().slice(0, TICKET_LIMITS.title) : '')
+        ticket = await workOrdersApi.create(createTicketBody({ ...values, title }, tasks.filter(task => task.slotId && task.type), planned.lines ?? []))
       } catch (error) { throw createError(error) }
       if (alertId && ticket.id) ticket = await workOrdersApi.linkAlert(ticket.id, alertId).catch(() => ticket)
       created(ticket)
     }}>
     <div className="grid grid-cols-2 gap-x-3 max-[480px]:grid-cols-1">
       <FormField label="Loại phiếu" required error={errors.type} className="mb-4">
-        <NativeSelect value={values.type} className="max-sm:h-11 max-sm:text-base" onChange={event => { form.setErrors({}); form.set('type')(event.target.value) }}>
+        <NativeSelect value={values.type} className="max-sm:h-11 max-sm:text-base" onChange={event => { const type = event.target.value; form.setErrors({}); form.set('type')(type); setTasks(tasks.filter(task => !task.type || taskTypesFor(type).includes(task.type as never))) }}>
           <option value="">Chọn loại…</option>
           {CREATABLE_TICKET_TYPE_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
         </NativeSelect>
@@ -416,15 +416,15 @@ export function CreateTicketSheet({ initial = NEW_TICKET, alertId, close, create
     </div>
     {planning && <fieldset className="mb-4 grid gap-1.5">
       <legend className="mb-1.5 text-[13px] font-medium">Kế hoạch nạp</legend>
-      {([['suggest', 'Theo gợi ý của hệ thống', 'Một dòng cho mỗi ngăn sắp hết hoặc cần xả, sản phẩm theo hộp đang có trong ngăn.'],
+      {([['suggest', 'Theo gợi ý của hệ thống', 'Hệ thống điền sẵn một dòng cho mỗi ngăn sắp hết hoặc cần xả (và việc rút hộp hết hạn); bạn giữ nguyên hoặc sửa lại.'],
         ['manual', 'Tự chọn ngăn và sản phẩm', 'Cho ngăn trống chưa từng nạp, hoặc khi muốn đổi sản phẩm của ngăn.']] as const).map(([mode, label, help]) =>
         <label key={mode} className="flex items-start gap-2 text-[14px]">
           <input type="radio" name="plan-mode" value={mode} checked={planMode === mode} className="mt-1" onChange={() => { setPlanMode(mode); if (mode === 'manual' && !lines.length) setLines([{ ...NEW_LINE }]) }} />
           <span><span className="font-medium">{label}</span><span className="block text-[13px] text-muted-foreground">{help}</span></span>
         </label>)}
     </fieldset>}
-    {fromSuggestions && <SuggestionPreview machineId={values.machineId} toManual={rows => { setPlanMode('manual'); setLines(rows) }} />}
-    {manualPlan && (values.machineId
+    {fromSuggestions && <SuggestionFill machineId={values.machineId} fill={plan => { setLines(plan.lines); setTasks(plan.tasks) }} />}
+    {planning && (values.machineId
       ? <RestockRows machineId={values.machineId} lines={lines} setLines={setLines} onSlots={setMachineSlots} />
       : <p className="mb-4 text-[13px] text-muted-foreground">Chọn máy để lập các dòng nạp.</p>)}
     {values.type === 'RESTOCK' && !canPlan && <p className="mb-4 rounded-lg border bg-muted/40 px-3.5 py-2.5 text-[13px]">Tài khoản này không lập được kế hoạch nạp (thiếu quyền Lập kế hoạch nạp hàng): phiếu được tạo chưa có dòng nạp và chưa bắt đầu được cho tới khi quản trị viên thêm dòng.</p>}
@@ -435,7 +435,7 @@ export function CreateTicketSheet({ initial = NEW_TICKET, alertId, close, create
       hint={!canUsers ? 'Tài khoản này không có quyền xem danh sách nhân viên; phiếu ở trạng thái Chưa phân công, phân công sau.' : staff.error ? 'Không tải được danh sách nhân viên; có thể phân công sau.' : 'Bấm để chọn hoặc gõ tên, email để tìm. Để trống thì phiếu ở trạng thái Chưa phân công.'}>
       <StaffCombobox value={values.assigneeId} enabled={canUsers} empty="Chưa phân công" onChange={form.set('assigneeId')} />
     </FormField>
-    {!fromSuggestions && <FormField label="Mô tả (không bắt buộc)" error={errors.description} className="mb-4">
+    {<FormField label="Mô tả (không bắt buộc)" error={errors.description} className="mb-4">
       <Textarea value={values.description} maxLength={TICKET_LIMITS.description} className="max-sm:text-base" onChange={event => form.set('description')(event.target.value)} />
     </FormField>}
     <div className="grid grid-cols-2 gap-x-3 max-[480px]:grid-cols-1">
@@ -447,7 +447,7 @@ export function CreateTicketSheet({ initial = NEW_TICKET, alertId, close, create
       <DateTimeFields label="Thời hạn (không bắt buộc)" value={values.dueAt} min={localMinute(now)} error={errors.dueAt} defaultTime="17:00"
         className="col-span-full mb-4" onChange={form.set('dueAt')} />
     </div>
-    {!fromSuggestions && values.machineId && <TaskRows machineId={values.machineId} tasks={tasks} setTasks={setTasks} />}
+    {values.machineId && <TaskRows machineId={values.machineId} tasks={tasks} setTasks={setTasks} workOrderType={values.type} />}
   </FormSheet>
 }
 
@@ -493,7 +493,7 @@ function RestockRows({ machineId, lines, setLines, onSlots }: { machineId: strin
  * "Việc theo cột" rows: column + type (at most 20, no column twice with the same type). For a new work order, and as the
  * templates of a maintenance plan (`hint` replaces the help line).
  */
-export function TaskRows({ machineId, tasks, setTasks, hint }: { machineId: string; tasks: WorkOrderTaskInput[]; setTasks: (tasks: WorkOrderTaskInput[]) => void; hint?: string }) {
+export function TaskRows({ machineId, tasks, setTasks, hint, workOrderType }: { machineId: string; tasks: WorkOrderTaskInput[]; setTasks: (tasks: WorkOrderTaskInput[]) => void; hint?: string; workOrderType?: string }) {
   const slots = useApi(signal => slotsApi.list(machineId, { page: 0, size: 100 }, signal), `${machineId}|create-task-slots`)
   const options = slots.data?.content ?? []
   const set = (index: number, patch: Partial<WorkOrderTaskInput>) => setTasks(tasks.map((task, at) => at === index ? { ...task, ...patch } : task))
@@ -510,7 +510,7 @@ export function TaskRows({ machineId, tasks, setTasks, hint }: { machineId: stri
       <span className="grid gap-1">
         <NativeSelect aria-label={`Loại việc ${index + 1}`} value={task.type} className="max-sm:h-11 max-sm:text-base" onChange={event => set(index, { type: event.target.value as WorkOrderTaskInput['type'] })}>
           <option value="">Chọn loại việc</option>
-          {TASK_TYPES.map(type => <option key={type} value={type} disabled={taken(index, task.slotId, type)}>{TASK_TYPE_LABELS[type]}</option>)}
+          {taskTypesFor(workOrderType).map(type => <option key={type} value={type} disabled={taken(index, task.slotId, type)}>{TASK_TYPE_LABELS[type]}</option>)}
         </NativeSelect>
         {task.type && <span className="text-xs text-muted-foreground">{TASK_TYPE_HELP[task.type]}</span>}
       </span>

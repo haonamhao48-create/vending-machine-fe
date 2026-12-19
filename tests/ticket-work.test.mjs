@@ -1,0 +1,71 @@
+// ko 19/12/2026: every MAINTENANCE / INCIDENT work order follows the four restock steps (src/admin/ticket-work.ts).
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { TASK_TYPES, taskTypesFor } from '../src/admin/work-order-tasks.ts'
+import { checkoutBlockers, shownWorkStep, taskOutcomeText, usesWorkScreen, workPath, workProgress, workStep, workStepState } from '../src/admin/ticket-work.ts'
+
+const open = { status: 'OPEN' }, done = { status: 'DONE' }
+
+test('the step follows the server: check-in, gates while open or a task is OPEN, results without tasks, else check-out', () => {
+  for (const status of ['OPEN', 'ASSIGNED', 'ACCEPTED']) assert.equal(workStep({ status, gatesOpen: 0, running: false, tasks: [] }), 'start', status)
+  assert.equal(workStep({ status: 'DONE', gatesOpen: 0, running: false }), 'done')
+  assert.equal(workStep({ status: 'CANCELLED', gatesOpen: 0, running: false }), 'done')
+  const working = { status: 'IN_PROGRESS', gatesOpen: 0, running: false }
+  assert.equal(workStep({ ...working, gatesOpen: 1, tasks: [done] }), 'operate', 'a gate open')
+  assert.equal(workStep({ ...working, running: true, tasks: [done] }), 'operate', 'a command running')
+  assert.equal(workStep({ ...working, tasks: [open, done] }), 'operate', 'a task still OPEN')
+  assert.equal(workStep({ ...working, tasks: [done, { status: 'SKIPPED' }] }), 'checkout')
+  assert.equal(workStep({ ...working, tasks: [] }), 'result', 'no column task: the checklist')
+})
+
+test('the person moves between steps 2–4, but an open gate keeps them on the gates', () => {
+  assert.equal(shownWorkStep('operate', 'checkout'), 'checkout')
+  assert.equal(shownWorkStep('operate', 'result', 1), 'operate')
+  assert.equal(shownWorkStep('start', 'checkout'), 'start')
+  assert.equal(shownWorkStep('done', 'operate'), 'done')
+  assert.equal(shownWorkStep('checkout', null), 'checkout')
+})
+
+test('progress, step marks, path and which work orders use the screen', () => {
+  assert.deepEqual(workProgress('result'), { index: 3, total: 4, label: 'Nhập kết quả' })
+  assert.deepEqual(workProgress('done'), { index: 4, total: 4, label: 'Đã xong' })
+  assert.deepEqual(['start', 'operate', 'result', 'checkout'].map(key => workStepState(key, 'result')), ['done', 'done', 'current', 'todo'])
+  assert.equal(workPath('a b'), '/admin/tickets/a%20b/work')
+  assert.deepEqual(['MAINTENANCE', 'INCIDENT', 'RESTOCK'].map(type => usesWorkScreen({ type })), [true, true, false])
+})
+
+test('check-out waits for every gate closed and every task done or skipped', () => {
+  assert.deepEqual(checkoutBlockers([], [done]), [])
+  const blockers = checkoutBlockers(['A1'], [{ status: 'OPEN', slotCode: 'A2', type: 'REMOVE_JAMMED' }])
+  assert.equal(blockers.length, 2)
+  assert.match(blockers[0], /Ngăn A1 còn cổng mở/)
+  assert.match(blockers[1], /Còn 1 việc chưa xong \(ngăn A2 · rút hộp kẹt/)
+})
+
+test('what came of each task, compared with the system', () => {
+  assert.equal(taskOutcomeText({ status: 'SKIPPED', skipReason: 'tạo nhầm' }), 'Bỏ qua: tạo nhầm')
+  assert.equal(taskOutcomeText({ status: 'OPEN' }), 'Đang mở')
+  assert.equal(taskOutcomeText({ status: 'DONE', type: 'GATE_SERVICE' }), 'Đã xong')
+  assert.equal(taskOutcomeText({ status: 'DONE', type: 'REMOVE_EXPIRED', reportedCount: 3, expectedCount: 3 }), 'Đã xong · 3 hộp lấy ra')
+  assert.equal(taskOutcomeText({ status: 'DONE', type: 'REMOVE_DAMAGED', reportedCount: 2, expectedCount: 5 }), 'Đã xong · 2 hộp hỏng bỏ đi (hệ thống ghi nhận 5, lệch -3)')
+})
+
+test('ko 19/12: each kind of work order takes only its own column tasks', () => {
+  assert.deepEqual(taskTypesFor('RESTOCK'), ['REMOVE_EXPIRED'])
+  assert.deepEqual(taskTypesFor('MAINTENANCE'), ['GATE_SERVICE', 'EMPTY_COLUMN'])
+  assert.deepEqual(taskTypesFor('INCIDENT'), ['REMOVE_JAMMED', 'REMOVE_DAMAGED'])
+  assert.deepEqual(taskTypesFor(''), TASK_TYPES, 'type not chosen yet')
+})
+
+test('ko 19/12: the suggestions fill the restock form; the Admin keeps or changes the lines', async () => {
+  const { suggestedPlan } = await import('../src/admin/restock.ts')
+  const product = { id: 'p1', name: 'Táo' }
+  const plan = suggestedPlan([
+    { slotId: 's1', suggestedAction: 'LOAD', suggestedLoadQuantity: 4, expiredCount: 2, currentProduct: product },
+    { slotId: 's2', suggestedAction: 'EMPTY_THEN_LOAD', suggestedLoadQuantity: 8, expiredCount: 3, currentProduct: product },
+    { slotId: 's3', suggestedAction: 'NONE', currentProduct: product },
+    { slotId: 's4', suggestedAction: 'LOAD', suggestedLoadQuantity: 5 },
+  ])
+  assert.deepEqual(plan.lines.map(line => [line.slotId, line.productId, line.plannedQuantity, line.emptyColumn, line.batchId]), [['s1', 'p1', '4', '', ''], ['s2', 'p1', '8', 'true', '']])
+  assert.deepEqual(plan.tasks, [{ slotId: 's1', type: 'REMOVE_EXPIRED' }], 'an emptied column needs no expired-bowl task')
+})

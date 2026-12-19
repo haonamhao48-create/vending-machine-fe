@@ -339,7 +339,7 @@ export function columnSaleText(column: SlotColumn): string {
   if (column.selling) return 'Đang bán: hộp đáy được bán tiếp theo.'
   if (column.machineStatus && column.machineStatus !== 'ACTIVE') return `Không bán: máy đang ${statusMeta('machine', column.machineStatus).label.toLowerCase()}; hộp đáy còn hạn, bán lại khi máy hoạt động.`
   if (column.stock?.lowerOpen || column.stock?.upperOpen || column.slot.lowerOpen || column.slot.upperOpen) return 'Không bán: cổng của ngăn đang mở; bán lại khi đóng hết cổng.'
-  if (!column.headReady) return 'Không bán: ngăn còn hộp nhưng chưa có hộp ở vị trí bán. Trong phiếu đang làm ở máy, bấm “Đưa hộp xuống vị trí bán” ở việc của ngăn này.'
+  if (!column.headReady) return 'Không bán: ngăn còn hộp nhưng chưa có hộp ở vị trí bán. Trong phiếu đang làm ở máy, mở ngăn này rồi đóng ngăn dưới trước, nạp hàng nếu cần rồi bấm “Đóng tất cả”: hộp tự nằm ở vị trí bán.'
   return 'Không bán: máy chủ báo ngăn này chưa có hộp bán được. Bấm “Tải lại”; nếu vẫn vậy, kiểm tra sản phẩm của ngăn có đang bán không.'
 }
 

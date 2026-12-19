@@ -9,7 +9,7 @@
 import { ApiError } from '../api/client.ts'
 import type {
   InventorySummary, LineVariance, LinkedMaintenanceCommand, MaintenanceOperation, RestockLine, RestockLineInput, Slot, SlotSuggestion,
-  UpdateRestockLineBody, WorkOrder,
+  UpdateRestockLineBody, WorkOrder, WorkOrderTaskInput,
 } from '../api/resources.ts'
 import { ValidationError, errorCode, listFieldOf, restockCapacityText } from './form-error.ts'
 import type { LoadRoom } from './inventory-load.ts'
@@ -321,7 +321,7 @@ export function describeCompleteError(error: unknown, rows: readonly ReconcileRo
   }
   if (code === 'REFILL_GATE_OPEN' || code === 'COLUMN_OPEN') return { error: new ApiError(409, 'Còn ngăn đang mở cổng. Quay lại bước “Thao tác ngăn”, đóng hết cổng rồi check-out.'), stale: true }
   if (code === 'TASKS_INCOMPLETE') return { error: new ApiError(409, taskErrorText('TASKS_INCOMPLETE')), stale: true }
-  if (code === 'HEAD_NOT_READY') return { error: new ApiError(409, 'Còn ngăn chưa có hộp ở vị trí bán. Quay lại bước “Thao tác ngăn”, bấm “Đưa hộp xuống vị trí bán” rồi hoàn tất.'), stale: true }
+  if (code === 'HEAD_NOT_READY') return { error: new ApiError(409, 'Còn ngăn chưa có hộp ở vị trí bán. Quay lại bước “Thao tác ngăn”, đóng ngăn dưới trước, nạp hàng nếu cần rồi bấm “Đóng tất cả”: hộp tự nằm ở vị trí bán, rồi hoàn tất.'), stale: true }
   if (code === 'MACHINE_COMMAND_IN_PROGRESS') return { error: new ApiError(409, 'Còn lệnh bảo trì chưa xong hoặc chờ đối soát. Chờ lệnh xong (hoặc đối soát ở thẻ Bảo trì của máy) rồi hoàn tất.'), stale: true }
   if (error.status === 409) return { error: new ApiError(409, RESTOCK_STALE), stale: true }
   if (error.status === 404 || error.status === 403) return { error: new ApiError(error.status, RESTOCK_NOT_ASSIGNEE), stale: true }
@@ -495,3 +495,14 @@ export function lineSupply(stock: readonly { batchId?: string; batchCode?: strin
   const better = short > 0 ? usable.find(row => row.id !== batch?.id && row.remaining >= want) : undefined
   return { batch, short, better }
 }
+
+/** ko 19/12/2026: what "Theo gợi ý của hệ thống" fills into the new restock work order form (lines and expired-bowl tasks). */
+export function suggestedPlan(slots: readonly SlotSuggestion[]): { lines: LineValues[]; tasks: WorkOrderTaskInput[] } {
+  const planned = slots.filter(slot => slot.suggestedAction && slot.suggestedAction !== 'NONE' && suggestedProductOf(slot)?.id)
+  return {
+    lines: planned.map(slot => ({ ...NEW_LINE, slotId: slot.slotId ?? '', productId: suggestedProductOf(slot)?.id ?? '', plannedQuantity: String(slot.suggestedLoadQuantity ?? ''), emptyColumn: slot.suggestedAction === 'EMPTY_THEN_LOAD' ? 'true' : '' })),
+    // A column emptied before loading needs no expired-bowl task (every bowl comes out).
+    tasks: planned.filter(slot => slot.suggestedAction === 'LOAD' && (slot.expiredCount ?? 0) > 0).map(slot => ({ slotId: slot.slotId ?? '', type: 'REMOVE_EXPIRED' as WorkOrderTaskInput['type'] })),
+  }
+}
+

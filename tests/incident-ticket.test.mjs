@@ -86,7 +86,7 @@ test('incident labels, list origin, next step and photo links', () => {
   assert.match(nextStepText(base, admin), /Chọn người phụ trách/)
   assert.deepEqual(nextActions(base, admin), ['assign', 'cancel'])
   const working = { ...base, status: 'IN_PROGRESS', assignee: { id: STAFF, fullName: 'Nhân viên vận hành' } }
-  assert.deepEqual(nextActions(working, staff), ['checkOut'])
+  assert.deepEqual(nextActions(working, staff), ['work'], 'ko 19/12: carried out on the step-by-step screen')
   assert.match(nextStepText(working, staff), /không hoàn tiền/)
   assert.equal(safePhotoUrl('https://files.example/p.jpg?sig=1'), 'https://files.example/p.jpg?sig=1')
   for (const bad of ['javascript:alert(1)', 'data:image/png;base64,AAAA', '/p.jpg', 'http://evil.example/p.jpg', '', null, undefined]) assert.equal(safePhotoUrl(bad), null, String(bad))

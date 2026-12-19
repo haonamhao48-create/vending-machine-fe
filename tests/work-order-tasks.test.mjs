@@ -10,7 +10,7 @@ import { createMockFetcher, parseSelection } from '../src/api/mock/fetcher.ts'
 import { MOCK_ACCOUNTS, MOCK_PASSWORDS, SEED_STAFF_PERMISSIONS } from '../src/api/mock/seed.ts'
 import { checkInWork, pngBlob } from './helpers.mjs'
 import {
-  JAM_UPPER_LOCKED, TASK_TYPES, cancelColumnWarning, commandScope, jamClearedText, describePlanTaskError, describeTaskError, duplicateTask, inTaskScope, manualRemoveBody, operateWarning,
+  TASK_TYPES, cancelColumnWarning, commandScope, jamClearedText, describePlanTaskError, describeTaskError, duplicateTask, inTaskScope, manualRemoveBody, operateWarning,
   planTaskBody, planTaskDraft, planTasksChanged, removalTasks, taskInputBody, taskProgressText, taskReason, taskSummaryText,
 } from '../src/admin/work-order-tasks.ts'
 import { createTicketBody, ticketSteps } from '../src/admin/tickets.ts'
@@ -270,20 +270,21 @@ test('a close belongs to the OPEN task that lists it now: the jammed bowl is ask
   const jam = { id: 'j1', slotId: 's1', type: 'REMOVE_JAMMED', status: 'OPEN', allowedOperations: ['CLOSE_LOWER', 'OPEN_UPPER', 'FEED_ONE'] }
   const close = commandScope(wo, [jam], 's1', 'CLOSE_LOWER')
   assert.deepEqual([close.allowed, close.task?.id], [true, 'j1'])
-  assert.equal(commandScope(wo, [jam], 's1', 'OPEN_LOWER').allowed, false)
+  assert.deepEqual([commandScope(wo, [jam], 's1', 'OPEN_LOWER').allowed, commandScope(wo, [jam], 's1', 'OPEN_LOWER').task?.id], [true, 'j1'], 'ko 19/12: the 6 gate buttons stay usable')
   assert.deepEqual([commandScope(wo, [], 's1', 'CLOSE_LOWER').allowed, commandScope(wo, [], 's1', 'CLOSE_LOWER').task], [true, undefined])
   assert.equal(commandScope(wo, undefined, 's1', 'CLOSE_ALL').allowed, true, 'closing never waits for the tasks')
 })
 
-test('X7: a jammed-bowl task opens only the lower gate; another task of the column still opens the upper one', () => {
+test('ko 19/12 (replaces X7): any OPEN task of a column opens all its gates; the task that lists the gate goes first', () => {
   const wo = { type: 'INCIDENT', legacyColumnScope: false }
   const all = ['OPEN_LOWER', 'OPEN_UPPER', 'OPEN_ALL', 'FEED_ONE']
-  const jam = { id: 'j1', slotId: 's1', type: 'REMOVE_JAMMED', status: 'OPEN', allowedOperations: all }
-  assert.equal(commandScope(wo, [jam], 's1', 'OPEN_LOWER').allowed, true)
-  for (const operation of ['OPEN_UPPER', 'OPEN_ALL']) {
+  const jam = { id: 'j1', slotId: 's1', type: 'REMOVE_JAMMED', status: 'OPEN', allowedOperations: ['OPEN_LOWER', 'FEED_ONE'] }
+  for (const operation of ['OPEN_LOWER', 'OPEN_UPPER', 'OPEN_ALL']) {
     const scope = commandScope(wo, [jam], 's1', operation)
-    assert.deepEqual([scope.allowed, scope.blocked], [false, JAM_UPPER_LOCKED], operation)
+    assert.deepEqual([scope.allowed, scope.task?.id], [true, 'j1'], operation)
   }
+  assert.equal(commandScope(wo, [], 's1', 'OPEN_UPPER').allowed, false, 'a column without an open task stays shut')
+  assert.equal(commandScope(wo, [jam], 's1', 'REMOVE_ITEM').allowed, false, 'only the gate buttons are widened')
   const expired = { id: 'e1', slotId: 's1', type: 'REMOVE_EXPIRED', status: 'OPEN', allowedOperations: all }
   assert.equal(commandScope(wo, [jam, expired], 's1', 'OPEN_ALL').task?.id, 'e1', 'the expired-bowl task opens both gates')
   assert.equal(commandScope({ type: 'RESTOCK', legacyColumnScope: false }, [jam], 's1', 'OPEN_UPPER').allowed, true, 'restock lines load through the upper gate')
@@ -291,7 +292,7 @@ test('X7: a jammed-bowl task opens only the lower gate; another task of the colu
 
 test('X3: wording of a jammed-bowl task whose column has no jam left', () => {
   const task = { type: 'REMOVE_JAMMED', status: 'OPEN', remaining: 0, headReady: false, slotCode: 'A2' }
-  assert.equal(jamClearedText(task), 'Ngăn A2 không còn hộp kẹt. Bấm “Đưa hộp xuống vị trí bán” để việc tự xong. Nếu việc này được tạo nhầm, bấm “Bỏ qua” và ghi lý do.')
+  assert.equal(jamClearedText(task), 'Ngăn A2 không còn hộp kẹt. Ngăn chưa có hộp ở vị trí bán: đóng ngăn dưới trước, nạp hàng nếu cần rồi bấm “Đóng tất cả”: hộp tự nằm ở vị trí bán. Rồi bấm “Đánh dấu xong”. Nếu việc này được tạo nhầm, bấm “Bỏ qua” và ghi lý do.')
   assert.match(jamClearedText({ ...task, headReady: true }), /Bấm “Đánh dấu xong” để đóng việc/)
   assert.equal(jamClearedText({ ...task, remaining: 1 }), '')
   assert.equal(jamClearedText({ ...task, status: 'DONE' }), '')
