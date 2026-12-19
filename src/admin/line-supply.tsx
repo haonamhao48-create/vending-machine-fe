@@ -37,14 +37,15 @@ export function LineSupply({ productId, productName, quantity, batchId = '', cho
   if (!allowed || !productId || !quantity || !supply) return null
   const sheet = adding && <BatchSheet productId={productId} close={() => setAdding(false)} done={() => { void added() }} />
   const addButton = <Button type="button" variant="outline" size="sm" className="max-sm:h-11" onClick={() => setAdding(true)}>Nhập lô mới</Button>
-  const { batch, short, better } = supply
+  const { batch, short, better, today } = supply
   if (batch && !short) {
     return <p className="text-[13px] text-muted-foreground sm:col-span-4">Lô {batch.code} · HSD {formatDate(batch.expiresAt)} · còn {bowls(batch.remaining)}</p>
   }
   const what = productName ?? 'sản phẩm này'
-  const text = !batch
-    ? `Không còn lô ${what} nào còn hạn trong kho.`
-    : `Lô ${batch.code} (HSD ${formatDate(batch.expiresAt)}) chỉ còn ${batch.remaining}/${quantity} hộp.`
+  const text = (!batch
+    ? `Không còn lô ${what} nào dùng để nạp được.`
+    : `Lô ${batch.code} (HSD ${formatDate(batch.expiresAt)}) chỉ còn ${batch.remaining}/${quantity} hộp.`)
+    + (today ? ` Lô ${today.code} còn ${bowls(today.remaining)} nhưng hết hạn trong hôm nay nên hệ thống không chọn.` : '')
   return <div role="alert" className="grid gap-2 rounded-lg border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-[13px] sm:col-span-4">
     <p className="flex items-start gap-2"><AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />{text}</p>
     <div className="flex flex-wrap gap-2">

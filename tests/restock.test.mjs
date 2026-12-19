@@ -170,6 +170,9 @@ test('errors: capacity like FE 4.3, expiry inversion to confirm, wrong batch, st
   const room = { slotCode: 'A2', free: 3, capacity: 10, batchCode: 'L1' }
   const capacity = describeLineLoadError(new ApiError(409, 'SLOT_CAPACITY_EXCEEDED: x'), 5, room)
   assert.ok(capacity.refresh && capacity.conflict.kind === 'slot' && capacity.error instanceof ValidationError)
+  const few = describeLineLoadError(new ApiError(409, 'BATCH_QUANTITY_EXCEEDED: x', {}, undefined, { code: 'BATCH_QUANTITY_EXCEEDED', params: { remaining: 5 } }), 6, room)
+  assert.equal(few.error.fieldErrors.quantity, 'Lô L1 chỉ còn nạp được 5 hộp, bạn nhập 6 hộp. Giảm xuống 5 hộp, hoặc nhờ quản trị viên nhập thêm lô.')
+  assert.match(describeLineLoadError(new ApiError(409, 'BATCH_QUANTITY_EXCEEDED: x'), 6, room).error.fieldErrors.quantity, /không còn đủ hộp cho 6 hộp/)
   assert.match(describeLineLoadError(new ApiError(409, 'EXPIRY_INVERSION: x'), 5, room).inversion, /Lô L1 hết hạn sớm hơn/)
   assert.ok(describeLineLoadError(new ApiError(409, 'BATCH_PRODUCT_MISMATCH: x'), 5, room).error.fieldErrors.batchId)
   const stale = describeLineLoadError(new ApiError(409, 'WORK_ORDER_NOT_IN_PROGRESS: x'), 5, room)

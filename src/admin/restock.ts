@@ -279,8 +279,16 @@ export function describeLineLoadError(error: unknown, quantity: number | undefin
   const code = errorCode(error)
   const batch = room.batchCode ? `Lô ${room.batchCode}` : 'Lô đã chọn'
   if (error.status === 409) {
-    if (code === 'SLOT_CAPACITY_EXCEEDED' || code === 'BATCH_QUANTITY_EXCEEDED') {
-      const conflict: FitConflict = { kind: code === 'SLOT_CAPACITY_EXCEEDED' ? 'slot' : 'batch', quantity: quantity ?? 0 }
+    if (code === 'BATCH_QUANTITY_EXCEEDED') {
+      const left = typeof error.params?.remaining === 'number' ? error.params.remaining : undefined
+      const count = bowls(quantity ?? 0)
+      const text = left === undefined ? `${batch} không còn đủ hộp cho ${count}. Giảm số hộp, hoặc nhờ quản trị viên nhập thêm lô.`
+        : left <= 0 ? `${batch} đã nạp hết, không còn hộp nào. Nhờ quản trị viên nhập thêm lô.`
+        : `${batch} chỉ còn nạp được ${bowls(left)}, bạn nhập ${count}. Giảm xuống ${bowls(left)}, hoặc nhờ quản trị viên nhập thêm lô.`
+      return { error: new ValidationError({ quantity: text }), refresh: true, conflict: { kind: 'batch', quantity: quantity ?? 0 } }
+    }
+    if (code === 'SLOT_CAPACITY_EXCEEDED') {
+      const conflict: FitConflict = { kind: 'slot', quantity: quantity ?? 0 }
       return { error: new ValidationError({ quantity: fitConflictText(conflict, room, 'pending') }), refresh: true, conflict }
     }
     if (code === 'EXPIRY_INVERSION') return { error: error, refresh: false, inversion: `${batch} hết hạn sớm hơn các hộp đang có trong ngăn: hộp mới sẽ nằm trên và bán sau chúng, có thể hết hạn trong ngăn. Chọn lô khác, hoặc xác nhận vẫn nạp.` }
@@ -481,20 +489,31 @@ export function describePlanError(error: unknown): { error: unknown; stale: bool
 export interface SupplyBatch { id: string; code: string; expiresAt?: string; remaining: number }
 /**
  * The batch a line will load from and whether it covers the planned boxes. Usable batches: not expired, not stopped from
- * sale, boxes left in the warehouse; the server's default is the first to expire (FEFO), `chosenId` overrides it.
- * `better` is another usable batch that alone covers the line (when the chosen one does not).
+ * sale, boxes left in the warehouse, expiring after today (Vietnam day). The server's default (BE #110, #164) is the first
+ * to expire that covers the line, else the first to expire; `chosenId` overrides it. `better` is another usable batch that
+ * alone covers the line (when the chosen one does not); `today` is a batch with boxes left that is skipped because it
+ * expires today, said when the line is short (20/12/2026: the form counted on such a batch and did not warn).
  */
-export interface LineSupply { batch?: SupplyBatch; short: number; better?: SupplyBatch }
-export function lineSupply(stock: readonly { batchId?: string; batchCode?: string; expiresAt?: string; expired?: boolean; saleBlocked?: boolean; remaining?: number }[], quantity: number | undefined, chosenId = ''): LineSupply {
-  const usable = stock
+export interface LineSupply { batch?: SupplyBatch; short: number; better?: SupplyBatch; today?: SupplyBatch }
+/** First instant of the next Vietnam day (UTC+7, no DST). */
+function vietnamDayEnd(now: number): number {
+  const offset = 7 * 3_600_000, day = 86_400_000
+  return (Math.floor((now + offset) / day) + 1) * day - offset
+}
+export function lineSupply(stock: readonly { batchId?: string; batchCode?: string; expiresAt?: string; expired?: boolean; saleBlocked?: boolean; remaining?: number }[], quantity: number | undefined, chosenId = '', now = Date.now()): LineSupply {
+  const left = stock
     .filter(row => row.batchId && !row.expired && !row.saleBlocked && (row.remaining ?? 0) > 0)
     .map(row => ({ id: row.batchId!, code: row.batchCode ?? row.batchId!, expiresAt: row.expiresAt, remaining: row.remaining ?? 0 }))
-    .sort((a, b) => (a.expiresAt ?? '').localeCompare(b.expiresAt ?? ''))
-  const batch = (chosenId && usable.find(row => row.id === chosenId)) || usable[0]
+    .sort((a, b) => (a.expiresAt ?? '').localeCompare(b.expiresAt ?? '') || a.code.localeCompare(b.code))
+  const dayEnd = vietnamDayEnd(now)
+  const endsToday = (row: SupplyBatch) => !!row.expiresAt && Date.parse(row.expiresAt) < dayEnd
+  const usable = left.filter(row => !endsToday(row))
   const want = quantity ?? 0
+  const batch = (chosenId && left.find(row => row.id === chosenId)) || usable.find(row => row.remaining >= want) || usable[0]
   const short = batch ? Math.max(0, want - batch.remaining) : want
   const better = short > 0 ? usable.find(row => row.id !== batch?.id && row.remaining >= want) : undefined
-  return { batch, short, better }
+  const today = short > 0 ? left.find(row => endsToday(row) && row.id !== batch?.id) : undefined
+  return { batch, short, better, ...(today ? { today } : {}) }
 }
 
 /** ko 19/12/2026: what "Theo gợi ý của hệ thống" fills into the new restock work order form (lines and expired-bowl tasks). */
