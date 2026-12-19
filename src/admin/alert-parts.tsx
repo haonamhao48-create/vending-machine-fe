@@ -205,7 +205,13 @@ export function OpenTicketButton({ alert, changed }: { alert: Alert; changed?: (
     return <p role="status" tabIndex={-1} data-focus-key={`alert-ticket-${alert.id}`} className="text-[13px] focus-visible:outline-2 focus-visible:outline-ring">
       Đã mở phiếu {opened.code ?? ''} “{opened.title}”. {openedPath && <Link to={openedPath} className={LINK}>Xem phiếu</Link>}</p>
   }
-  if (alert.workOrderId) return <p className="text-[13px]">Cảnh báo đang được xử lý bằng <AlertWorkOrderLink alert={alert} />.</p>
+  if (alert.workOrderId) {
+    const path = workOrderPath(alert.workOrderId)
+    return <div className="grid gap-2">
+      <p className="text-[13px]">Cảnh báo đang được xử lý bằng <AlertWorkOrderLink alert={alert} />. Giao việc, đổi người làm hay theo dõi đều ở trang phiếu.</p>
+      {path && can('WORK_ORDER_MANAGE') && <Button asChild size="sm" className="w-fit max-sm:h-11"><Link to={path}>Mở phiếu {alert.workOrderCode ?? ''} để giao việc</Link></Button>}
+    </div>
+  }
   if (TICKETS_AVAILABLE) {
     if (!can('WORK_ORDER_MANAGE')) return <p className="max-w-[60ch] text-xs text-muted-foreground">{TICKET_ADMIN_ONLY_TEXT}</p>
     const done = (workOrder: WorkOrder) => { setOpened(workOrder); notifyAlertsChanged(); changed?.() }

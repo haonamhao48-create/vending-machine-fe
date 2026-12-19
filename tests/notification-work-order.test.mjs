@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { notificationHint, notificationTypeLabel, notificationWorkOrderLine } from '../src/admin/notifications.ts'
+import { notificationHint, notificationTarget, notificationTypeLabel, notificationWorkOrderLine } from '../src/admin/notifications.ts'
 
 test('BE #162: a work order notice names the kind of work', () => {
   assert.equal(notificationTypeLabel({ type: 'WORK_ORDER_DONE', workOrderType: 'MAINTENANCE' }), 'Phiếu bảo trì hoàn tất')
@@ -20,4 +20,10 @@ test('BE #162: the linked work order as it is now, and no "giao việc" once som
   assert.equal(notificationHint({ type: 'ALERT', workOrderStatus: 'ASSIGNED', assigneeName: 'Lê Văn A' }), 'Mở cảnh báo')
   assert.equal(notificationHint({ type: 'WORK_ORDER_DECLINED', workOrderStatus: 'ASSIGNED', assigneeName: 'B' }), 'Mở phiếu')
   assert.equal(notificationHint({ type: 'WORK_ORDER_DONE' }), 'Mở phiếu')
+  // ko 19/12: an alert whose work order is still unassigned opens the work order, where "Phân công" is.
+  const unassigned = { type: 'ALERT', actionPath: '/admin/alerts/a1', targetType: 'ALERT', targetId: 'a1', alertId: 'a1', workOrderId: 'w1', workOrderCode: 'WO-1', workOrderStatus: 'OPEN' }
+  assert.equal(notificationTarget(unassigned), '/admin/tickets/w1')
+  assert.equal(notificationHint(unassigned), 'Mở phiếu WO-1 để giao việc')
+  assert.equal(notificationTarget({ ...unassigned, workOrderStatus: 'ASSIGNED', assigneeName: 'A' }), '/admin/alerts/a1')
+  assert.match(notificationHint({ type: 'CUSTOMER_REPORT', workOrderId: 'w1', workOrderStatus: 'OPEN' }), /giao việc ở phiếu sự cố/)
 })

@@ -108,7 +108,8 @@ function CustomerReportDetailPage({ reportId }: { reportId: string }) {
               <Link to={customerReportPath(other.id)} className={LINK}>{other.code}</Link> · {formatDateTime(other.createdAt)}</li>)}</ul>}
           </dd></>}
           <dt>Phiếu sự cố</dt><dd>{data.workOrder?.id
-            ? <span className="flex flex-wrap items-center gap-2"><Link to={ticketPath(data.workOrder.id)} className={LINK}>{data.workOrder.code ?? shortId(data.workOrder.id)}</Link><Badge domain="ticket" value={data.workOrder.status} /></span>
+            ? <span className="flex flex-wrap items-center gap-2"><Link to={ticketPath(data.workOrder.id)} className={LINK}>{data.workOrder.code ?? shortId(data.workOrder.id)}</Link><Badge domain="ticket" value={data.workOrder.status} />
+              {data.workOrder.status === 'OPEN' && can('WORK_ORDER_MANAGE') && <Button asChild size="sm" className="max-sm:h-11"><Link to={ticketPath(data.workOrder.id)}>Giao việc</Link></Button>}</span>
             : '—'}</dd>
           {data.resolution && <><dt>Kết quả xử lý</dt><dd>{resolutionLabel(data.resolution)}{data.resolvedBy?.fullName ? ` · ${data.resolvedBy.fullName}` : ''}{data.resolvedAt ? ` · ${formatDateTime(data.resolvedAt)}` : ''}
             {data.resolutionNote?.trim() && <span className="block break-words whitespace-pre-wrap text-muted-foreground">{data.resolutionNote}</span>}</dd></>}
