@@ -8,7 +8,9 @@ import { chartScale, labelEvery } from './revenue.ts'
 export interface Bar { key: string; label: string; short: string; value: number }
 
 /** Bar chart (SVG): a decorative copy of the table next to it for sighted users (the table holds the data). */
-export function BarChart({ title, bars, legend, negativeLegend, format, axis, room = 8, className, note }: {
+export function BarChart({ title, bars, legend, negativeLegend, format, axis, room = 8, className, note, hideTitle = false }: {
+  /** The title is still read by screen readers; hidden when the page shows its own heading above. */
+  hideTitle?: boolean
   title: string; bars: Bar[]; legend: string; negativeLegend?: string; format: (value: number) => string; axis: (value: number) => string; room?: number; className?: string; note?: string
 }) {
   const titleId = useId()
@@ -21,7 +23,7 @@ export function BarChart({ title, bars, legend, negativeLegend, format, axis, ro
   const best = bars.reduce<Bar | undefined>((top, bar) => !top || bar.value > top.value ? bar : top, undefined)
   const summary = `Biểu đồ cột ${title.toLowerCase()}, ${bars.length} cột${best && best.value > 0 ? `; cao nhất ${best.label}: ${format(best.value)}` : ''}. Số liệu chi tiết ở bảng.`
   return <figure aria-labelledby={titleId} className={cn(PANEL, 'mb-0 break-inside-avoid', className)}>
-    <figcaption id={titleId} className="mb-3 text-base font-semibold">{title}{note && <span className="mt-0.5 block text-xs font-normal text-muted-foreground">{note}</span>}</figcaption>
+    <figcaption id={titleId} className={cn('mb-3 text-base font-semibold', hideTitle && 'sr-only')}>{title}{note && <span className="mt-0.5 block text-xs font-normal text-muted-foreground">{note}</span>}</figcaption>
     <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2">
       <div className="relative h-48 w-14 text-right text-[11px] text-muted-foreground tabular-nums" aria-hidden="true">
         {scale.ticks.map(tick => <span key={tick} className="absolute right-0 -translate-y-1/2 whitespace-nowrap" style={{ top: `${(y(tick) / height) * 100}%` }}>{axis(tick)}</span>)}
