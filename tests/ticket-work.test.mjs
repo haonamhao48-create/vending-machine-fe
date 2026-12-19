@@ -79,3 +79,14 @@ test('ko 19/12: a checklist written in the create sheet goes in the PUT body (la
   assert.deepEqual(validateChecklist(items), {})
   assert.ok(validateChecklist([{ label: ' ' }])['checklist.0'], 'a blank row must be filled or taken out')
 })
+
+test('ko 19/12: step 3 moves on only when the tasks have results and the checklist is done', async () => {
+  const { resultBlockers } = await import('../src/admin/ticket-work.ts')
+  const none = () => 0, one = () => 1
+  const item = { id: 'i1', label: 'Vệ sinh mặt kính máy', required: true, checked: false, photoRequired: true }
+  assert.equal(resultBlockers([{ status: 'OPEN', slotCode: 'A1', type: 'REMOVE_DAMAGED' }], [], none).length, 1)
+  assert.equal(resultBlockers([], [item], none).length, 2, 'not ticked and no photo')
+  assert.equal(resultBlockers([], [{ ...item, checked: true }], none).length, 1, 'ticked but no photo')
+  assert.deepEqual(resultBlockers([{ status: 'DONE', slotCode: 'A1', type: 'REMOVE_DAMAGED' }], [{ ...item, checked: true }], one), [])
+  assert.deepEqual(resultBlockers([], [{ ...item, required: false, photoRequired: true }], none), [], 'an optional item left alone blocks nothing')
+})

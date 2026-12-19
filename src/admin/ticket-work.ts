@@ -75,6 +75,26 @@ export function checkoutBlockers(openColumns: readonly string[], tasks: readonly
   return blockers
 }
 
+/**
+ * ko 19/12/2026: what still keeps step 3 ("Nhập kết quả") from moving on: a task still OPEN, a required checklist item
+ * not ticked, an item that needs a photo and has none.
+ */
+export function resultBlockers(
+  tasks: readonly Pick<WorkOrderTask, 'status' | 'slotCode' | 'type'>[] | undefined,
+  checklist: readonly { id?: string; label?: string; required?: boolean; checked?: boolean; photoRequired?: boolean }[] | null | undefined,
+  photoCount: (itemId: string | undefined) => number,
+): string[] {
+  const blockers: string[] = []
+  const open = (tasks ?? []).filter(task => task.status === 'OPEN')
+  if (open.length) blockers.push(`Còn ${open.length} việc chưa ghi kết quả (${open.map(task => `ngăn ${task.slotCode} · ${taskTypeLabel(task.type).toLowerCase()}`).join('; ')}): ghi số hộp, “Đánh dấu xong” hoặc “Bỏ qua”.`)
+  const items = checklist ?? []
+  const unticked = items.filter(item => item.required !== false && !item.checked)
+  if (unticked.length) blockers.push(`Chưa đánh dấu mục bắt buộc: ${unticked.map(item => `“${item.label ?? ''}”`).join(', ')}.`)
+  const noPhoto = items.filter(item => item.photoRequired && (item.required !== false || item.checked) && photoCount(item.id) === 0)
+  if (noPhoto.length) blockers.push(`Chưa có ảnh cho mục: ${noPhoto.map(item => `“${item.label ?? ''}”`).join(', ')}.`)
+  return blockers
+}
+
 /** One row of the comparison at check-out: the task and what came of it. */
 export function taskOutcomeText(task: Pick<WorkOrderTask, 'status' | 'type' | 'reportedCount' | 'removedCount' | 'expectedCount' | 'skipReason'>): string {
   if (task.status === 'SKIPPED') return `Bỏ qua: ${task.skipReason || 'không ghi lý do'}`

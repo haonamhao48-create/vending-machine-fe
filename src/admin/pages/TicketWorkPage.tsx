@@ -22,13 +22,14 @@ import { ErrorState, Link, Loading, PageHead } from '../kit.tsx'
 import { ALL_PAIRS } from '../slot-control.ts'
 import { TicketGatesState, useTicketGates } from '../task-gates-parts.tsx'
 import {
-  WORK_STEP_KEYS, WORK_STEP_LABELS, checkoutBlockers, shownWorkStep, taskOutcomeText, usesWorkScreen, workProgress, workStep, workStepState,
+  WORK_STEP_KEYS, WORK_STEP_LABELS, checkoutBlockers, resultBlockers, shownWorkStep, taskOutcomeText, usesWorkScreen, workProgress, workStep, workStepState,
 } from '../ticket-work.ts'
 import type { WorkStep, WorkStepKey } from '../ticket-work.ts'
 import { CHECK_OUT_MAX_PHOTOS, TICKET_LIMITS, assigneeText, checkOutErrors, isClosed, mayExecute, ticketActionError, ticketPath } from '../tickets.ts'
 import type { TicketViewer } from '../tickets.ts'
 import { errorMessage, useApi } from '../useApi.ts'
 import { ChecklistPanel } from '../work-order-evidence-parts.tsx'
+import { photosOfItem } from '../work-order-evidence.ts'
 import { useAttachments, useEvidenceViewer } from '../work-order-evidence-hooks.ts'
 import { TicketUnavailable, loadTicket } from '../work-order-load.ts'
 import { TASK_TYPE_HELP, isLegacy, taskTypeLabel } from '../work-order-tasks.ts'
@@ -78,6 +79,7 @@ function WorkRun({ ticket, reloadTicket, back }: { ticket: WorkOrder; reloadTick
   const withTasks = !isLegacy(ticket)
   const tasks = useApi(signal => (withTasks ? workOrderTasksApi.list(ticketId, signal) : Promise.resolve(undefined)), `work-tasks|${ticketId}|${withTasks}|${tick}|${ticket.version}`)
   const working = mayWorkTasks(ticket, viewer)
+  const resultBlocked = resultBlockers(withTasks ? tasks.data : [], ticket.checklist, itemId => photosOfItem(attachments.data, itemId).length)
   const gates = useTicketGates(ticket, tasks.data, working, refresh)
   const openColumns = gates.openSlots.map(slot => slot.slotCode ?? '?')
   const derived = workStep({ status: ticket.status, gatesOpen: openColumns.length, running: !!gates.running, tasks: withTasks ? tasks.data : [] })
@@ -110,11 +112,7 @@ function WorkRun({ ticket, reloadTicket, back }: { ticket: WorkOrder; reloadTick
         {step === 'start' && <StartStep ticket={ticket} viewer={viewer} executes={executes} started={refresh} />}
         {step === 'operate' && <OperateStep tasks={withTasks ? tasks : undefined} gates={gates} working={working} openColumns={openColumns} next={() => setChosen('result')} />}
         {step === 'result' && <div className="grid gap-3">
-          <p className="text-[13px] text-muted-foreground">Ghi kết quả từng việc bên dưới (số hộp đã lấy ra, “Đánh dấu xong” hoặc “Bỏ qua” kèm lý do), đánh dấu danh sách kiểm tra nếu có, rồi sang bước đối chiếu.</p>
-          {working && <div className="grid gap-2 sm:flex sm:flex-wrap">
-            <Button type="button" className={BIG} onClick={() => setChosen('checkout')}>Sang bước tiếp theo</Button>
-            {withTasks && (tasks.data?.length ?? 0) > 0 && <Button type="button" variant="outline" className={BIG} onClick={() => setChosen('operate')}>Quay lại: Thao tác ngăn</Button>}
-          </div>}
+          <p className="text-[13px] text-muted-foreground">Ghi kết quả từng việc bên dưới (số hộp đã lấy ra, “Đánh dấu xong” hoặc “Bỏ qua” kèm lý do), đánh dấu danh sách kiểm tra nếu có, rồi bấm “Sang bước tiếp theo” ở cuối trang.</p>
         </div>}
         {step === 'checkout' && <CheckoutStep ticket={ticket} tasks={withTasks ? tasks.data : []} openColumns={openColumns} readOnly={!executes}
           back={() => setChosen('result')} completed={() => { setChosen(null); refresh() }} />}
@@ -123,6 +121,14 @@ function WorkRun({ ticket, reloadTicket, back }: { ticket: WorkOrder; reloadTick
       {/* Step 3: the tasks (results, done, skip) and the checklist live in their usual panels. */}
       {step === 'result' && withTasks && <div className="empty:hidden [&>section]:mb-0"><TasksPanel ticket={ticket} viewer={viewer} gatesElsewhere changed={refresh} /></div>}
       {step === 'result' && <div className="empty:hidden [&>section]:mb-0"><ChecklistPanel ticket={ticket} viewer={viewer} attachments={attachments} changed={() => { reloadTicket(); attachments.reload() }} /></div>}
+      {/* ko 19/12/2026: the way on sits after the tasks and the checklist, and waits until they are done. */}
+      {step === 'result' && working && <section className={PANEL} aria-label="Sang bước đối chiếu">
+        {resultBlocked.length > 0 && <ul role="status" className="mb-3 grid gap-1 text-[13px] text-destructive">{resultBlocked.map(text => <li key={text}>{text}</li>)}</ul>}
+        <div className="grid gap-2 sm:flex sm:flex-wrap">
+          <Button type="button" className={cn(BIG, resultBlocked.length > 0 && 'cursor-not-allowed opacity-50')} aria-disabled={resultBlocked.length > 0 || undefined} onClick={() => { if (!resultBlocked.length) setChosen('checkout') }}>Sang bước tiếp theo</Button>
+          {withTasks && (tasks.data?.length ?? 0) > 0 && <Button type="button" variant="outline" className={BIG} onClick={() => setChosen('operate')}>Quay lại: Thao tác ngăn</Button>}
+        </div>
+      </section>}
       <p className="text-[13px] text-muted-foreground">
         Mỗi bước được lưu trên máy chủ: tải lại trang hoặc mở lại phiếu trên máy khác sẽ tiếp tục đúng bước. <Link to={back.to} className={LINK}>Xem chi tiết phiếu</Link>
       </p>
