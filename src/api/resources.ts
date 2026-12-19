@@ -66,6 +66,8 @@ export const usersApi = {
   create: (body: S['CreateUserRequest']) => api.post<User>('/users', body),
   update: (userId: string, body: S['UpdateUserRequest']) => api.put<User>(`/users/${id(userId)}`, body),
   setStatus: (userId: string, status: S['UpdateUserStatusRequest']['status']) => api.patch<User>(`/users/${id(userId)}/status`, { status }),
+  /** BE #160: EMAIL sends a 24-hour reset link; TEMPORARY sets a password shown once. Every session of the user ends. */
+  resetPassword: (userId: string, method: S['AdminPasswordResetRequest']['method']) => api.post<S['AdminPasswordResetResponse']>(`/users/${id(userId)}/reset-password`, { method }),
 }
 
 export const productsApi = {

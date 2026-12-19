@@ -26,7 +26,8 @@ type S = components['schemas']
 export const MOCK_PASSWORDS = { admin: 'mock-admin-password', staff: 'mock-staff-password' } as const
 export const MOCK_ACCOUNTS = { admin: 'admin@freshvend.test', staff: 'staff@freshvend.test' } as const
 
-export type MockUser = S['UserResponse'] & { password: string }
+/** mustChangePassword (BE #160): set by an administrator's TEMPORARY reset, cleared by change-password. */
+export type MockUser = S['UserResponse'] & { password: string; mustChangePassword?: boolean }
 /** Backend #78: issuedVia (keys issued before #78 are ADMIN), deviceLabel and lastUsedAt are null when absent. */
 export type MockCredential = Omit<S['KioskCredentialResponse'], 'deviceLabel' | 'lastUsedAt' | 'revokedBy'> & { credentialId: string; machineId: string; apiKey: string; deviceLabel?: string | null; lastUsedAt?: string | null; revokedBy?: string | null }
 export type MockBatch = S['ProductBatchResponse'] & { id: string; productId: string; batchCode: string; expiresAt: string; quantity: number; createdAt: string; saleBlocked?: boolean; saleBlockReason?: string | null; saleBlockedAt?: string | null }

@@ -1,7 +1,7 @@
 // Rules of the Accounts screen (A2) that do not need React: URL filters, request bodies limited to the contract fields,
 // client-side checks, when the lock button is refused and Vietnamese wording of the backend conflicts. Unit-tested.
 // Contract: api-contract/api.yaml (listUsers, createStaff, updateUser, updateUserStatus); rules: docs/user-management.md.
-import { ApiError } from '../api/client.ts'
+import { ApiError, errorCodeOf } from '../api/client.ts'
 import { fieldMessageVi, ValidationError } from './form-error.ts'
 import type { components } from '../api/schema'
 import { oneOf } from '../lib/table-query.ts'
@@ -169,6 +169,29 @@ export function describeStatusError(error: unknown): unknown {
   if (!(error instanceof ApiError) || error.status !== 409) return error
   if (SELF_CONFLICT.test(error.message)) return new ApiError(409, STATUS_CONFLICT_TEXT.self)
   if (LAST_ADMIN_CONFLICT.test(error.message)) return new ApiError(409, STATUS_CONFLICT_TEXT.lastAdmin)
+  return error
+}
+
+/** BE #160: the two ways an administrator resets a password (POST /users/{id}/reset-password). */
+export const RESET_METHODS = [
+  { method: 'TEMPORARY', label: 'Tạo mật khẩu tạm', note: 'Hiện một lần để bạn đưa cho người dùng. Họ phải đổi mật khẩu ở lần đăng nhập tiếp theo.' },
+  { method: 'EMAIL', label: 'Gửi link qua email', note: 'Link dùng được 24 giờ. Mật khẩu cũ vẫn dùng được cho đến khi họ đặt mật khẩu mới.' },
+] as const
+export type ResetMethod = typeof RESET_METHODS[number]['method']
+
+/** Who may get a reset from the row actions: someone else, not INACTIVE (the backend answers 400 / 409 otherwise). */
+export function canResetPassword(user: Pick<S['UserResponse'], 'id' | 'email' | 'status'>, actor: Actor | null): boolean {
+  return !isSelf(user, actor) && user.status !== 'INACTIVE'
+}
+
+/** Vietnamese text for a refused reset; anything else is left to the usual handling. */
+export function describeResetError(error: unknown): unknown {
+  if (!(error instanceof ApiError)) return error
+  const code = errorCodeOf(error)
+  if (code === 'SELF_PASSWORD_RESET') return new ApiError(400, 'Không đặt lại được mật khẩu của chính bạn. Dùng “Đổi mật khẩu” trong menu tài khoản.')
+  if (code === 'USER_INACTIVE') return new ApiError(409, 'Tài khoản đang ngừng hoạt động. Mở lại tài khoản trước khi đặt lại mật khẩu.')
+  if (code === 'MAIL_NOT_CONFIGURED') return new ApiError(409, 'Máy chủ chưa gửi được email. Chọn “Tạo mật khẩu tạm” để đặt lại ngay.')
+  if (error.status === 404) return new ApiError(404, 'Không tìm thấy tài khoản này. Tải lại danh sách rồi thử lại.')
   return error
 }
 

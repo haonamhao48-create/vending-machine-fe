@@ -102,7 +102,7 @@ export function permissionsOfUser(store: MockStore, user: Pick<MockUser, 'roles'
 }
 
 
-const userView = ({ password: _password, ...user }: MockUser) => user
+const userView = ({ password: _password, mustChangePassword: _mustChange, ...user }: MockUser) => user
 const credentialView = ({ apiKey: _apiKey, machineId: _machineId, ...credential }: MockCredential) => credential
 const isExpired = (item: MockItem, now: number) => Date.parse(item.expiresAt) <= now
 /** InventoryItemResponse: `expired`, and `discountEligibleToday` by the near-expiry rule of backend #61 (current setting). */
@@ -355,7 +355,7 @@ function issuePair(store: object, user: MockUser, now: number, endsAt: number, f
   refreshSessions(store).set(refreshToken, { userId: user.id!, family, endsAt, used: false, revoked: false })
   return {
     accessToken: `${base64Url(JSON.stringify({ alg: 'none', typ: 'JWT' }))}.${base64Url(JSON.stringify(claims))}.mock`,
-    tokenType: 'Bearer' as const, expiresIn, refreshToken, refreshExpiresAt: new Date(endsAt).toISOString(),
+    tokenType: 'Bearer' as const, expiresIn, refreshToken, refreshExpiresAt: new Date(endsAt).toISOString(), mustChangePassword: !!user.mustChangePassword,
   }
 }
 
@@ -409,6 +409,7 @@ export const routes: Route[] = [
     if (!errors.newPassword && confirm !== next) errors.confirmNewPassword = 'PASSWORD_MISMATCH: The two new passwords differ'
     if (Object.keys(errors).length) throw new MockHttpError(400, 'Validation Failed', errors)
     user.password = next
+    user.mustChangePassword = false
     for (const other of refreshSessions(ctx.store).values()) if (other.userId === user.id) other.revoked = true
     return ok(issuePair(ctx.store, user, ctx.now, ctx.now + REFRESH_SECONDS * 1000))
   }),
@@ -449,7 +450,7 @@ export const routes: Route[] = [
     const rank = (code: string) => { const index = (PERMISSIONS as readonly string[]).indexOf(code); return index < 0 ? PERMISSIONS.length : index }
     const permissions = permissionsOfUser(ctx.store, ctx.user!).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b, 'en'))
     const data: AuthMe['schemas']['AuthMeResponse'] = { id, email, fullName, phone, status, roles, permissions }
-    return ok(data)
+    return ok({ ...data, mustChangePassword: !!(ctx.user as MockUser).mustChangePassword })
   }),
 
   // ---- users
@@ -490,6 +491,21 @@ export const routes: Route[] = [
     if (status !== 'ACTIVE' && user.status === 'ACTIVE' && user.roles.includes('ADMIN') && !otherAdmins.length) throw conflict('Không thể vô hiệu hóa ADMIN đang hoạt động cuối cùng.')
     Object.assign(user, { status, updatedAt: iso(ctx.now) })
     return ok(userView(user))
+  }),
+
+  // BE #160: an administrator resets someone else's password; every session of that user ends.
+  route('POST', '/users/:id/reset-password', 'admin', ctx => {
+    const user = findUser(ctx)
+    const form = new Form(ctx.body, ['method'])
+    const method = form.oneOf('method', ['EMAIL', 'TEMPORARY'] as const)
+    form.done()
+    if (user.id === ctx.user!.id) throw new MockHttpError(400, 'SELF_PASSWORD_RESET: Use change password for your own account')
+    if (user.status === 'INACTIVE') throw new MockHttpError(409, 'USER_INACTIVE: The account is inactive')
+    if (method === 'EMAIL') return ok({ method, expiresAt: iso(ctx.now + 24 * 3600_000), temporaryPassword: null })
+    const temporaryPassword = 'Mock' + Math.random().toString(36).slice(2, 14).padEnd(12, 'x')
+    Object.assign(user, { password: temporaryPassword, mustChangePassword: true, updatedAt: iso(ctx.now) })
+    for (const session of refreshSessions(ctx.store).values()) if (session.userId === user.id) session.revoked = true
+    return ok({ method, expiresAt: null, temporaryPassword })
   }),
 
   // ---- products

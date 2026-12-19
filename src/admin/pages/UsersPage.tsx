@@ -1,7 +1,7 @@
 // A2 Tài khoản: list (server paging + status/role filters in the URL), create STAFF and edit profile in a Sheet,
 // lock/unlock through PATCH /users/{id}/status with a confirmation. No delete. ADMIN only (route guard: USER_READ).
 import { useId, useState } from 'react'
-import { Lock, LockOpen, Pencil, UserPlus } from 'lucide-react'
+import { Copy, KeyRound, Lock, LockOpen, Pencil, UserPlus } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError } from '../../api/client.ts'
 import { usersApi } from '../../api/resources.ts'
@@ -23,14 +23,14 @@ import { errorMessage, useApi } from '../useApi.ts'
 import { useSession } from '../useSession.ts'
 import { useReturnFocus } from '../return-focus.ts'
 import {
-  ACTIVE_ADMIN_QUERY, LIMITS, USER_FILTER_KEYS, USER_ROLES, createUserBody, describeCreateError, describeStatusError, hasRole, isSelf,
+  ACTIVE_ADMIN_QUERY, LIMITS, RESET_METHODS, USER_FILTER_KEYS, USER_ROLES, canResetPassword, createUserBody, describeCreateError, describeResetError, describeStatusError, hasRole, isSelf,
   lockBlockReason, lockBlocks, readUserFilters, statusAction, updateUserBody, userListQuery, validateCreateUser, validateUpdateUser,
 } from '../users.ts'
-import type { Actor, LockBlock } from '../users.ts'
+import type { Actor, LockBlock, ResetMethod } from '../users.ts'
 
 const ROLE_OPTIONS = USER_ROLES.map(value => ({ value, label: LABELS[value] }))
 
-type Target = { kind: 'create' } | { kind: 'edit'; user: User } | { kind: 'lock'; user: User } | { kind: 'activate'; user: User; label: string }
+type Target = { kind: 'create' } | { kind: 'edit'; user: User } | { kind: 'lock'; user: User } | { kind: 'activate'; user: User; label: string } | { kind: 'reset'; user: User }
 
 function UsersPage() {
   const { session, can } = useSession()
@@ -62,6 +62,7 @@ function UsersPage() {
     { head: 'Tạo lúc', secondary: true, nowrap: true, cell: user => formatDateTime(user.createdAt) },
     ...(canWrite ? [{ head: 'Thao tác', cell: (user: User) => <RowActions user={user} blocks={lockBlocks(user, actor, activeAdminCount)}
       onEdit={() => dialog.open({ kind: 'edit', user })}
+      onReset={canResetPassword(user, actor) ? () => dialog.open({ kind: 'reset', user }) : undefined}
       onLock={() => dialog.open({ kind: 'lock', user })}
       onActivate={label => dialog.open({ kind: 'activate', user, label })} /> }] : []),
   ]
@@ -87,6 +88,7 @@ function UsersPage() {
     {data && <Pagination page={data.page} totalPages={data.totalPages} totalElements={data.totalElements} onPage={next => update({ page: next ? String(next) : undefined })} />}
     {target?.kind === 'create' && <CreateUserSheet close={dialog.close} done={refresh} />}
     {target?.kind === 'edit' && <EditUserSheet user={target.user} self={isSelf(target.user, actor)} close={dialog.close} done={refresh} />}
+    {target?.kind === 'reset' && <ResetPasswordDialog user={target.user} close={dialog.close} />}
     {target?.kind === 'lock' && <LockDialog user={target.user} close={dialog.close} done={refresh} />}
     {target?.kind === 'activate' && <ConfirmDialog title={`${target.label} tài khoản?`} confirmLabel={target.label} close={dialog.close}
       message={<><strong className="font-medium text-foreground">{target.user.fullName}</strong> ({target.user.email}) sẽ đăng nhập lại được ngay với mật khẩu hiện có.</>}
@@ -104,8 +106,8 @@ function emailParts(email: string) {
 }
 
 /** Edit plus one status action. A refused "Khóa" stays focusable (aria-disabled) and says why, as visible text linked to the button. */
-function RowActions({ user, blocks, onEdit, onLock, onActivate }: {
-  user: User; blocks: LockBlock[]; onEdit: () => void; onLock: () => void; onActivate: (label: string) => void
+function RowActions({ user, blocks, onEdit, onReset, onLock, onActivate }: {
+  user: User; blocks: LockBlock[]; onEdit: () => void; onReset?: () => void; onLock: () => void; onActivate: (label: string) => void
 }) {
   const reasonId = useId()
   const action = statusAction(user.status)
@@ -113,6 +115,7 @@ function RowActions({ user, blocks, onEdit, onLock, onActivate }: {
   return <div className="flex flex-col items-end gap-1 @min-[681px]:items-start">
     <div className="flex flex-wrap justify-end gap-1.5 @min-[681px]:justify-start @min-[1024px]:flex-nowrap">
       <Button type="button" size="sm" variant="outline" data-focus-key={`user-edit-${user.id}`} aria-label={`Sửa ${user.fullName}`} onClick={onEdit}><Pencil aria-hidden="true" />Sửa</Button>
+      {onReset && <Button type="button" size="sm" variant="outline" data-focus-key={`user-reset-${user.id}`} aria-label={`Đặt lại mật khẩu của ${user.fullName}`} onClick={onReset}><KeyRound aria-hidden="true" />Đặt lại mật khẩu</Button>}
       {action.kind === 'lock'
         ? <Button type="button" size="sm" variant="outline" data-focus-key={`user-status-${user.id}`} aria-label={`Khóa ${user.fullName}`}
           aria-disabled={blocked || undefined} aria-describedby={blocked ? reasonId : undefined}
@@ -170,6 +173,66 @@ const LOCK_CHOICES = [
   { status: 'LOCKED', label: 'Khóa', note: 'Chặn đăng nhập, dùng khi tài khoản có dấu hiệu bị lộ hoặc vi phạm.' },
   { status: 'INACTIVE', label: 'Ngừng hoạt động', note: 'Tắt tài khoản không còn dùng, ví dụ nhân viên đã nghỉ.' },
 ] as const
+
+/**
+ * BE #160: an administrator resets someone else's password, by an emailed link (24 hours) or a temporary password
+ * shown here once. Either way every session of that person ends at once.
+ */
+function ResetPasswordDialog({ user, close }: { user: User; close: () => void }) {
+  const [method, setMethod] = useState<ResetMethod>('TEMPORARY')
+  const [pending, setPending] = useState(false)
+  const [failure, setFailure] = useState('')
+  const [password, setPassword] = useState('')
+  const groupId = useId()
+  const { onCloseAutoFocus } = useReturnFocus()
+  async function confirm() {
+    if (pending) return
+    setPending(true); setFailure('')
+    try {
+      const result = await usersApi.resetPassword(user.id, method)
+      if (result.temporaryPassword) { setPassword(result.temporaryPassword); setPending(false); return }
+      close()
+      toast.success('Đã gửi link đặt lại mật khẩu', { description: `${user.email}${result.expiresAt ? `, dùng được đến ${formatDateTime(result.expiresAt)}` : ''}` })
+    } catch (error) {
+      setFailure(errorMessage(describeResetError(error))); setPending(false)
+    }
+  }
+  async function copy() {
+    try { await navigator.clipboard.writeText(password); toast.success('Đã sao chép mật khẩu tạm') } catch { toast.error('Không sao chép được. Hãy chọn và sao chép bằng tay.') }
+  }
+  if (password) return <AlertDialog open onOpenChange={open => { if (!open) close() }}>
+    <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus}>
+      <AlertDialogTitle>Mật khẩu tạm của {user.fullName}</AlertDialogTitle>
+      <AlertDialogDescription>Đưa mật khẩu này cho {user.email}. Mật khẩu chỉ hiện lần này; khi đăng nhập, họ phải đặt mật khẩu mới.</AlertDialogDescription>
+      <div className="flex items-center gap-2">
+        <code className="flex-1 rounded-lg border bg-muted px-3 py-2.5 font-mono text-base tracking-wider select-all" aria-label="Mật khẩu tạm">{password}</code>
+        <Button type="button" variant="outline" onClick={copy}><Copy aria-hidden="true" />Sao chép</Button>
+      </div>
+      <AlertDialogFooter>
+        <Button type="button" onClick={close}>Xong</Button>
+      </AlertDialogFooter>
+    </AlertDialogContent>
+  </AlertDialog>
+  return <AlertDialog open onOpenChange={open => { if (!open && !pending) close() }}>
+    <AlertDialogContent aria-busy={pending} onEscapeKeyDown={event => { if (pending) event.preventDefault() }} onCloseAutoFocus={onCloseAutoFocus}>
+      <AlertDialogTitle>Đặt lại mật khẩu của {user.fullName}?</AlertDialogTitle>
+      <AlertDialogDescription>{user.email} sẽ bị đăng xuất khỏi mọi thiết bị ngay.</AlertDialogDescription>
+      <fieldset className="grid gap-2">
+        <legend className="mb-1 text-[13px] font-medium">Cách đặt lại</legend>
+        {RESET_METHODS.map(item => <label key={item.method} className={cn('flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 text-sm transition-colors has-checked:border-primary has-checked:bg-primary/8 has-focus-visible:ring-3 has-focus-visible:ring-ring/40', pending && 'cursor-not-allowed opacity-70')}>
+          <input type="radio" data-slot="radio" name={groupId} value={item.method} checked={method === item.method} disabled={pending}
+            onChange={() => setMethod(item.method)} className="mt-0.5 size-4 shrink-0 accent-primary" />
+          <span className="grid gap-0.5"><span className="font-medium">{item.label}</span><span className="text-xs text-muted-foreground">{item.note}</span></span>
+        </label>)}
+      </fieldset>
+      {failure && <p className="my-1! rounded-lg border border-destructive/30 bg-destructive/8 px-3.5 py-2.5 text-sm text-destructive" role="alert">{failure}</p>}
+      <AlertDialogFooter>
+        <AlertDialogCancel disabled={pending}>Hủy</AlertDialogCancel>
+        <Button type="button" disabled={pending} onClick={confirm}>{pending ? 'Đang xử lý…' : method === 'EMAIL' ? 'Gửi link' : 'Tạo mật khẩu tạm'}</Button>
+      </AlertDialogFooter>
+    </AlertDialogContent>
+  </AlertDialog>
+}
 
 /** Confirmation before PATCH /users/{id}/status. Either choice signs the person out at their next request. */
 function LockDialog({ user, close, done }: { user: User; close: () => void; done: () => void }) {
