@@ -248,7 +248,7 @@ export function nextStepText(ticket: WorkOrder, viewer: TicketViewer): string {
     if (ticket.status === 'IN_PROGRESS') return 'Tiếp tục ở “Thực hiện nạp hàng”: chỉ check-out được khi mọi cổng nạp đã đóng và dòng lệch kế hoạch có lý do.'
   }
   switch (ticket.status) {
-    case 'OPEN': return viewer.canWrite ? 'Chọn người phụ trách để giao phiếu, hoặc bấm “Tự làm” ở cảnh báo để tự nhận.' : 'Phiếu chưa có người phụ trách; quản trị viên sẽ phân công.'
+    case 'OPEN': return viewer.canWrite ? 'Chọn người phụ trách bằng nút “Phân công” ở trên (chọn chính bạn nếu bạn tự làm).' : 'Phiếu chưa có người phụ trách; quản trị viên sẽ phân công.'
     case 'ASSIGNED': return mine && viewer.canExecute ? 'Bấm “Nhận việc” nếu bạn làm được, hoặc “Từ chối” kèm lý do để quản trị viên giao người khác.' : `Chờ ${who} nhận việc.`
     case 'ACCEPTED': return executes
       ? `Khi tới máy, bấm “Check-in” và chụp ảnh máy (bắt buộc)${ticket.type === 'INCIDENT' ? '' : ': máy chuyển sang Bảo trì và ngừng bán'}.`

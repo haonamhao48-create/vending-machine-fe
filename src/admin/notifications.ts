@@ -44,8 +44,17 @@ export function notificationWorkOrderLine(notification: WorkOrderPart): string |
   if (notification.assigneeName && notification.workOrderStatus !== 'OPEN') parts.push(notification.assigneeName)
   return parts.join(' · ')
 }
+/**
+ * A machine alert whose work order nobody has yet: assigning happens on the work order ("Phân công"), not on the alert
+ * page, so the click goes straight there (ko, 19/12/2026).
+ */
+function alertWorkOrderToAssign(notification: Partial<Pick<Notification, 'type' | 'workOrderId'>> & WorkOrderPart): boolean {
+  return notification.type === 'ALERT' && !!notification.workOrderId && notification.workOrderStatus === 'OPEN'
+}
 /** What clicking does; "để giao việc" is dropped once the work order already has someone (BE #162). */
-export function notificationHint(notification: Pick<Notification, 'type'> & WorkOrderPart): string | undefined {
+export function notificationHint(notification: Pick<Notification, 'type'> & Partial<Pick<Notification, 'workOrderId'>> & WorkOrderPart): string | undefined {
+  if (alertWorkOrderToAssign(notification)) return `Mở phiếu ${notification.workOrderCode ?? ''} để giao việc`.replace('  ', ' ')
+  if (notification.type === 'CUSTOMER_REPORT' && notification.workOrderId && notification.workOrderStatus === 'OPEN') return 'Mở phản ánh của khách; giao việc ở phiếu sự cố trong phản ánh'
   const base = notification.type ? NOTIFICATION_ACTION_TEXT[notification.type] : undefined
   if (!base || !notification.assigneeName || notification.workOrderStatus === 'OPEN') return base
   return base.replace(/ để giao (việc|lại)$/, '')
@@ -81,7 +90,8 @@ export function webPath(path: string): string {
   return path
 }
 /** Where a click goes: the backend's actionPath when it is ours, else the page of its target, else nothing. */
-export function notificationTarget(notification: Pick<Notification, 'actionPath' | 'targetType' | 'targetId' | 'alertId' | 'workOrderId'>): string | undefined {
+export function notificationTarget(notification: Pick<Notification, 'actionPath' | 'targetType' | 'targetId' | 'alertId' | 'workOrderId'> & Partial<Pick<Notification, 'type'>> & WorkOrderPart): string | undefined {
+  if (alertWorkOrderToAssign(notification)) return `/admin/tickets/${encodeURIComponent(notification.workOrderId!)}`
   if (isAdminPath(notification.actionPath)) return webPath(notification.actionPath)
   const id = notification.targetId ? encodeURIComponent(notification.targetId) : undefined
   switch (notification.targetType) {
