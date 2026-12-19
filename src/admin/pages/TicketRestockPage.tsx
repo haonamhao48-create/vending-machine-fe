@@ -35,7 +35,7 @@ import {
   isMaintenanceMissing, machineLock, needsRefresh, runningCommand,
 } from '../maintenance-commands.ts'
 import type { Attempts, Lock } from '../maintenance-commands.ts'
-import { ALL_PAIRS, anyOpen, gateStateText, gatesOf, openGatesText } from '../slot-control.ts'
+import { ALL_PAIRS, anyOpen, gateStateText, gatesOf, headEmptySlots, openGatesText } from '../slot-control.ts'
 import type { Gate } from '../slot-control.ts'
 import { SlotControl } from '../slot-control-parts.tsx'
 import type { CommandScope } from '../work-order-tasks.ts'
@@ -355,7 +355,7 @@ function OperateStep({ lines, slots, summaries, readOnly, block, control, next }
   lines: readonly RestockLine[]; slots?: readonly Slot[]; summaries: ApiState<Record<string, InventorySummary>>
   readOnly: boolean; block: CommandBlock; control: Control; next: () => void
 }) {
-  const columns = unique([...lines.map(line => line.slotId ?? ''), ...(slots ?? []).filter(slot => anyOpen(gatesOf(slot))).map(slot => slot.id ?? '')]).filter(Boolean)
+  const columns = unique([...lines.map(line => line.slotId ?? ''), ...(slots ?? []).filter(slot => anyOpen(gatesOf(slot))).map(slot => slot.id ?? ''), ...headEmptySlots(slots).map(slot => slot.id ?? '')]).filter(Boolean)
   const open = block.columnsOpen
   const waiting = !!block.running
   return <div className="grid gap-4 text-[14px]">

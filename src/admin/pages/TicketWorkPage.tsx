@@ -19,10 +19,10 @@ import { formatDateTime } from '../../lib/format.ts'
 import { alertHeadline } from '../alerts.ts'
 import { PhotoPicker } from '../check-photos.tsx'
 import { ErrorState, Link, Loading, PageHead } from '../kit.tsx'
-import { ALL_PAIRS } from '../slot-control.ts'
+import { ALL_PAIRS, anyOpen, gatesOf } from '../slot-control.ts'
 import { TicketGatesState, useTicketGates } from '../task-gates-parts.tsx'
 import {
-  WORK_STEP_KEYS, WORK_STEP_LABELS, checkoutBlockers, resultBlockers, shownWorkStep, taskOutcomeText, usesWorkScreen, workProgress, workStep, workStepState,
+  WORK_STEP_KEYS, WORK_STEP_LABELS, checkoutBlockers, emptyHeadBlockers, resultBlockers, shownWorkStep, taskOutcomeText, usesWorkScreen, workProgress, workStep, workStepState,
 } from '../ticket-work.ts'
 import type { WorkStep, WorkStepKey } from '../ticket-work.ts'
 import { CHECK_OUT_MAX_PHOTOS, TICKET_LIMITS, assigneeText, checkOutErrors, isClosed, mayExecute, ticketActionError, ticketPath } from '../tickets.ts'
@@ -79,8 +79,9 @@ function WorkRun({ ticket, reloadTicket, back }: { ticket: WorkOrder; reloadTick
   const withTasks = !isLegacy(ticket)
   const tasks = useApi(signal => (withTasks ? workOrderTasksApi.list(ticketId, signal) : Promise.resolve(undefined)), `work-tasks|${ticketId}|${withTasks}|${tick}|${ticket.version}`)
   const working = mayWorkTasks(ticket, viewer)
-  const resultBlocked = resultBlockers(withTasks ? tasks.data : [], ticket.checklist, itemId => photosOfItem(attachments.data, itemId).length)
   const gates = useTicketGates(ticket, tasks.data, working, refresh)
+  const emptyHeads = gates.emptyHeads.map(slot => slot.slotCode ?? '?')
+  const resultBlocked = [...resultBlockers(withTasks ? tasks.data : [], ticket.checklist, itemId => photosOfItem(attachments.data, itemId).length), ...emptyHeadBlockers(emptyHeads)]
   const openColumns = gates.openSlots.map(slot => slot.slotCode ?? '?')
   const derived = workStep({ status: ticket.status, gatesOpen: openColumns.length, running: !!gates.running, tasks: withTasks ? tasks.data : [] })
   const [chosen, setChosen] = useState<WorkStepKey | null>(null)
@@ -114,7 +115,7 @@ function WorkRun({ ticket, reloadTicket, back }: { ticket: WorkOrder; reloadTick
         {step === 'result' && <div className="grid gap-3">
           <p className="text-[13px] text-muted-foreground">Ghi kết quả từng việc bên dưới (số hộp đã lấy ra, “Đánh dấu xong” hoặc “Bỏ qua” kèm lý do), đánh dấu danh sách kiểm tra nếu có, rồi bấm “Sang bước tiếp theo” ở cuối trang.</p>
         </div>}
-        {step === 'checkout' && <CheckoutStep ticket={ticket} tasks={withTasks ? tasks.data : []} openColumns={openColumns} readOnly={!executes}
+        {step === 'checkout' && <CheckoutStep ticket={ticket} tasks={withTasks ? tasks.data : []} openColumns={openColumns} emptyHeads={emptyHeads} readOnly={!executes}
           back={() => setChosen('result')} completed={() => { setChosen(null); refresh() }} />}
         {step === 'done' && <DoneStep ticket={ticket} tasks={tasks.data} />}
       </section>
@@ -126,7 +127,7 @@ function WorkRun({ ticket, reloadTicket, back }: { ticket: WorkOrder; reloadTick
         {resultBlocked.length > 0 && <ul role="status" className="mb-3 grid gap-1 text-[13px] text-destructive">{resultBlocked.map(text => <li key={text}>{text}</li>)}</ul>}
         <div className="grid gap-2 sm:flex sm:flex-wrap">
           <Button type="button" className={cn(BIG, resultBlocked.length > 0 && 'cursor-not-allowed opacity-50')} aria-disabled={resultBlocked.length > 0 || undefined} onClick={() => { if (!resultBlocked.length) setChosen('checkout') }}>Sang bước tiếp theo</Button>
-          {withTasks && (tasks.data?.length ?? 0) > 0 && <Button type="button" variant="outline" className={BIG} onClick={() => setChosen('operate')}>Quay lại: Thao tác ngăn</Button>}
+          {((withTasks && (tasks.data?.length ?? 0) > 0) || emptyHeads.length > 0) && <Button type="button" variant="outline" className={BIG} onClick={() => setChosen('operate')}>Quay lại: Thao tác ngăn</Button>}
         </div>
       </section>}
       <p className="text-[13px] text-muted-foreground">
@@ -206,7 +207,7 @@ function OperateStep({ tasks, gates, working, openColumns, next }: {
   if (tasks && !tasks.data) return <Loading label="Đang tải việc theo cột…" rows={2} />
   const list = tasks?.data ?? []
   const open = list.filter(task => task.status === 'OPEN')
-  const columns = [...new Set([...open.map(task => task.slotId ?? ''), ...gates.openSlots.map(slot => slot.id ?? '')])].filter(Boolean)
+  const columns = [...new Set([...open.map(task => task.slotId ?? ''), ...gates.openSlots.map(slot => slot.id ?? ''), ...gates.emptyHeads.map(slot => slot.id ?? '')])].filter(Boolean)
   const waiting = !!gates.running
   return <div className="grid gap-4 text-[14px]">
     {working && <TicketGatesState gates={gates} />}
@@ -223,7 +224,7 @@ function OperateStep({ tasks, gates, working, openColumns, next }: {
           <p className="text-muted-foreground">{TASK_TYPE_HELP[task.type as keyof typeof TASK_TYPE_HELP] ?? ''}</p>
           {task.instructions && <p className="whitespace-pre-wrap break-words">Hướng dẫn: {task.instructions}</p>}
         </div>)}
-        {!slotTasks.length && <p className="text-[13px] text-muted-foreground">Ngăn không còn việc mở: đóng cổng ở đây.</p>}
+        {!slotTasks.length && <p className="text-[13px] text-muted-foreground">{slot && anyOpen(gatesOf(slot)) ? 'Ngăn không còn việc mở: đóng cổng ở đây.' : 'Ngăn chưa có hộp ở vị trí bán: bấm “Đóng tất cả” để check-out được.'}</p>}
         {working && gates.control(slotId, ALL_PAIRS)}
       </section>
     })}
@@ -236,8 +237,8 @@ function OperateStep({ tasks, gates, working, openColumns, next }: {
 }
 
 /** Step 4: tasks against results, what still blocks, then the result note, photos and check-out. */
-function CheckoutStep({ ticket, tasks, openColumns, readOnly, back, completed }: {
-  ticket: WorkOrder; tasks?: readonly WorkOrderTask[]; openColumns: readonly string[]; readOnly: boolean; back: () => void; completed: () => void
+function CheckoutStep({ ticket, tasks, openColumns, emptyHeads, readOnly, back, completed }: {
+  ticket: WorkOrder; tasks?: readonly WorkOrderTask[]; openColumns: readonly string[]; emptyHeads: readonly string[]; readOnly: boolean; back: () => void; completed: () => void
 }) {
   const [note, setNote] = useState('')
   const [photos, setPhotos] = useState<File[]>([])
@@ -246,7 +247,7 @@ function CheckoutStep({ ticket, tasks, openColumns, readOnly, back, completed }:
   const [pending, setPending] = useState(false)
   const openAlerts = (ticket.linkedAlerts ?? []).filter(alert => alert.status !== 'RESOLVED')
   const [resolve, setResolve] = useState(true)
-  const blockers = checkoutBlockers(openColumns, tasks)
+  const blockers = checkoutBlockers(openColumns, tasks, emptyHeads)
   async function checkOut() {
     if (pending || blockers.length) return
     const problems = checkOutErrors(note, photos.length)

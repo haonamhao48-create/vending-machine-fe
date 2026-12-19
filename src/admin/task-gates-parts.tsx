@@ -16,7 +16,7 @@ import {
 } from './maintenance-commands.ts'
 import type { Lock } from './maintenance-commands.ts'
 import { SlotControl } from './slot-control-parts.tsx'
-import { anyOpen, gatesOf, openGatesText } from './slot-control.ts'
+import { anyOpen, gatesOf, headEmptySlots, openGatesText } from './slot-control.ts'
 export { pairsOfTask } from './slot-control.ts'
 import type { Gate } from './slot-control.ts'
 import { errorMessage, useApi } from './useApi.ts'
@@ -37,6 +37,8 @@ export interface TicketGates {
   summaryOf: (slotId: string | undefined) => InventorySummary | undefined
   /** Codes and ids of the machine's columns with a gate open. */
   openSlots: Slot[]
+  /** Columns closed with bowls but none in the selling position: they need their buttons until one is in place. */
+  emptyHeads: Slot[]
   control: (slotId: string | undefined, pairs: readonly Gate[]) => React.ReactNode
 }
 
@@ -58,7 +60,8 @@ export function useTicketGates(ticket: WorkOrder, tasks: readonly WorkOrderTask[
   // A task closed or reopened (e.g. a removal confirmed) may leave a column without a bowl in the selling position: read the columns again.
   const taskKey = (tasks ?? []).map(task => `${task.id}:${task.status}:${task.version ?? ''}`).join(',')
   const slots = useApi(signal => enabled ? slotsApi.list(machineId, { page: 0, size: 20, sort: 'slotCode,asc' }, signal) : Promise.resolve(undefined), `ticket-gates-slots|${machineId}|${enabled}|${tick}|${taskKey}`)
-  const slotIds = [...new Set((tasks ?? []).filter(task => task.status === 'OPEN').map(task => task.slotId ?? '').filter(Boolean))].sort()
+  const emptyHeads = headEmptySlots(slots.data?.content)
+  const slotIds = [...new Set([...(tasks ?? []).filter(task => task.status === 'OPEN').map(task => task.slotId ?? ''), ...emptyHeads.map(slot => slot.id ?? '')].filter(Boolean))].sort()
   const summaries = useApi(async signal => {
     if (!enabled) return undefined
     const entries = await Promise.all(slotIds.map(async slotId => [slotId, await slotsApi.summary(machineId, slotId, signal)] as const))
@@ -87,7 +90,7 @@ export function useTicketGates(ticket: WorkOrder, tasks: readonly WorkOrderTask[
     const slot = slotOf(slotId)
     if (!enabled || !slot) return null
     return <SlotControl machineId={machineId} slot={slot} summary={summaryOf(slotId)} workOrderId={ticket.id} attempts={attempts}
-      scopeOf={(operation: GateOperation) => commandScope(ticket, tasks, slot.id, operation)}
+      scopeOf={(operation: GateOperation) => commandScope(ticket, tasks, slot.id, operation, false, slot.headReady === false)}
       lock={lock} onLocked={() => (lockRef as { current: HTMLDivElement | null }).current?.focus()} pairs={pairs} freeClose
       sent={command => {
         setFailure(''); setSent(command); commands.reload()
@@ -98,7 +101,7 @@ export function useTicketGates(ticket: WorkOrder, tasks: readonly WorkOrderTask[
         if (needsRefresh(error)) { setTick(value => value + 1); commands.reload(); changed() }
       }} />
   }
-  return { lock, running, lockRef, failure, slots: slots.data?.content, slotOf, summaryOf, openSlots, control }
+  return { lock, running, lockRef, failure, slots: slots.data?.content, slotOf, summaryOf, openSlots, emptyHeads, control }
 }
 
 /** The command the machine is running, or why every button is locked now, and the last failure. */

@@ -1114,8 +1114,12 @@ function applyGateEffect(store: MockStore, command: MockMaintenanceCommand, now:
       }
     }
   }
-  // Issue #118: the lower gate closed last with bowls left: none lies in the selling position until FEED_ONE.
-  if (operation === 'CLOSE_LOWER' || operation === 'CLOSE_ALL') slot.headReady = putBack || !presentItems(store, slot.id!).length
+  // BE #168 (FLOW-4a): a bowl out through the lower gate empties the selling position; closing the upper gate with both
+  // gates closed (CLOSE_UPPER, CLOSE_ALL) brings the stack down, a bowl put back fills it.
+  const tookOut = operation === 'CLOSE_LOWER' && (!!command.removedCount || !!command.handedToCustomer)
+  if (!presentItems(store, slot.id!).length || putBack) slot.headReady = true
+  else if (tookOut) slot.headReady = false
+  else if ((operation === 'CLOSE_UPPER' || operation === 'CLOSE_ALL') && !lowerOf(slot) && !upperOf(slot)) slot.headReady = true
 }
 
 function createReset(ctx: HandlerContext): Reply {
