@@ -56,3 +56,16 @@ test('ko 19/12: each kind of work order takes only its own column tasks', () => 
   assert.deepEqual(taskTypesFor('INCIDENT'), ['REMOVE_JAMMED', 'REMOVE_DAMAGED'])
   assert.deepEqual(taskTypesFor(''), TASK_TYPES, 'type not chosen yet')
 })
+
+test('ko 19/12: the suggestions fill the restock form; the Admin keeps or changes the lines', async () => {
+  const { suggestedPlan } = await import('../src/admin/restock.ts')
+  const product = { id: 'p1', name: 'Táo' }
+  const plan = suggestedPlan([
+    { slotId: 's1', suggestedAction: 'LOAD', suggestedLoadQuantity: 4, expiredCount: 2, currentProduct: product },
+    { slotId: 's2', suggestedAction: 'EMPTY_THEN_LOAD', suggestedLoadQuantity: 8, expiredCount: 3, currentProduct: product },
+    { slotId: 's3', suggestedAction: 'NONE', currentProduct: product },
+    { slotId: 's4', suggestedAction: 'LOAD', suggestedLoadQuantity: 5 },
+  ])
+  assert.deepEqual(plan.lines.map(line => [line.slotId, line.productId, line.plannedQuantity, line.emptyColumn, line.batchId]), [['s1', 'p1', '4', '', ''], ['s2', 'p1', '8', 'true', '']])
+  assert.deepEqual(plan.tasks, [{ slotId: 's1', type: 'REMOVE_EXPIRED' }], 'an emptied column needs no expired-bowl task')
+})

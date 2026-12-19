@@ -9,7 +9,7 @@
 import { ApiError } from '../api/client.ts'
 import type {
   InventorySummary, LineVariance, LinkedMaintenanceCommand, MaintenanceOperation, RestockLine, RestockLineInput, Slot, SlotSuggestion,
-  UpdateRestockLineBody, WorkOrder,
+  UpdateRestockLineBody, WorkOrder, WorkOrderTaskInput,
 } from '../api/resources.ts'
 import { ValidationError, errorCode, listFieldOf, restockCapacityText } from './form-error.ts'
 import type { LoadRoom } from './inventory-load.ts'
@@ -495,3 +495,14 @@ export function lineSupply(stock: readonly { batchId?: string; batchCode?: strin
   const better = short > 0 ? usable.find(row => row.id !== batch?.id && row.remaining >= want) : undefined
   return { batch, short, better }
 }
+
+/** ko 19/12/2026: what "Theo gợi ý của hệ thống" fills into the new restock work order form (lines and expired-bowl tasks). */
+export function suggestedPlan(slots: readonly SlotSuggestion[]): { lines: LineValues[]; tasks: WorkOrderTaskInput[] } {
+  const planned = slots.filter(slot => slot.suggestedAction && slot.suggestedAction !== 'NONE' && suggestedProductOf(slot)?.id)
+  return {
+    lines: planned.map(slot => ({ ...NEW_LINE, slotId: slot.slotId ?? '', productId: suggestedProductOf(slot)?.id ?? '', plannedQuantity: String(slot.suggestedLoadQuantity ?? ''), emptyColumn: slot.suggestedAction === 'EMPTY_THEN_LOAD' ? 'true' : '' })),
+    // A column emptied before loading needs no expired-bowl task (every bowl comes out).
+    tasks: planned.filter(slot => slot.suggestedAction === 'LOAD' && (slot.expiredCount ?? 0) > 0).map(slot => ({ slotId: slot.slotId ?? '', type: 'REMOVE_EXPIRED' as WorkOrderTaskInput['type'] })),
+  }
+}
+
