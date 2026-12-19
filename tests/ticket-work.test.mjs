@@ -69,3 +69,13 @@ test('ko 19/12: the suggestions fill the restock form; the Admin keeps or change
   assert.deepEqual(plan.lines.map(line => [line.slotId, line.productId, line.plannedQuantity, line.emptyColumn, line.batchId]), [['s1', 'p1', '4', '', ''], ['s2', 'p1', '8', 'true', '']])
   assert.deepEqual(plan.tasks, [{ slotId: 's1', type: 'REMOVE_EXPIRED' }], 'an emptied column needs no expired-bowl task')
 })
+
+test('ko 19/12: a checklist written in the create sheet goes in the PUT body (label, required, photoRequired only)', async () => {
+  const { checklistBody, validateChecklist } = await import('../src/admin/maintenance-schedules.ts')
+  const items = [{ key: 'a', label: '  Vệ sinh khay nhả hàng ', required: true, photoRequired: false }, { key: 'b', label: 'Chụp ảnh nhiệt độ tủ', required: true, photoRequired: true }]
+  assert.deepEqual({ version: 0, ...checklistBody(items) }, { version: 0, items: [
+    { label: 'Vệ sinh khay nhả hàng', required: true, photoRequired: false }, { label: 'Chụp ảnh nhiệt độ tủ', required: true, photoRequired: true },
+  ] })
+  assert.deepEqual(validateChecklist(items), {})
+  assert.ok(validateChecklist([{ label: ' ' }])['checklist.0'], 'a blank row must be filled or taken out')
+})
