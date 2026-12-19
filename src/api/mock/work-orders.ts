@@ -1029,9 +1029,8 @@ function gateTaskScope(ctx: HandlerContext, order: MockWorkOrder, slot: MockStor
   // Đợt 4 (luồng staff): the six buttons are free on a column the work order covers (an OPEN task or a restock line);
   // what was done is typed once afterwards (task result, bowls loaded per line), not at each close.
   const all = tasksOf(ctx.store, order.id).filter(task => task.slotId === slot.id && task.status === 'OPEN' && (!taskId || task.id === taskId))
-  // A damaged-bowls task opens the gates only after its inspection.
-  const open = all.filter(task => task.type !== 'REMOVE_DAMAGED' || typeof task.inspectedCount === 'number')
-  if (all.length && !open.length) throw conflict(`INSPECTION_REQUIRED: check slot ${slot.slotCode} and say how many bowls must go first`)
+  // BE #158 (RUN-11): the inspection of a damaged-bowls task is optional; the gates open without it.
+  const open = all
   const task = (operation === 'OPEN_LOWER' ? open.find(candidate => candidate.type === 'REMOVE_JAMMED') : undefined) ?? open[0]
   if (task) return { task, reason: taskReason(task.type, order) ?? undefined, noteRequired: false }
   if (ctx.store.restockLines.some(line => line.workOrderId === order.id && line.slotId === slot.id)) return {}

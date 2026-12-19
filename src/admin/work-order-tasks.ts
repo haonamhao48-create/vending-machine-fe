@@ -33,7 +33,7 @@ export const TASK_TYPE_LABELS: Readonly<Record<WorkOrderTaskType, string>> = {
 export const TASK_TYPE_HELP: Readonly<Record<WorkOrderTaskType, string>> = {
   REMOVE_EXPIRED: 'Dùng 6 nút cổng để lấy hộp hết hạn ra, đóng hết cổng, bấm “Nhập số hộp đã lấy ra” rồi đối chiếu với số hệ thống ghi nhận.',
   REMOVE_JAMMED: 'Dùng 6 nút cổng để gỡ hộp kẹt; khi “Đóng ngăn dưới” chọn Giao tay cho khách hoặc Bỏ đi. Tự xong khi ngăn hết hộp kẹt.',
-  REMOVE_DAMAGED: 'Kiểm tra cả ngăn và ghi số hộp hỏng cần bỏ trước, rồi dùng 6 nút cổng lấy ra, đóng hết cổng, bấm “Nhập số hộp đã lấy ra” và đối chiếu.',
+  REMOVE_DAMAGED: 'Dùng 6 nút cổng để lấy hộp hỏng ra, đóng hết cổng, bấm “Nhập số hộp đã lấy ra” rồi đối chiếu với số cảm biến máy đếm được.',
   EMPTY_COLUMN: 'Dùng 6 nút cổng để lấy hết hộp, đóng hết cổng, bấm “Nhập số hộp đã lấy ra” rồi đối chiếu.',
   GATE_SERVICE: 'Dùng 6 nút cổng để kiểm tra, không đổi tồn kho. Đóng hết cổng rồi bấm “Đánh dấu xong”.',
   REFILL: 'Mở ngăn trên, xếp hộp vào, rồi đóng ngăn trên và ghi số hộp đã nạp theo lô.',

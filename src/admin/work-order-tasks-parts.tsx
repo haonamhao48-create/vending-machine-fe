@@ -25,8 +25,8 @@ import { HEADING, HINT, PANEL } from './payment-parts.tsx'
 import type { TicketViewer } from './tickets.ts'
 import { errorMessage, useApi } from './useApi.ts'
 import {
-  TASK_LIMIT, TASK_TEXT_MAX, TASK_TYPES, TASK_TYPE_LABELS, blockedText, describeTaskError, duplicateTask, inspectionBody, isLegacy, jamClearedText,
-  needsInspection, needsResult, operateWarning, resultBody, resultCompareText, taskInputBody, taskProgressText, taskStatusLabel, taskSummaryText, taskTypeLabel,
+  TASK_LIMIT, TASK_TEXT_MAX, TASK_TYPES, TASK_TYPE_LABELS, blockedText, describeTaskError, duplicateTask, isLegacy, jamClearedText,
+  needsResult, operateWarning, resultBody, resultCompareText, taskInputBody, taskProgressText, taskStatusLabel, taskSummaryText, taskTypeLabel,
 } from './work-order-tasks.ts'
 
 const TOUCH = 'max-sm:h-11'
@@ -90,7 +90,7 @@ export function TasksPanel({ ticket, viewer, changed, gatesElsewhere = false }: 
     <p className={HINT}>{working && gatesElsewhere
       ? 'Mở, đóng cổng bằng các nút ở bước “Thao tác ngăn”. Lấy hộp ra xong và đóng hết cổng thì bấm “Nhập số hộp đã lấy ra” ở việc của ngăn đó. Ngăn còn việc xả chưa ghi kết quả thì chưa nạp được.'
       : working
-      ? 'Mỗi ngăn có đủ 6 nút: mở/đóng ngăn trên, mở/đóng ngăn dưới, mở/đóng tất cả, bấm bao nhiêu lần cũng được. Làm xong và đóng hết cổng thì bấm “Nhập số hộp đã lấy ra” và đối chiếu. Việc rút hộp hỏng cần kiểm tra cả ngăn và ghi số hộp cần bỏ trước. Check-out cần mọi việc xong hoặc bỏ qua và mọi cổng đã đóng.'
+      ? 'Mỗi ngăn có đủ 6 nút: mở/đóng ngăn trên, mở/đóng ngăn dưới, mở/đóng tất cả, bấm bao nhiêu lần cũng được. Làm xong và đóng hết cổng thì bấm “Nhập số hộp đã lấy ra” và đối chiếu. Check-out cần mọi việc xong hoặc bỏ qua và mọi cổng đã đóng.'
       : 'Mỗi việc nói rõ nhân viên được làm gì trên ngăn nào (rút hộp hết hạn / kẹt / hỏng, xả cả cột, kiểm tra cổng nạp). Ngoài các việc này nhân viên chỉ được đóng cột và đóng cổng nạp.'}</p>
     {planning && <div className="mb-3 flex flex-wrap items-center gap-2">
       <Button type="button" variant="outline" size="sm" className={TOUCH} data-focus-key={`ticket-task-add-${ticket.id}`}
@@ -153,17 +153,16 @@ export function TasksPanel({ ticket, viewer, changed, gatesElsewhere = false }: 
   </section>
 }
 
-/** The six buttons of a column are shown once, under its first OPEN task that is past its inspection. */
+/** The six buttons of a column are shown once, under its first OPEN task. */
 const firstOfColumn = (list: readonly WorkOrderTask[], task: WorkOrderTask) =>
-  list.find(candidate => candidate.slotId === task.slotId && candidate.status === 'OPEN' && !needsInspection(candidate))?.id === task.id
+  list.find(candidate => candidate.slotId === task.slotId && candidate.status === 'OPEN')?.id === task.id
 
 /**
- * The work of one OPEN task at the machine: the inspection of a damaged-bowls task, the six buttons, then "Sang bước tiếp
+ * The work of one OPEN task at the machine: the six buttons (no inspection first since BE #158), then "Sang bước tiếp
  * theo" (every gate of the column closed, no command running) and the count taken out, compared with the system.
  */
 function TaskWork({ ticket, task, gates, showGates, changed }: { ticket: WorkOrder; task: WorkOrderTask; gates: TicketGates; showGates: boolean; changed: () => void }) {
   const [step, setStep] = useState<'gates' | 'result'>('gates')
-  if (needsInspection(task)) return <InspectForm ticket={ticket} task={task} changed={changed} />
   const slot = gates.slotOf(task.slotId)
   const open = slot ? anyOpen(gatesOf(slot)) : false
   if (step === 'result' && needsResult(task)) return <ResultForm ticket={ticket} task={task} present={gates.summaryOf(task.slotId)?.occupiedCount}
@@ -176,39 +175,6 @@ function TaskWork({ ticket, task, gates, showGates, changed }: { ticket: WorkOrd
       {open && <span className="text-[13px] text-muted-foreground">Đóng hết cổng của ngăn {task.slotCode} trước khi nhập số hộp.</span>}
       {!open && gates.running && <span className="text-[13px] text-muted-foreground">Chờ máy làm xong lệnh đang chạy.</span>}
     </div>}
-  </div>
-}
-
-/** REMOVE_DAMAGED, before the gates: check every bowl of the column and say how many must go and what is wrong. */
-function InspectForm({ ticket, task, changed }: { ticket: WorkOrder; task: WorkOrderTask; changed: () => void }) {
-  const [values, setValues] = useState({ count: '', note: '' })
-  const [errors, setErrors] = useState<Record<string, string>>({})
-  const [failure, setFailure] = useState('')
-  const [pending, setPending] = useState(false)
-  async function save() {
-    if (pending) return
-    const { body, errors: problems } = inspectionBody(values)
-    if (!body) { setErrors(problems ?? {}); return }
-    setPending(true); setFailure(''); setErrors({})
-    try {
-      await workOrderTasksApi.inspect(ticket.id!, task.id!, body)
-      toast.success('Đã ghi kết quả kiểm tra', { description: `Ngăn ${task.slotCode}: ${body.count} hộp hỏng cần bỏ.` })
-      changed()
-    } catch (error) {
-      setFailure(errorMessage(describeTaskError(error)))
-      changed()
-    } finally { setPending(false) }
-  }
-  return <div className="grid gap-3 rounded-lg border border-dashed px-3 py-3">
-    <p className="text-[13px] font-medium">Bước 1: kiểm tra toàn bộ hộp trong ngăn {task.slotCode}</p>
-    <FormField label="Số hộp hỏng cần bỏ" required error={errors.count || undefined}>
-      <Input value={values.count} inputMode="numeric" className="h-11 text-base sm:w-32 sm:text-sm" onChange={event => { const count = event.target.value; setValues(previous => ({ ...previous, count })); setErrors(previous => ({ ...previous, count: '' })) }} />
-    </FormField>
-    <FormField label="Hộp hỏng thế nào" required error={errors.note || undefined}>
-      <Textarea value={values.note} maxLength={TASK_TEXT_MAX} className="max-sm:text-base" onChange={event => { const note = event.target.value; setValues(previous => ({ ...previous, note })); setErrors(previous => ({ ...previous, note: '' })) }} />
-    </FormField>
-    {failure && <p role="alert" className="text-[13px] text-destructive">{failure}</p>}
-    <Button type="button" className={cn(TOUCH, 'w-fit')} disabled={pending} onClick={save}>{pending ? 'Đang lưu…' : 'Lưu và mở cổng'}</Button>
   </div>
 }
 
@@ -236,7 +202,7 @@ function ResultForm({ ticket, task, present, back, changed }: { ticket: WorkOrde
       changed()
     } finally { setPending(false) }
   }
-  const what = task.type === 'REMOVE_EXPIRED' ? 'hộp hết hạn' : task.type === 'REMOVE_DAMAGED' ? (task.reasonHint === 'BATCH_BLOCKED' ? 'hộp của lô ngừng bán cần rút' : 'hộp hỏng cần bỏ (theo lúc kiểm tra)') : 'hộp trong ngăn'
+  const what = task.type === 'REMOVE_EXPIRED' ? 'hộp hết hạn' : task.type === 'REMOVE_DAMAGED' ? (task.reasonHint === 'BATCH_BLOCKED' ? 'hộp của lô ngừng bán cần rút' : 'hộp hỏng cần bỏ') : 'hộp trong ngăn'
   return <div className="grid gap-3 rounded-lg border border-dashed px-3 py-3">
     <p className="text-[13px] font-medium">Nhập số hộp đã lấy ra và đối chiếu</p>
     {/* N22: one sentence, shown only with its number (never "Hệ thống ghi nhận hộp trong ngăn." while it loads). */}
