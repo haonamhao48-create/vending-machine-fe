@@ -25,7 +25,7 @@ import { LINK as BASE_LINK } from '../payment-parts.tsx'
 import { RefundDialog } from '../refund-parts.tsx'
 import type { RefundTarget } from '../refund-parts.tsx'
 import {
-  CANDIDATE_TYPES, CANDIDATE_TYPE_LABELS, NO_PAYER, PENDING_FILTER_KEYS, REFUNDED_FILTER_KEYS, REFUND_REASONS, REFUND_REASON_LABELS, blockedText, candidateQuery,
+  CANDIDATE_TYPES, CANDIDATE_TYPE_LABELS, NO_PAYER, PENDING_FILTER_KEYS, REFUNDED_FILTER_KEYS, REFUND_REASONS, REFUND_REASON_LABELS, blockedText, candidateQuery, newestFirstCandidates,
   candidateTypeLabel, focusCandidate, pageValue, payerLines, refundAccountLines, readRefundFilters, refundCase, refundListQuery, refundOf, refundReasonLabel, summaryQuery, summaryRows,
 } from '../refunds.ts'
 import type { RefundFilters } from '../refunds.ts'
@@ -57,7 +57,7 @@ function RefundsPage() {
   const pendingView = filters.view === 'pending' && !filters.orderId
   const refundedView = filters.view === 'refunded' && !filters.orderId
   const range = `${filters.machineId}|${filters.from}|${filters.to}`
-  const candidates = useApi(signal => (pendingView ? refundsApi.candidates(candidateQuery(filters, PAGE_SIZE), signal) : Promise.resolve(undefined)),
+  const candidates = useApi(signal => (pendingView ? newestFirstCandidates(query => refundsApi.candidates(query, signal), candidateQuery(filters, PAGE_SIZE)) : Promise.resolve(undefined)),
     `${pendingView}|${range}|${filters.type}|${filters.page}`)
   const refunded = useApi(signal => (refundedView ? refundsApi.list(refundListQuery(filters, PAGE_SIZE), signal) : Promise.resolve(undefined)),
     `${refundedView}|${range}|${filters.reason}|${filters.refundedBy}|${filters.page}`)
@@ -156,7 +156,7 @@ function Candidates({ state, filters, canRecord, open, onPage, clearFocus }: {
   const filtered = activeFilterCount(PENDING_FILTER_KEYS.map(key => filters[key])) > 0
   return <section className={SECTION} aria-labelledby="refund-pending">
     <h2 id="refund-pending" className={HEADING}>Cần hoàn tiền</h2>
-    <p className={HINT}>Danh sách do hệ thống lập: khách đã trả tiền nhưng không nhận hộp, tiền về sau khi đơn hủy, thanh toán trùng, hoặc khách phản ánh về đơn. Chờ lâu nhất ở trên cùng. Chuyển khoản đúng số tiền tới tài khoản người trả rồi bấm “Ghi nhận hoàn tiền”.</p>
+    <p className={HINT}>Danh sách do hệ thống lập: khách đã trả tiền nhưng không nhận hộp, tiền về sau khi đơn hủy, thanh toán trùng, hoặc khách phản ánh về đơn. Mới nhất ở trên cùng, cũ nhất ở dưới cùng. Chuyển khoản đúng số tiền tới tài khoản người trả rồi bấm “Ghi nhận hoàn tiền”.</p>
     {filters.paymentId && state.data && <div role="status" className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-primary/40 bg-primary/5 p-3 text-[13px]" data-focus="refund-candidate">
       {focus.found
         ? <span>Khoản từ thông báo: đơn <strong>{focus.found.order?.orderCode ?? shortId(focus.found.order?.id ?? '')}</strong>, {formatMoney(focus.found.amount)}. Đã đưa lên đầu danh sách.</span>
