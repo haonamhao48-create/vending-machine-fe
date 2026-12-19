@@ -6,7 +6,7 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { ApiError } from '../api/client.ts'
-import { restockApi, slotsApi, workOrdersApi } from '../api/resources.ts'
+import { restockApi, slotsApi, workOrderEvidenceApi, workOrdersApi } from '../api/resources.ts'
 import type { Slot, WorkOrder, WorkOrderEvent } from '../api/resources.ts'
 import { Button } from '../components/ui/button.tsx'
 import { DateTimeFields } from '../components/ui/date-time-input.tsx'
@@ -33,6 +33,9 @@ import {
 } from './tickets.ts'
 import type { EditValues, TicketAction, TicketScreen, TicketValues, TicketViewer } from './tickets.ts'
 import { PhotoPicker } from './check-photos.tsx'
+import { ChecklistEditor } from './checklist-editor.tsx'
+import { checklistBody, validateChecklist } from './maintenance-schedules.ts'
+import type { ChecklistDraftItem } from './maintenance-schedules.ts'
 import { TASK_LIMIT, TASK_TYPE_HELP, taskTypesFor, TASK_TYPE_LABELS, cancelColumnWarning, operateWarning, taskErrorText } from './work-order-tasks.ts'
 import type { WorkOrderTaskInput } from '../api/resources.ts'
 
@@ -384,10 +387,12 @@ export function CreateTicketSheet({ initial = NEW_TICKET, alertId, close, create
   const [machineSlots, setMachineSlots] = useState<Slot[]>([])
   // #93: column tasks of the new work order (not for one created from the restock suggestions: those get theirs).
   const [tasks, setTasks] = useState<WorkOrderTaskInput[]>([])
+  // ko 19/12/2026: the checklist is written with the work order (PUT .../checklist right after POST /work-orders).
+  const [checklist, setChecklist] = useState<ChecklistDraftItem[]>([])
   return <FormSheet title="Tạo phiếu công việc" submitLabel="Tạo phiếu" close={close} onFieldErrors={form.setErrors}
     successMessage="Đã tạo phiếu công việc" successDescription={values.title.trim() || null}
     onSubmit={async () => {
-      const problems = validateTicket(values, Date.now(), fromSuggestions)
+      const problems = { ...validateTicket(values, Date.now(), fromSuggestions), ...validateChecklist(checklist) }
       if (Object.keys(problems).length) form.fail(problems)
       const planned = planning ? manualRestockLines(lines, slotId => machineSlots.find(slot => slot.id === slotId)?.capacity) : {}
       if (planned.error) throw new Error(planned.error)
@@ -398,6 +403,11 @@ export function CreateTicketSheet({ initial = NEW_TICKET, alertId, close, create
         ticket = await workOrdersApi.create(createTicketBody({ ...values, title }, tasks.filter(task => task.slotId && task.type), planned.lines ?? []))
       } catch (error) { throw createError(error) }
       if (alertId && ticket.id) ticket = await workOrdersApi.linkAlert(ticket.id, alertId).catch(() => ticket)
+      if (checklist.length && ticket.id) {
+        // The work order stands either way; a checklist that failed to save is added again on the work order page.
+        ticket = await workOrderEvidenceApi.replaceChecklist(ticket.id, { version: ticket.version ?? 0, ...checklistBody(checklist) })
+          .catch(error => { toast.error('Đã tạo phiếu nhưng chưa lưu được danh sách kiểm tra', { description: `${errorMessage(error)} Mở phiếu và bấm “Thêm danh sách kiểm tra”.` }); return ticket })
+      }
       created(ticket)
     }}>
     <div className="grid grid-cols-2 gap-x-3 max-[480px]:grid-cols-1">
@@ -448,6 +458,9 @@ export function CreateTicketSheet({ initial = NEW_TICKET, alertId, close, create
         className="col-span-full mb-4" onChange={form.set('dueAt')} />
     </div>
     {values.machineId && <TaskRows machineId={values.machineId} tasks={tasks} setTasks={setTasks} workOrderType={values.type} />}
+    <ChecklistEditor items={checklist} errors={errors as Record<string, string>} legend="Danh sách kiểm tra"
+      help="Không bắt buộc. Các mục nhân viên phải làm và đánh dấu tại máy. Mục “Bắt buộc” phải được đánh dấu và mục “Cần ảnh” phải có ảnh trước khi check-out. Để trống nếu không cần."
+      onChange={(items, row) => { setChecklist(items); if (row) form.setErrors(previous => ({ ...previous, [row]: '' })) }} />
   </FormSheet>
 }
 
