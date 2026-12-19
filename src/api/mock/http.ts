@@ -23,6 +23,20 @@ export const created = (data: unknown): Reply => ({ status: 201, data })
 export const notFound = (what = 'Không tìm thấy dữ liệu.') => new MockHttpError(404, what)
 export const conflict = (message: string) => new MockHttpError(409, message)
 
+/**
+ * BE #166 (B8): product, batch, machine, slot and customer report edits take the optional `version` last read. A stale
+ * one is 409 STALE_VERSION; none means no check. Call before the change, then `bumpVersion` when something changed.
+ */
+export function checkOptionalVersion(body: unknown, entity: { version?: number | null }, label: string): void {
+  const sent = body && typeof body === 'object' ? (body as Record<string, unknown>).version : undefined
+  if (sent === undefined || sent === null) return
+  if (typeof sent !== 'number' || !Number.isInteger(sent)) throw new MockHttpError(400, 'Validation Failed', { version: 'Must be an integer' })
+  if (sent !== (entity.version ?? 0)) throw new MockHttpError(409, `STALE_VERSION: ${label} was changed by someone else; read it again`)
+}
+export function bumpVersion(entity: { version?: number | null }): void {
+  entity.version = (entity.version ?? 0) + 1
+}
+
 const REASONS: Record<number, string> = {
   400: 'Bad Request', 401: 'Unauthorized', 403: 'Forbidden', 404: 'Not Found', 409: 'Conflict',
   413: 'Payload Too Large', 422: 'Unprocessable Entity', 429: 'Too Many Requests',

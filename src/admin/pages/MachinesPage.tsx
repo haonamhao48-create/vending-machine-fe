@@ -7,7 +7,8 @@
 // Each row shows the machine's photo thumbnail (backend #80), uploaded in the machine detail.
 import { Plus } from 'lucide-react'
 import { ApiError } from '../../api/client.ts'
-import { machinesApi } from '../../api/resources.ts'
+import { isStale, staleError } from '../form-error.ts'
+import { machinesApi, withVersion } from '../../api/resources.ts'
 import type { Machine } from '../../api/resources.ts'
 import { Button } from '../../components/ui/button.tsx'
 import { FilterBar } from '../../components/ui/filter-bar.tsx'
@@ -106,11 +107,12 @@ export function MachineSheet({ machine, close, done }: { machine?: Machine; clos
       const problems = validateMachine(values, mode)
       if (Object.keys(problems).length) form.fail(problems)
       try {
-        if (machine) await machinesApi.update(machine.id, updateMachineBody(values))
+        if (machine) await machinesApi.update(machine.id, withVersion(updateMachineBody(values), machine.version))
         else await machinesApi.create(createMachineBody(values))
       } catch (error) {
         // Editing a machine that is gone (404) or changed meanwhile (409): reload behind the sheet, as for slots and status.
         if (editing && error instanceof ApiError && (error.status === 404 || error.status === 409)) done()
+        if (isStale(error)) throw staleError(error)
         throw describeSaveError(error, mode)
       }
       done()

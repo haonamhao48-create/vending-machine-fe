@@ -70,11 +70,17 @@ export const usersApi = {
   resetPassword: (userId: string, method: S['AdminPasswordResetRequest']['method']) => api.post<S['AdminPasswordResetResponse']>(`/users/${id(userId)}/reset-password`, { method }),
 }
 
+/** BE #166 (B8): adds the `version` last read to an edit body when the screen has it (none: the server does not check). */
+export function withVersion<T extends object>(body: T, version: number | null | undefined): T & { version?: number } {
+  return typeof version === 'number' ? { ...body, version } : body
+}
+
 export const productsApi = {
   list: (query: Query<'listProducts'>, signal?: AbortSignal) => list<Product>('/products', query, signal),
   create: (body: CreateProductRequestV) => api.post<Product>('/products', body),
   update: (productId: string, body: S['UpdateProductRequest']) => api.put<Product>(`/products/${id(productId)}`, body),
-  setStatus: (productId: string, status: S['UpdateProductStatusRequest']['status']) => api.patch<Product>(`/products/${id(productId)}/status`, { status }),
+  /** BE #166: `version` last read (stale → 409 STALE_VERSION); left out, no check. */
+  setStatus: (productId: string, status: S['UpdateProductStatusRequest']['status'], version?: number | null) => api.patch<Product>(`/products/${id(productId)}/status`, withVersion({ status }, version)),
   /** ADMIN (backend #80): multipart part `file`, JPEG/PNG ≤ 10 MB; answers the product with imageUrl/thumbnailUrl. */
   uploadImage: (productId: string, file: File | Blob) => request<Product>('PUT', `/products/${id(productId)}/image`, { body: filePart(file), timeoutMs: UPLOAD_TIMEOUT_MS }),
   /** ADMIN: removes the uploaded image (idempotent); the legacy imageUrl text shows again. */
@@ -86,7 +92,7 @@ export const machinesApi = {
   get: (machineId: string, signal?: AbortSignal) => api.get<Machine>(`/machines/${id(machineId)}`, undefined, signal),
   create: (body: S['CreateMachineRequest']) => api.post<Machine>('/machines', body),
   update: (machineId: string, body: S['UpdateMachineRequest']) => api.put<Machine>(`/machines/${id(machineId)}`, body),
-  setStatus: (machineId: string, status: S['UpdateMachineStatusRequest']['status']) => api.patch<Machine>(`/machines/${id(machineId)}/status`, { status }),
+  setStatus: (machineId: string, status: S['UpdateMachineStatusRequest']['status'], version?: number | null) => api.patch<Machine>(`/machines/${id(machineId)}/status`, withVersion({ status }, version)),
   /**
    * MACHINE_REPORT_LINK_MANAGE (ADMIN, backend #74): a new public report token; the old QR stops working at once (404).
    * Answers the new form URL; 409 REPORT_LINK_NOT_CONFIGURED when the server has no PUBLIC_REPORT_BASE_URL.
@@ -104,7 +110,7 @@ export const slotsApi = {
   update: (machineId: string, slotId: string, body: UpdateSlotWithStock) => api.put<Slot>(`/machines/${id(machineId)}/slots/${id(slotId)}`, body),
   /** Đợt 2: every slot of the machine with its counts, head, gates, effective threshold and refill suggestion, in one call. */
   stockMap: (machineId: string, signal?: AbortSignal) => api.get<StockMap>(`/machines/${id(machineId)}/stock-map`, undefined, signal),
-  setStatus: (machineId: string, slotId: string, status: S['UpdateMachineSlotStatusRequest']['status']) => api.patch<Slot>(`/machines/${id(machineId)}/slots/${id(slotId)}/status`, { status }),
+  setStatus: (machineId: string, slotId: string, status: S['UpdateMachineSlotStatusRequest']['status'], version?: number | null) => api.patch<Slot>(`/machines/${id(machineId)}/slots/${id(slotId)}/status`, withVersion({ status }, version)),
   summary: (machineId: string, slotId: string, signal?: AbortSignal) => api.get<InventorySummary>(`/machines/${id(machineId)}/slots/${id(slotId)}/inventory/summary`, undefined, signal),
 }
 
@@ -131,7 +137,7 @@ export const batchesApi = {
   list: (query: Query<'listProductBatches'>, signal?: AbortSignal) => list<Batch>('/product-batches', query, signal),
   create: (body: CreateProductBatchRequestV) => api.post<Batch>('/product-batches', body),
   /** Issue #114: sell the batch again after "Kiểm tra lô" or the automatic stop; `note` (why, 1–500 characters) is required and audited. */
-  unblockSale: (batchId: string, note: string) => api.post<Batch>(`/product-batches/${id(batchId)}/unblock-sale`, { note }),
+  unblockSale: (batchId: string, note: string, version?: number | null) => api.post<Batch>(`/product-batches/${id(batchId)}/unblock-sale`, withVersion({ note }, version)),
 }
 
 export const inventoryApi = {

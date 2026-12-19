@@ -13,7 +13,8 @@
 import { useEffect, useState } from 'react'
 import { Banknote, ImageOff } from 'lucide-react'
 import { ApiError } from '../../api/client.ts'
-import { customerReportsApi } from '../../api/resources.ts'
+import { isStale, staleError } from '../form-error.ts'
+import { customerReportsApi, withVersion } from '../../api/resources.ts'
 import { safeMediaUrl } from '../../lib/media-url.ts'
 import type { CheckBatchResult, CustomerReportDetail, ReportDecisionBody } from '../../api/resources.ts'
 import { Button } from '../../components/ui/button.tsx'
@@ -136,9 +137,10 @@ function DecisionDialog({ kind, report, close, done }: { kind: 'resolve' | 'reje
     onSubmit={async () => {
       const errors = validateDecision(form.values, options)
       if (Object.keys(errors).length) throw new ValidationError(errors)
-      const body = decisionBody(form.values)
+      const body = withVersion(decisionBody(form.values), report.version)
       try { await (kind === 'resolve' ? customerReportsApi.resolve(report.id ?? '', body as ReportDecisionBody) : customerReportsApi.reject(report.id ?? '', body as Parameters<typeof customerReportsApi.reject>[1])) } catch (error) {
         if (error instanceof ApiError && error.status === 409) done()
+        if (isStale(error)) throw staleError(error)
         throw reportActionError(error, form.values.resolution)
       }
       done()
@@ -169,8 +171,9 @@ function ConfirmRefundDialog({ report, close, done }: { report: CustomerReportDe
     onSubmit={async () => {
       const errors = validateConfirmRefund(form.values)
       if (Object.keys(errors).length) throw new ValidationError(errors)
-      try { await customerReportsApi.confirmRefund(report.id ?? '', confirmRefundBody(form.values)) } catch (error) {
+      try { await customerReportsApi.confirmRefund(report.id ?? '', withVersion(confirmRefundBody(form.values), report.version)) } catch (error) {
         if (error instanceof ApiError && error.status === 409) done()
+        if (isStale(error)) throw staleError(error)
         throw reportActionError(error)
       }
       done()
@@ -197,8 +200,9 @@ function CheckBatchDialog({ report, close, done }: { report: CustomerReportDetai
     onSubmit={async () => {
       const reason = form.values.reason.trim()
       if (!reason) throw new ValidationError({ reason: 'Nhập lý do tạm ngừng bán.' })
-      try { done(await customerReportsApi.checkBatch(report.id ?? '', { reason })) } catch (error) {
+      try { done(await customerReportsApi.checkBatch(report.id ?? '', withVersion({ reason }, report.version))) } catch (error) {
         if (error instanceof ApiError && error.status === 409) done()
+        if (isStale(error)) throw staleError(error)
         throw reportActionError(error)
       }
     }}>

@@ -21,7 +21,8 @@ import { CircleCheck, CircleDashed, CircleX, Copy, KeyRound, Pencil, Plus, Power
 import QRCode from 'qrcode'
 import { toast } from 'sonner'
 import { ApiError } from '../../api/client.ts'
-import { kioskCredentialsApi, machinesApi, slotsApi } from '../../api/resources.ts'
+import { isStale, staleError } from '../form-error.ts'
+import { kioskCredentialsApi, machinesApi, slotsApi, withVersion } from '../../api/resources.ts'
 import type { KioskCredential, Machine, Slot } from '../../api/resources.ts'
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from '../../components/ui/alert-dialog.tsx'
 import { Button } from '../../components/ui/button.tsx'
@@ -277,8 +278,9 @@ function MachineStatusConfirm({ machine, target, missing, close, done }: { machi
       </div>}
     </div>}
     onConfirm={async () => {
-      try { await machinesApi.setStatus(machine.id, target) } catch (error) {
+      try { await machinesApi.setStatus(machine.id, target, machine.version) } catch (error) {
         if (error instanceof ApiError && (error.status === 404 || error.status === 409)) done()
+        if (isStale(error)) throw staleError(error)
         throw describeStatusError(error)
       }
       done()
@@ -383,10 +385,11 @@ function SlotSheet({ machineId, slot, close, done }: { machineId: string; slot?:
       const problems = validateSlot(values, mode)
       if (Object.keys(problems).length) form.fail(problems)
       try {
-        if (slot) await slotsApi.update(machineId, slot.id, updateSlotBody(values))
+        if (slot) await slotsApi.update(machineId, slot.id, withVersion(updateSlotBody(values), slot.version))
         else await slotsApi.create(machineId, createSlotBody(values))
       } catch (error) {
         if (error instanceof ApiError && error.status === 404) done()
+        if (isStale(error)) { done(); throw staleError(error) }
         throw describeSlotError(error, mode)
       }
       done()
@@ -414,8 +417,9 @@ function SlotStatusSheet({ machineId, slot, close, done }: { machineId: string; 
     successDescription={`Ngăn ${slot.slotCode} chuyển sang ${statusMeta('slot', status).label}.`}
     description={<>Hiện tại: {statusMeta('slot', slot.status).label}. Không xóa ngăn; lịch sử hộp và đơn hàng được giữ nguyên.</>}
     onSubmit={async () => {
-      try { await slotsApi.setStatus(machineId, slot.id, status) } catch (error) {
+      try { await slotsApi.setStatus(machineId, slot.id, status, slot.version) } catch (error) {
         if (error instanceof ApiError && (error.status === 404 || error.status === 409)) done()
+        if (isStale(error)) throw staleError(error)
         throw describeSlotStatusError(error)
       }
       done()

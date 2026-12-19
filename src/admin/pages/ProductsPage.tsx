@@ -7,7 +7,8 @@
 import { useState } from 'react'
 import { CirclePause, CirclePlay, PackagePlus, Pencil } from 'lucide-react'
 import { ApiError } from '../../api/client.ts'
-import { productsApi } from '../../api/resources.ts'
+import { isStale, staleError } from '../form-error.ts'
+import { productsApi, withVersion } from '../../api/resources.ts'
 import type { Product } from '../../api/resources.ts'
 import { toast } from 'sonner'
 import { Button } from '../../components/ui/button.tsx'
@@ -145,9 +146,12 @@ function ProductSheet({ product, close, done }: { product?: Product; close: () =
       if (Object.keys(problems).length) { setPriceTouched(true); form.fail(problems) }
       try {
         // The legacy URL field is hidden while an image is uploaded; PUT replaces, so it goes as null then.
-        if (product) await productsApi.update(product.id, updateProductBody(sent))
+        if (product) await productsApi.update(product.id, withVersion(updateProductBody(sent), product.version))
         else created = await productsApi.create(createProductBody(sent))
-      } catch (error) { throw describeSaveError(error, mode) }
+      } catch (error) {
+        if (isStale(error)) { done(); throw staleError(error) }
+        throw describeSaveError(error, mode)
+      }
       if (created && file) {
         // The product exists now: a failed upload must not keep the form open (sending again would repeat the SKU).
         try { await productsApi.uploadImage(created.id, file) } catch (error) {
@@ -191,10 +195,10 @@ function StatusConfirm({ product, close, done }: { product: Product; close: () =
       ? <>Sản phẩm <strong className="font-medium text-foreground">{product.sku}</strong> sẽ không hiện trên kiosk và không tạo lô hay nạp hộp mới được. Hộp đã nạp vẫn ở trong ngăn; lịch sử lô, tồn kho và đơn hàng được giữ nguyên. Có thể mở bán lại bất cứ lúc nào.</>
       : <>Sản phẩm <strong className="font-medium text-foreground">{product.sku}</strong> sẽ bán lại được trên kiosk với giá hiện tại {formatPrice(product.price)}, và được dùng để tạo lô, nạp hộp mới.</>}
     onConfirm={async () => {
-      try { await productsApi.setStatus(product.id, action.next) } catch (error) {
+      try { await productsApi.setStatus(product.id, action.next, product.version) } catch (error) {
         // The product changed or disappeared meanwhile: refresh the list behind the dialog.
         if (error instanceof ApiError && (error.status === 404 || error.status === 409)) done()
-        throw error
+        throw staleError(error)
       }
       done()
     }} />
