@@ -6,6 +6,7 @@
 // skips its bowls); ADMIN sells it again with "Mở bán lại" and a reason (POST /product-batches/{id}/unblock-sale, issue #114).
 import { PackagePlus } from 'lucide-react'
 import { ApiError } from '../../api/client.ts'
+import { staleError } from '../form-error.ts'
 import { batchesApi } from '../../api/resources.ts'
 import type { Batch } from '../../api/resources.ts'
 import { Button } from '../../components/ui/button.tsx'
@@ -104,7 +105,7 @@ function UnblockDialog({ batch, close, done }: { batch: Batch; close: () => void
       const text = note.trim()
       if (!text) form.fail({ note: 'Nhập lý do mở bán lại, ví dụ “Đã kiểm tra, lô bình thường”.' })
       if (text.length > UNBLOCK_NOTE_MAX) form.fail({ note: `Tối đa ${UNBLOCK_NOTE_MAX} ký tự.` })
-      try { await batchesApi.unblockSale(batch.id!, text) } finally { done() }
+      try { await batchesApi.unblockSale(batch.id!, text, batch.version) } catch (error) { throw staleError(error) } finally { done() }
     }}>
     <p className="mb-3 text-sm text-muted-foreground">Kiosk sẽ bán lại các hộp còn trong máy của lô này. Chỉ mở khi đã kiểm tra lô và đã rút hết hộp hư ra khỏi máy. Lý do được lưu vào nhật ký thao tác.</p>
     {batch.saleBlockReason && <p className="mb-3 text-sm">Lý do đang ngừng bán: <span className="text-muted-foreground">{batch.saleBlockReason}</span></p>}

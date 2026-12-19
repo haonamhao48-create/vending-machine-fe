@@ -102,12 +102,13 @@ export const PASSWORD_TOO_LONG = `Mật khẩu quá dài (tối đa ${LIMITS.pas
  * The password must have at least `passwordMinDefault` code points (PASSWORD_MIN_LENGTH, default 12) and at most
  * 72 UTF-8 bytes (BCrypt). A server configured differently still answers with a 400, worded by `describeCreateError`.
  */
-/** N12b: a phone number is digits (9 to 15), may start with + and be grouped by spaces, dots or dashes. */
-export const PHONE_INVALID = 'Số điện thoại chưa đúng, ví dụ 0901234567 hoặc +84 901 234 567.'
+/**
+ * BE #160 (BE-8): a Vietnamese number, as the backend checks it: spaces, dots and dashes removed, then 0 or +84 and 9–10
+ * digits.
+ */
+export const PHONE_INVALID = 'Số điện thoại Việt Nam chưa đúng: bắt đầu bằng 0 hoặc +84, sau đó 9–10 chữ số, ví dụ 0901234567 hoặc +84 901 234 567.'
 export function isPhone(phone: string): boolean {
-  if (!/^\+?[\d\s.-]+$/.test(phone)) return false
-  const digits = phone.replace(/\D/g, '').length
-  return digits >= 9 && digits <= 15
+  return /^(0|\+84)\d{9,10}$/.test(phone.replace(/[\s.-]/g, ''))
 }
 
 export function validateCreateUser(values: CreateUserValues): Record<string, string> {

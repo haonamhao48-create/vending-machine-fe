@@ -11,7 +11,7 @@
 // current backend accepts. Admin: confirm-refund (the refund recorded from the report), reject (SPAM, DUPLICATE) with a note,
 // check-batch (batch off sale + a work order per machine holding its bowls); 2 SPOILED_FRUIT reports of one batch in
 // 24 hours stop the batch by themselves.
-import { conflict, created, fixedPage, Form, MockHttpError, notFound, ok } from './http.ts'
+import { bumpVersion, checkOptionalVersion, conflict, created, fixedPage, Form, MockHttpError, notFound, ok } from './http.ts'
 import type { Reply } from './http.ts'
 import type { HandlerContext, Route } from './handlers.ts'
 import { permissionsOfUser } from './handlers.ts'
@@ -39,6 +39,8 @@ export interface MockUploadedFile { name: string; type: string; size: number; by
 /** `legacy`: a row not moved to blob storage (no signed URLs, read through the photo endpoint), as before backend #80. */
 export interface MockReportPhoto { id: string; contentType: 'image/jpeg' | 'image/png'; sizeBytes: number; bytes: Uint8Array; legacy?: boolean }
 export interface MockCustomerReport {
+  /** BE #166: bumped by every review / decision; optional so stored mock data from before stays valid. */
+  version?: number
   id: string; code: string; machineId: string; type: ReportType; status: ReportStatus; verdict: ReportVerdict
   description: string | null; orderCodeInput: string | null; orderId: string | null; batchCode: string | null
   contactName: string | null; contactPhone: string | null; contactEmail: string | null
@@ -554,7 +556,7 @@ function summaryView(store: MockStore, report: MockCustomerReport): Omit<S['Cust
   return {
     id: report.id, code: report.code, type: report.type, status: report.status, verdict: report.verdict, machineId: report.machineId, machineCode: machine?.code,
     orderCode: order?.orderCode ?? report.orderCodeInput ?? undefined, orderId: order?.id, contact: contactView(report, false), workOrder: workOrderRef(store, report),
-    resolution: report.resolution ?? undefined, createdAt: report.createdAt, resolvedAt: report.resolvedAt ?? undefined, version: 0,
+    resolution: report.resolution ?? undefined, createdAt: report.createdAt, resolvedAt: report.resolvedAt ?? undefined, version: report.version ?? 0,
   }
 }
 
@@ -575,13 +577,15 @@ function reasonOfReport(report: MockCustomerReport, order: MockOrder): Reason {
 }
 
 function confirmRefund(ctx: HandlerContext): Reply {
-  const form = new Form(ctx.body, ['transferReference', 'note'])
+  const form = new Form(ctx.body, ['transferReference', 'note', 'version'])
   const transferReference = form.text('transferReference', 64)
   if (transferReference && !/^[A-Za-z0-9._/-]{4,64}$/.test(transferReference)) form.reject('transferReference', 'must match "^[A-Za-z0-9._/-]{4,64}$"')
   const note = form.optionalText('note', 500)
   form.done()
   const report = findReport(ctx)
+  checkOptionalVersion(ctx.body, report, `report ${report.code}`)
   if (!OPEN.includes(report.status)) throw conflict('REPORT_ALREADY_CLOSED: the report is already closed')
+  bumpVersion(report)
   const order = ctx.store.orders.find(candidate => candidate.id === report.orderId)
   if (!order) throw conflict('REPORT_HAS_NO_ORDER: the report is not linked to an order')
   const payment = payingPaymentOf(ctx.store, order.id)
@@ -595,10 +599,11 @@ function confirmRefund(ctx: HandlerContext): Reply {
 /** ĐX-7 "Kiểm tra lô": the batch off sale, one INCIDENT work order per machine still holding its bowls. */
 function checkBatch(ctx: HandlerContext): Reply {
   const { store, now } = ctx
-  const form = new Form(ctx.body, ['reason'])
+  const form = new Form(ctx.body, ['reason', 'version'])
   const reason = form.text('reason', 255)
   form.done()
   const report = findReport(ctx)
+  checkOptionalVersion(ctx.body, report, `report ${report.code}`)
   const batch = report.batchCode ? store.batches.find(candidate => candidate.batchCode === report.batchCode) : undefined
   if (!batch) throw conflict('REPORT_HAS_NO_BATCH: the report has no batch to check')
   if (batch.saleBlocked) throw conflict('BATCH_ALREADY_BLOCKED: the batch is already off sale')
@@ -625,7 +630,7 @@ export function detailView(ctx: HandlerContext, report: MockCustomerReport): Cus
   const batch = report.batchCode ? store.batches.find(candidate => candidate.batchCode === report.batchCode) : undefined
   const resolver = store.users.find(user => user.id === report.resolvedById)
   return {
-    version: 0,
+    version: report.version ?? 0,
     id: report.id, code: report.code, type: wireType(report.type), status: report.status, verdict: report.verdict, machineId: report.machineId, machineCode: machine?.code, machineName: machine?.name,
     description: report.description ?? undefined, orderCodeInput: report.orderCodeInput ?? undefined,
     order: order ? { id: order.id, orderCode: order.orderCode, status: order.status } : undefined,
@@ -694,7 +699,7 @@ function photo(ctx: HandlerContext): Reply {
 }
 
 function decide(ctx: HandlerContext, allowed: readonly ReportResolution[], status: 'RESOLVED' | 'REJECTED'): Reply {
-  const form = new Form(ctx.body, ['resolution', 'note'])
+  const form = new Form(ctx.body, ['resolution', 'note', 'version'])
   const value = (ctx.body as Record<string, unknown>).resolution
   if (!(RESOLVE as readonly unknown[]).concat(REJECT).includes(value)) form.reject('resolution', `Must be one of: ${[...RESOLVE, ...REJECT].join(', ')}`)
   else if (!allowed.includes(value as ReportResolution)) form.reject('resolution', `Must be one of: ${allowed.join(', ')}`)
@@ -702,12 +707,14 @@ function decide(ctx: HandlerContext, allowed: readonly ReportResolution[], statu
   if (status === 'REJECTED' && note === null) form.reject('note', 'note is required to reject a report')
   form.done()
   const report = findReport(ctx)
+  checkOptionalVersion(ctx.body, report, `report ${report.code}`)
   if (!OPEN.includes(report.status)) throw conflict('REPORT_ALREADY_CLOSED: the report is already closed')
   // Issue #134 (X6c): a failed, paid, unrefunded order (bowl not handed over) closes only by recording the refund.
   const order = report.orderId ? ctx.store.orders.find(candidate => candidate.id === report.orderId) : undefined
   if (status === 'RESOLVED' && order?.status === 'DISPENSE_FAILED' && !order.deliveredManually
     && ctx.store.payments.some(payment => payment.orderId === order.id && payment.status === 'SUCCESS'))
     throw conflict(`REFUND_REQUIRED: the order failed to dispense and is paid; record the refund (POST /customer-reports/${report.id}/confirm-refund) to close the report`)
+  bumpVersion(report)
   Object.assign(report, { status, resolution: value as ReportResolution, resolutionNote: note, resolvedById: ctx.user!.id, resolvedAt: iso(ctx.now), updatedAt: iso(ctx.now) })
   syncLinked(ctx.store, report)
   return ok(detailView(ctx, report))
@@ -727,6 +734,7 @@ export const customerReportRoutes: Route[] = [
     const report = findReport(ctx)
     if (!OPEN.includes(report.status)) throw conflict('REPORT_ALREADY_CLOSED: the report is already closed')
     if (report.status !== 'NEW') throw conflict('REPORT_NOT_NEW: only a NEW report can be taken into review')
+    bumpVersion(report)
     Object.assign(report, { status: 'IN_REVIEW', updatedAt: iso(ctx.now) })
     syncLinked(ctx.store, report)
     return ok(detailView(ctx, report))

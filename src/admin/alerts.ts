@@ -227,7 +227,7 @@ export function isConflict(error: unknown): boolean {
 
 export interface HandlingStep { key: 'triggered' | 'acknowledged' | 'resolved'; label: string; at: string; by?: string; note?: string }
 
-/** acknowledgedBy / resolvedBy: the user's email, or "system" when the condition cleared by itself. */
+/** acknowledgedBy / resolvedBy: the user's email, or "system" when the condition cleared by itself. BE #162 adds the full name, shown first. */
 export function actorText(actor: string | null | undefined): string {
   const value = actor?.trim()
   if (!value) return 'Không rõ người thực hiện'
@@ -243,9 +243,9 @@ export function resolutionNoteText(note: string | null | undefined): string | un
 /** Steps of an alert in order: raised, acknowledged (who, when), closed (who, when, note). Absent steps are left out. */
 export function handlingSteps(alert: Alert): HandlingStep[] {
   const steps: HandlingStep[] = [{ key: 'triggered', label: 'Phát sinh', at: formatDateTime(alert.triggeredAt) }]
-  if (alert.acknowledgedAt) steps.push({ key: 'acknowledged', label: 'Xác nhận', at: formatDateTime(alert.acknowledgedAt), by: actorText(alert.acknowledgedBy) })
+  if (alert.acknowledgedAt) steps.push({ key: 'acknowledged', label: 'Xác nhận', at: formatDateTime(alert.acknowledgedAt), by: actorText(alert.acknowledgedByName || alert.acknowledgedBy) })
   if (alert.status === 'RESOLVED' || alert.resolvedAt) {
-    steps.push({ key: 'resolved', label: 'Đóng', at: formatDateTime(alert.resolvedAt), by: actorText(alert.resolvedBy), note: resolutionNoteText(alert.resolutionNote) })
+    steps.push({ key: 'resolved', label: 'Đóng', at: formatDateTime(alert.resolvedAt), by: actorText(alert.resolvedByName || alert.resolvedBy), note: resolutionNoteText(alert.resolutionNote) })
   }
   return steps
 }

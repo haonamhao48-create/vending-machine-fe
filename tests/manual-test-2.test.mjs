@@ -41,7 +41,7 @@ test('N9: plans that are on come before switched-off ones, keeping the backend o
 
 test('N12b: a phone number must look like one', () => {
   for (const phone of ['0901234567', '+84 901 234 567', '090-123-4567', '0901.234.567']) assert.ok(isPhone(phone), phone)
-  for (const phone of ['12', 'abc', '0901x', '+', '1234567890123456']) assert.ok(!isPhone(phone), phone)
+  for (const phone of ['12', 'abc', '0901x', '+', '1234567890123456', '84901234567', '+1 202 555 0100', '09012345']) assert.ok(!isPhone(phone), phone)
   assert.equal(validateCreateUser({ email: 'a@b.vn', password: 'mat-khau-du-dai', fullName: 'A', phone: '12' }).phone, PHONE_INVALID)
   assert.equal(validateUpdateUser({ fullName: 'A', phone: '' }).phone, undefined, 'phone stays optional')
 })

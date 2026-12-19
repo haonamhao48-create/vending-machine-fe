@@ -46,6 +46,14 @@ export function describeFormFailure(error: unknown, fields?: readonly string[]):
   return { message: error instanceof Error ? error.message : 'Đã xảy ra lỗi. Vui lòng thử lại.' }
 }
 
+/** BE #166 (B8): what an edit of something changed meanwhile says (the screen reloads it behind the dialog). */
+export const STALE_TEXT_VI = 'Dữ liệu vừa được người khác thay đổi. Màn hình đã tải lại; xem nội dung mới nhất rồi thao tác lại.'
+export const isStale = (error: unknown) => error instanceof ApiError && error.status === 409 && errorCodeOf(error) === 'STALE_VERSION'
+/** A 409 STALE_VERSION becomes that Vietnamese line; any other error is returned as it is. */
+export function staleError(error: unknown): unknown {
+  return isStale(error) ? new ApiError(409, STALE_TEXT_VI, (error as ApiError).fieldErrors) : error
+}
+
 /** Code of a business error of the backend: the B5 `code` field, else the `CODE: message` prefix (e.g. STALE_VERSION). */
 export function errorCode(error: unknown): string | undefined {
   return errorCodeOf(error)
