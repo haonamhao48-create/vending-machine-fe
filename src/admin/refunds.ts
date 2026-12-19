@@ -7,7 +7,7 @@
 // tiền"). REFUND_READ to read, PAYMENT_REFUND to record: ADMIN only, never STAFF. from/to are Vietnam calendar days.
 import { ApiError } from '../api/client.ts'
 import type {
-  OrderDetail, OrderRefund, RefundBody, RefundCandidate, RefundCandidateQuery, RefundCandidateType, RefundListQuery, RefundReason, RefundSummary,
+  OrderDetail, OrderRefund, Page, RefundBody, RefundCandidate, RefundCandidateQuery, RefundCandidateType, RefundListQuery, RefundReason, RefundSummary,
   RefundSummaryQuery, ReportBankAccount,
 } from '../api/resources.ts'
 import { formatDateTime } from '../lib/format.ts'
@@ -126,6 +126,26 @@ export function focusCandidate<T extends { paymentId?: string }>(rows: T[] | und
 /** GET /refunds/candidates: only contract parameters, absent when not in effect (no sort: oldest waiting first). */
 export function candidateQuery(filters: RefundFilters, size: number): RefundCandidateQuery {
   return { page: filters.page, size, type: filters.type || undefined, machineId: filters.machineId || undefined, from: filters.from || undefined, to: filters.to || undefined }
+}
+/**
+ * "Cần hoàn tiền" newest payment first. GET /refunds/candidates has no sort parameter and answers oldest first, so page p
+ * of the screen is read from the end: one tiny request for the total, then the backend pages (100 rows) holding it.
+ */
+export async function newestFirstCandidates(
+  fetchPage: (query: RefundCandidateQuery) => Promise<Page<RefundCandidate>>, query: RefundCandidateQuery,
+): Promise<Page<RefundCandidate>> {
+  const size = query.size ?? 20, page = query.page ?? 0, chunk = 100
+  const total = (await fetchPage({ ...query, page: 0, size: 1 })).totalElements
+  const totalPages = Math.ceil(total / size)
+  const hi = total - 1 - page * size
+  if (hi < 0) return { content: [], page, size, totalElements: total, totalPages }
+  const lo = Math.max(0, hi - size + 1)
+  const rows: RefundCandidate[] = []
+  for (let part = Math.floor(lo / chunk); part <= Math.floor(hi / chunk); part++) {
+    const { content } = await fetchPage({ ...query, page: part, size: chunk })
+    content.forEach((row, index) => { const at = part * chunk + index; if (at >= lo && at <= hi) rows.push(row) })
+  }
+  return { content: rows.reverse(), page, size, totalElements: total, totalPages }
 }
 /** GET /refunds (no sort: newest refund first). */
 export function refundListQuery(filters: RefundFilters, size: number): RefundListQuery {
