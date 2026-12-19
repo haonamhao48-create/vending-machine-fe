@@ -16,7 +16,7 @@ import type { LoadRoom } from './inventory-load.ts'
 import { LOAD_MAX_PER_REQUEST, QUANTITY_INVALID, fitConflictText, loadMax, parseBoxCount, quantityProblem } from './inventory-load.ts'
 import type { FitConflict } from './inventory-load.ts'
 import { REASON_LABELS } from './maintenance-commands.ts'
-import { TICKETS_PATH, TICKET_LIMITS, hasRestockLines } from './tickets.ts'
+import { TICKETS_PATH, TICKET_LIMITS, evidenceText, hasRestockLines, headNotReadyText } from './tickets.ts'
 import { taskErrorText } from './work-order-tasks.ts'
 
 const count = new Intl.NumberFormat('vi-VN')
@@ -321,7 +321,8 @@ export function describeCompleteError(error: unknown, rows: readonly ReconcileRo
   }
   if (code === 'REFILL_GATE_OPEN' || code === 'COLUMN_OPEN') return { error: new ApiError(409, 'Còn ngăn đang mở cổng. Quay lại bước “Thao tác ngăn”, đóng hết cổng rồi check-out.'), stale: true }
   if (code === 'TASKS_INCOMPLETE') return { error: new ApiError(409, taskErrorText('TASKS_INCOMPLETE')), stale: true }
-  if (code === 'HEAD_NOT_READY') return { error: new ApiError(409, 'Còn ngăn chưa có hộp ở vị trí bán. Quay lại bước “Thao tác ngăn”, đóng ngăn dưới trước, nạp hàng nếu cần rồi bấm “Đóng tất cả”: hộp tự nằm ở vị trí bán, rồi hoàn tất.'), stale: true }
+  if (code === 'EVIDENCE_INCOMPLETE') return { error: new ApiError(409, evidenceText(error)), stale: false }
+  if (code === 'HEAD_NOT_READY') return { error: new ApiError(409, headNotReadyText(error, 'Còn ngăn chưa có hộp ở vị trí bán. Quay lại bước “Thao tác ngăn”, đóng ngăn dưới trước, nạp hàng nếu cần rồi bấm “Đóng tất cả”: hộp tự nằm ở vị trí bán, rồi hoàn tất.')), stale: true }
   if (code === 'MACHINE_COMMAND_IN_PROGRESS') return { error: new ApiError(409, 'Còn lệnh bảo trì chưa xong hoặc chờ đối soát. Chờ lệnh xong (hoặc đối soát ở thẻ Bảo trì của máy) rồi hoàn tất.'), stale: true }
   if (error.status === 409) return { error: new ApiError(409, RESTOCK_STALE), stale: true }
   if (error.status === 404 || error.status === 403) return { error: new ApiError(error.status, RESTOCK_NOT_ASSIGNEE), stale: true }

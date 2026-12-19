@@ -4,8 +4,8 @@
 // - Fill: Mở ngăn trên → put bowls in → Đóng ngăn trên, with the bowls loaded per batch (restock line).
 // - Out (expired, damaged, empty the column): Mở tất cả → take bowls out → Đóng tất cả, with the count and the reason;
 //   the bowls taken are written REMOVED from the head of the column.
-// - Stuck bowl of a paid order: Mở ngăn dưới → take it → Đóng ngăn dưới, then "Giao tay cho khách" (pick the failed
-//   order: bowl SOLD, order COMPLETED "Đã giao tay") or "Bỏ đi" (bowl REMOVED, the order waits for its refund).
+// - Stuck bowl of a paid order: Mở ngăn dưới → Đóng ngăn dưới, then "Bỏ hộp đi" (removedCount 1: bowl REMOVED) or "Đưa
+//   lại vị trí bán" (removedCount 0, BE #168: bowl AVAILABLE again); the order waits for its refund either way.
 // No command closes a gate by itself; while a gate of the machine is open it does not sell and the work order cannot be
 // checked out. Closing is always allowed (safety). Pure and unit-tested (tests/slot-control.test.mjs).
 import { ApiError } from '../api/client.ts'
@@ -183,6 +183,8 @@ export function gateCommandBody(operation: GateOperation, context: GateContext, 
     const note = close.values.note.trim()
     if (close.values.outcome === 'HANDED') body.handedToCustomer = { orderId: close.values.orderId }
     else if (close.values.outcome === 'REMOVED') Object.assign(body, { removedCount: 1, reason: 'DISPENSE_FAILED' })
+    // BE #168 (JAM-1): 0 puts the stuck bowl back for sale; without a count the gate only closes and the bowl stays stuck.
+    else if (close.values.outcome === 'NONE') body.removedCount = 0
     if (note) body.note = note
   }
   return body
