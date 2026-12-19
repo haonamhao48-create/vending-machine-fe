@@ -457,10 +457,10 @@ export function CreateTicketSheet({ initial = NEW_TICKET, alertId, close, create
       <DateTimeFields label="Thời hạn (không bắt buộc)" value={values.dueAt} min={localMinute(now)} error={errors.dueAt} defaultTime="17:00"
         className="col-span-full mb-4" onChange={form.set('dueAt')} />
     </div>
-    {values.machineId && <TaskRows machineId={values.machineId} tasks={tasks} setTasks={setTasks} workOrderType={values.type} />}
     <ChecklistEditor items={checklist} errors={errors as Record<string, string>} legend="Danh sách kiểm tra"
       help="Không bắt buộc. Các mục nhân viên phải làm và đánh dấu tại máy. Mục “Bắt buộc” phải được đánh dấu và mục “Cần ảnh” phải có ảnh trước khi check-out. Để trống nếu không cần."
       onChange={(items, row) => { setChecklist(items); if (row) form.setErrors(previous => ({ ...previous, [row]: '' })) }} />
+    {values.machineId && <TaskRows machineId={values.machineId} tasks={tasks} setTasks={setTasks} workOrderType={values.type} />}
   </FormSheet>
 }
 
