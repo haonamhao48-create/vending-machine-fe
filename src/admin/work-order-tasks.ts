@@ -114,8 +114,8 @@ export interface CommandScope {
   noteRequired: boolean
 }
 
-/** X7: why the upper gate stays shut in a jammed-bowl task. */
-export const JAM_UPPER_LOCKED = 'Việc rút hộp kẹt chỉ dùng cổng dưới: bấm “Mở ngăn dưới”. Cổng trên chỉ mở khi phiếu có việc nạp hoặc lấy hộp ra ở ngăn này.'
+/** ko, 19/12/2026 (replaces X7): a column with an OPEN task of the work order gets all 6 gate buttons, whatever the task. */
+export const GATE_OPEN_OPERATIONS: readonly MaintenanceOperation[] = ['OPEN_LOWER', 'OPEN_UPPER', 'OPEN_ALL']
 
 /**
  * Scope of `operation` on `slotId` under the work order. Legacy work orders allow everything (free reason). Otherwise
@@ -136,18 +136,17 @@ export function commandScope(workOrder: Pick<WorkOrder, 'type' | 'legacyColumnSc
   }
   const open = tasksOfSlot(tasks, slotId).filter(task => task.status === 'OPEN')
   const names = [operation, ...(GATE_AS_LEGACY[operation] ?? [])]
-  // X7 (decided 2026-12-15): a jammed bowl comes out through the lower gate only, so a REMOVE_JAMMED task does not open
-  // the upper gate ("Mở ngăn trên", "Mở tất cả"); another task of the column (or a restock line) still may.
-  const upper = operation === 'OPEN_UPPER' || operation === 'OPEN_ALL' || operation === 'OPEN_REFILL' || operation === 'EMPTY_COLUMN'
-  const fit = open.filter(task => !(upper && task.type === 'REMOVE_JAMMED') && names.some(name => task.allowedOperations?.includes(name as never)))
-  const preferred = fit.find(task => task.type !== 'REMOVE_DAMAGED') ?? fit[0]
+  const fit = open.filter(task => names.some(name => task.allowedOperations?.includes(name as never)))
+  // ko, 19/12/2026: every work order with column tasks opens any gate of a column that has an OPEN task (the 6 buttons),
+  // under the task that lists the gate, else the column's first task (non-damaged first). Replaces X7 (jam: lower only).
+  const gate = GATE_OPEN_OPERATIONS.includes(operation) ? open : []
+  const preferred = fit.find(task => task.type !== 'REMOVE_DAMAGED') ?? fit[0] ?? gate.find(task => task.type !== 'REMOVE_DAMAGED') ?? gate[0]
   if (preferred) {
     const reason = taskReason(preferred.type, workOrder.type)
     return { ...base, allowed: true, task: preferred, reason: removal ? reason : undefined, noteRequired: preferred.type === 'REMOVE_DAMAGED' }
   }
   if ((operation === 'OPEN_REFILL' || operation === 'OPEN_UPPER') && workOrder.type === 'RESTOCK') return { ...base, allowed: true }
   if (!tasks) return { ...base, allowed: false, blocked: 'Đang tải danh sách việc của phiếu…' }
-  if (upper && open.some(task => task.type === 'REMOVE_JAMMED')) return { ...base, allowed: false, blocked: JAM_UPPER_LOCKED }
   if (!open.length) return { ...base, allowed: false, blocked: 'Phiếu không có việc nào đang mở cho ngăn này. Cần rút hộp thì thêm việc vào phiếu (“Thêm việc”, quyền Quản trị viên).' }
   const why = open.map(task => blockedText(task.blockedReason)).find(Boolean)
   return { ...base, allowed: false, blocked: why || `Việc của ngăn này (${open.map(task => taskTypeLabel(task.type).toLowerCase()).join(', ')}) không gồm thao tác này.` }
