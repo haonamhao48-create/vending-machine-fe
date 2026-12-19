@@ -1,6 +1,6 @@
 // One handler per endpoint the web calls. Rules follow api-contract/api.yaml and docs/*.md, and each write updates the
 // in-memory store, so a change shows up on the next read and is gone after a page reload.
-import { conflict, created, fixedPage, Form, MockHttpError, notFound, ok, paginate } from './http.ts'
+import { bumpVersion, checkOptionalVersion, conflict, created, fixedPage, Form, MockHttpError, notFound, ok, paginate } from './http.ts'
 import type { Reply } from './http.ts'
 import type { MockAlert, MockCredential, MockHeartbeat, MockItem, MockOrder, MockPayment, MockStore, MockUser } from './seed.ts'
 import type { components as AuthMe } from '../drafts/auth-me'
@@ -276,10 +276,10 @@ function productForm(body: unknown, allowed: readonly string[]) {
   const price = form.decimal('price', 0.01, 9_999_999_999.99)
   return { form, values: { name, description, price, imageUrl } }
 }
-const PRODUCT_FIELDS = ['name', 'description', 'price', 'imageUrl'] as const
+const PRODUCT_FIELDS = ['name', 'description', 'price', 'imageUrl', 'version'] as const
 
 function statusForm<T extends string>(ctx: HandlerContext, values: readonly T[]): T {
-  const form = new Form(ctx.body, ['status'])
+  const form = new Form(ctx.body, ['status', 'version'])
   const status = form.oneOf('status', values)
   form.done()
   return status
@@ -531,13 +531,18 @@ export const routes: Route[] = [
     const product = findProduct(ctx)
     const { form, values } = productForm(ctx.body, PRODUCT_FIELDS)
     form.done()
+    checkOptionalVersion(ctx.body, product, `product ${product.sku}`)
     Object.assign(product, values, { updatedAt: iso(ctx.now) })
+    bumpVersion(product)
     syncProductImage(ctx.store, product) // backend #80: an uploaded image wins over the typed imageUrl
     return ok(product)
   }),
   route('PATCH', '/products/:id/status', 'admin', ctx => {
     const product = findProduct(ctx)
-    Object.assign(product, { status: statusForm(ctx, PRODUCT_STATUSES), updatedAt: iso(ctx.now) })
+    const status = statusForm(ctx, PRODUCT_STATUSES)
+    checkOptionalVersion(ctx.body, product, `product ${product.sku}`)
+    if (product.status !== status) bumpVersion(product)
+    Object.assign(product, { status, updatedAt: iso(ctx.now) })
     return ok(product)
   }),
 
@@ -564,10 +569,12 @@ export const routes: Route[] = [
   }),
   route('PUT', '/machines/:machineId', 'admin', ctx => {
     const machine = findMachine(ctx)
-    const { form, values } = machineForm(ctx.body, MACHINE_FIELDS)
+    const { form, values } = machineForm(ctx.body, [...MACHINE_FIELDS, 'version'])
     form.done()
     checkThresholdOrder(values)
+    checkOptionalVersion(ctx.body, machine, `machine ${machine.code}`)
     Object.assign(machine, values, { updatedAt: iso(ctx.now) })
+    bumpVersion(machine)
     return ok(machineView(ctx.store, machine, ctx.now))
   }),
   route('PATCH', '/machines/:machineId/status', 'admin', ctx => {
@@ -577,6 +584,8 @@ export const routes: Route[] = [
     // Đợt 4 (ĐX-5): nor while any gate (lower or upper) is open.
     const open = ctx.store.slots.filter(slot => slot.machineId === machine.id && (slot.columnOpen || slot.lowerOpen || slot.upperOpen))
     if (status === 'ACTIVE' && open.length) throw conflict(`COLUMN_OPEN: column ${open.map(slot => slot.slotCode).join(', ')} of machine ${machine.code} is open`)
+    checkOptionalVersion(ctx.body, machine, `machine ${machine.code}`)
+    if (machine.status !== status) bumpVersion(machine)
     Object.assign(machine, { status, updatedAt: iso(ctx.now) })
     return ok(machineView(ctx.store, machine, ctx.now))
   }),
@@ -601,16 +610,21 @@ export const routes: Route[] = [
   route('PUT', '/machines/:machineId/slots/:slotId', 'admin', ctx => {
     const slot = findSlot(ctx)
     // Đợt 2 (ĐX-4): lowStockThreshold (0..capacity) and refillTarget (1..capacity), both optional, null = default.
-    const form = new Form(ctx.body, ['capacity', 'lowStockThreshold', 'refillTarget'])
+    const form = new Form(ctx.body, ['capacity', 'lowStockThreshold', 'refillTarget', 'version'])
     const capacity = form.integer('capacity', 1, 2_147_483_647)
     const stock = readSlotStockFields(form, ctx.body, capacity)
     form.done()
+    checkOptionalVersion(ctx.body, slot, `slot ${slot.slotCode}`)
     Object.assign(slot, { capacity, ...stock, updatedAt: iso(ctx.now) })
+    bumpVersion(slot)
     return ok(slot)
   }),
   route('PATCH', '/machines/:machineId/slots/:slotId/status', 'admin', ctx => {
     const slot = findSlot(ctx)
-    Object.assign(slot, { status: statusForm(ctx, SLOT_STATUSES), updatedAt: iso(ctx.now) })
+    const status = statusForm(ctx, SLOT_STATUSES)
+    checkOptionalVersion(ctx.body, slot, `slot ${slot.slotCode}`)
+    if (slot.status !== status) bumpVersion(slot)
+    Object.assign(slot, { status, updatedAt: iso(ctx.now) })
     return ok(slot)
   }),
   route('GET', '/machines/:machineId/slots/:slotId/inventory/summary', 'any', ctx => {
@@ -694,13 +708,15 @@ export const routes: Route[] = [
   // Issue #114: POST /product-batches/{id}/unblock-sale sells a batch again after "Kiểm tra lô" or the automatic stop;
   // body { note } (required, at most 500 characters, unknown fields refused), then 404, then 409 BATCH_NOT_BLOCKED.
   route('POST', '/product-batches/:id/unblock-sale', 'admin', ctx => {
-    const form = new Form(ctx.body, ['note'])
+    const form = new Form(ctx.body, ['note', 'version'])
     form.text('note', 500)
     form.done()
     const batch = ctx.store.batches.find(candidate => candidate.id === decodeURIComponent(ctx.params.id))
     if (!batch) throw notFound('Batch not found')
+    checkOptionalVersion(ctx.body, batch, `batch ${batch.batchCode}`)
     if (!batch.saleBlocked) throw conflict('BATCH_NOT_BLOCKED: the batch is on sale')
     Object.assign(batch, { saleBlocked: false, saleBlockReason: null, saleBlockedAt: null })
+    bumpVersion(batch)
     return ok(batch)
   }),
   route('POST', '/product-batches', { permission: 'BATCH_CREATE' }, ctx => {
