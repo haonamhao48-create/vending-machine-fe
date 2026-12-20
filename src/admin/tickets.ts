@@ -255,7 +255,7 @@ export function nextStepText(ticket: WorkOrder, viewer: TicketViewer): string {
       ? 'Khi tới máy, mở “Thực hiện phiếu” và làm theo từng bước: check-in (chụp ảnh máy), thao tác 6 nút của ngăn, nhập kết quả từng việc, đối chiếu và check-out (chụp ảnh).'
       : `${who} đã nhận việc, chờ check-in tại máy.`
     case 'IN_PROGRESS': return executes
-      ? `Tiếp tục ở “Thực hiện phiếu”: chỉ check-out được khi mọi cổng đã đóng và mọi việc theo cột đã xong hoặc bỏ qua. Máy tự bán lại sau check-out.${ticket.type === 'INCIDENT' ? ' Check-out không hoàn tiền cho khách.' : ''}`
+      ? `Tiếp tục ở “Thực hiện phiếu”: chỉ check-out được khi mọi cổng đã đóng và mọi việc theo cột đã xong hoặc bỏ qua. Máy bán lại sau check-out khi không còn phiếu nào khác đang làm.${ticket.type === 'INCIDENT' ? ' Check-out không hoàn tiền cho khách.' : ''}`
       : `${who} đang thực hiện tại máy.`
     case 'DONE': return 'Phiếu đã hoàn tất. Xem “Hồ sơ làm việc” để kiểm tra lại những gì đã làm.'
     case 'CANCELLED': return 'Phiếu đã hủy, không còn bước nào.'

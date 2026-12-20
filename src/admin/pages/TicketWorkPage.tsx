@@ -22,7 +22,7 @@ import { ErrorState, Link, Loading, PageHead } from '../kit.tsx'
 import { ALL_PAIRS, anyOpen, gatesOf } from '../slot-control.ts'
 import { TicketGatesState, useTicketGates } from '../task-gates-parts.tsx'
 import {
-  WORK_STEP_KEYS, WORK_STEP_LABELS, checkedInText, checkoutBlockers, emptyHeadBlockers, resultBlockers, shownWorkStep, taskOutcomeText, usesWorkScreen, workProgress, workStep, workStepState,
+  WORK_STEP_KEYS, WORK_STEP_LABELS, checkedInText, checkedOutText, checkoutBlockers, emptyHeadBlockers, resultBlockers, shownWorkStep, taskOutcomeText, usesWorkScreen, workProgress, workStep, workStepState,
 } from '../ticket-work.ts'
 import type { WorkStep, WorkStepKey } from '../ticket-work.ts'
 import { CHECK_OUT_MAX_PHOTOS, TICKET_LIMITS, assigneeText, checkOutErrors, isClosed, mayExecute, ticketActionError, ticketPath } from '../tickets.ts'
@@ -255,8 +255,8 @@ function CheckoutStep({ ticket, tasks, openColumns, emptyHeads, readOnly, back, 
     if (problems.note || problems.photos) return
     setPending(true); setFailure('')
     try {
-      await workOrdersApi.checkOut(ticket.id!, { photos, version: ticket.version ?? 0, note: note.trim(), resolveLinkedAlerts: resolve })
-      toast.success('Đã check-out, phiếu hoàn tất', { description: 'Máy tự bán lại.' })
+      const checkedOut = await workOrdersApi.checkOut(ticket.id!, { photos, version: ticket.version ?? 0, note: note.trim(), resolveLinkedAlerts: resolve })
+      toast.success('Đã check-out, phiếu hoàn tất', { description: checkedOutText(ticket.machineCode, checkedOut?.machineStatus) || undefined })
       completed()
     } catch (error) {
       setFailure(errorMessage(ticketActionError(error, 'checkOut', 'detail')))

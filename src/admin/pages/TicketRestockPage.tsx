@@ -53,6 +53,7 @@ import {
   restockStep, shownStep, stepProgress, stepState, updateLineBody, validateLine, varianceField, EMPTY_COLUMN_HINT, EMPTY_COLUMN_LABEL,
 } from '../restock.ts'
 import type { LineValues, RestockStep, RestockStepKey } from '../restock.ts'
+import { checkedOutText } from '../ticket-work.ts'
 import { CHECK_OUT_MAX_PHOTOS, TICKET_LIMITS, assigneeText, isClosed, mayExecute, ticketActionError, ticketPath } from '../tickets.ts'
 import type { TicketViewer } from '../tickets.ts'
 import { errorMessage, useApi } from '../useApi.ts'
@@ -529,8 +530,8 @@ function ReconcileStep({ ticket, lines, readOnly, back, completed, stale }: {
     if (!body || noPhoto) { setErrors({ ...(problems ?? {}), ...(noPhoto ? { photos: noPhoto } : {}) }); focusFirst(); return }
     setPending(true); setErrors({})
     try {
-      await workOrdersApi.checkOut(ticket.id!, { photos, version: ticket.version ?? 0, note: body.resultNote, lineVariances: body.lineVariances })
-      toast.success('Đã check-out, phiếu nạp hàng hoàn tất', { description: 'Máy tự bán lại. Cảnh báo liên kết đã được đóng; cảnh báo tồn kho của ngăn đã nạp tự đóng khi đủ hàng.' })
+      const checkedOut = await workOrdersApi.checkOut(ticket.id!, { photos, version: ticket.version ?? 0, note: body.resultNote, lineVariances: body.lineVariances })
+      toast.success('Đã check-out, phiếu nạp hàng hoàn tất', { description: `${checkedOutText(ticket.machineCode, checkedOut?.machineStatus)} Cảnh báo liên kết đã được đóng; cảnh báo tồn kho của ngăn đã nạp tự đóng khi đủ hàng.`.trim() })
       completed()
     } catch (error) {
       const shown = describeCompleteError(error, result.rows, body.lineVariances)
