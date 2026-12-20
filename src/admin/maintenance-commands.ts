@@ -364,6 +364,7 @@ const CONFLICTS: Readonly<Record<string, string>> = {
   COLUMN_NOT_OPEN: 'Cột đang đóng nên không cần đóng cột. Trang đã tải lại; nếu vẫn cần xả cột, gửi bước 1 “Mở cột để xả”.',
   // Issue #134 (X7): a column whose only work is a jammed bowl opens the lower gate only.
   JAM_LOWER_GATE_ONLY: 'Ngăn này chỉ có việc rút hộp kẹt nên chỉ mở được ngăn dưới. Dùng “Mở ngăn dưới” rồi “Đóng ngăn dưới”.',
+  GATE_ALREADY_OPEN: 'Ngăn này có cổng đang mở sẵn nên máy không nhận lệnh. Bấm nút mở của cổng còn lại, hoặc đóng cổng đang mở rồi bấm lại.',
   GATES_OPEN: 'Một ngăn khác của máy đang mở cổng dưới. Đóng cổng đó trước rồi mở ngăn này.',
   FIRMWARE_UNSUPPORTED: 'Phần mềm trên máy chưa hỗ trợ lệnh này. Nhờ Quản trị viên cập nhật phần mềm máy, trong lúc chờ thao tác trực tiếp tại máy.',
   OPERATION_NOT_IN_TASKS: 'Phiếu không có việc nào cho phép thao tác này trên ngăn này. Xem danh sách việc của phiếu, hoặc nhờ Quản trị viên thêm việc.',

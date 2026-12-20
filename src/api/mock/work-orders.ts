@@ -613,7 +613,7 @@ function checkInOrder(ctx: HandlerContext): Reply {
   if (order.type === 'RESTOCK') for (const slotId of new Set(store.restockLines.filter(line => line.workOrderId === order.id).map(line => line.slotId))) ensureRemovalTask(store, order.id, slotId, now)
   touch(order, now)
   recordEvent(store, order, 'CHECKED_IN', ctx.user!.id, now, { before: 'ACCEPTED', details: { stopMachine: stops, attachmentId: photoId } })
-  return ok(workOrderView(store, order, now))
+  return ok({ ...workOrderView(store, order, now), machineStatus: machine.status })
 }
 
 /**

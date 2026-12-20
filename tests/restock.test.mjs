@@ -18,7 +18,7 @@ import { createAttempts, sendMaintenanceCommand } from '../src/admin/maintenance
 import {
   NEW_LINE, RESTOCK_NOT_ASSIGNEE, RESTOCK_STALE, VARIANCE_REQUIRED, bowls, columnState, columnText, defaultQuantity, describeCompleteError, describeLineLoadError,
   describePlanError, differenceText, leftToLoad, lineInputBody, manualRestockLines, planConflictText, lineLoadBody, linkedAttention, openGates, reconcile, removedText, restockCompleteBody, restockPath,
-  restockStep, shownStep, stepProgress, stepState, suggestedProductOf, suggestionText, updateLineBody, validateLine, varianceField, typedLoad, lineBatchText,
+  restockStep, shownStep, stepProgress, stepState, suggestedProductOf, suggestionText, updateLineBody, validateLine, varianceField, blankLoadAllowed, typedLoad, lineBatchText,
   freeSpaceOf, loadOverFreeText, planLimitOf, planLimitText, removalRequiredText, removalTaskText,
 } from '../src/admin/restock.ts'
 
@@ -104,8 +104,14 @@ test('shown step: operate → count → reconcile while IN_PROGRESS; counts and 
   assert.equal(typedLoad('2,5'), null)
   assert.equal(lineBatchText({ batchCode: 'B-1', batchChosen: true }), 'Lô B-1')
   assert.match(lineBatchText({ batchCode: 'B-1', batchChosen: false }), /hệ thống chọn/)
+  assert.doesNotMatch(lineBatchText({ batchCode: 'B-1', batchChosen: false }), /sớm nhất/, 'F3: the server may skip the first to expire when it has too few bowls')
   assert.match(lineBatchText({ batchCode: null }), /quản trị viên chọn lô/)
   assert.match(lineBatchText({ batchCode: 'B-1', batchChosen: true, batchShort: true }), /không còn đủ hộp/)
+})
+
+test('F2: a count may stay blank only once bowls were recorded, or while the removal task locks the field', () => {
+  assert.equal(blankLoadAllowed({ loadedQuantity: 0 }), false, 'nothing typed is not 0')
+  assert.equal(blankLoadAllowed({ loadedQuantity: 4 }), true)
 })
 
 // ---- columns, commands, gates

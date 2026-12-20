@@ -93,18 +93,26 @@ export function shownStep(derived: RestockStep, chosen: RestockStepKey | null, g
   return chosen
 }
 
-/** Bowls typed for one line at "Nhập số tô đã nạp": a whole number 0..1000; '' counts as 0. */
+/** Bowls typed for one line at "Nhập số tô đã nạp": a whole number 0..1000. A blank is 0 only where `blankLoadAllowed`. */
 export function typedLoad(raw: string): number | null {
   const text = raw.trim()
   if (!text) return 0
   return /^\d{1,4}$/.test(text) && Number(text) <= LOAD_MAX_PER_REQUEST ? Number(text) : null
 }
+/**
+ * A line's count may stay blank when bowls were already recorded for it (nothing more to add) or while its removal task
+ * is open (the field is locked). Any other line needs a number, 0 included, so a forgotten line is not saved as 0.
+ */
+export function blankLoadAllowed(line: Parameters<typeof removalTaskText>[0] & Pick<RestockLine, 'loadedQuantity'>): boolean {
+  return (line.loadedQuantity ?? 0) > 0 || !!removalTaskText(line)?.open
+}
+export const LOAD_REQUIRED = 'Nhập số hộp đã nạp. Không nạp hộp nào thì nhập 0.'
 /** "Lô B-0412 · HSD 14/12" or why there is none. */
 export function lineBatchText(line: Pick<RestockLine, 'batchCode' | 'batchChosen' | 'batchShort'>): string {
   if (!line.batchCode) return 'Chưa có lô còn hạn cho sản phẩm này: nhờ quản trị viên chọn lô.'
   // BE #164 (L6): the batch has fewer bowls left than the line still needs.
   const short = line.batchShort ? ' · lô này không còn đủ hộp cho số cần nạp: chọn lô khác hoặc giảm số nạp' : ''
-  return `Lô ${line.batchCode}${line.batchChosen === false ? ' (hết hạn sớm nhất, hệ thống chọn)' : ''}${short}`
+  return `Lô ${line.batchCode}${line.batchChosen === false ? ' (hệ thống chọn)' : ''}${short}`
 }
 
 /** Position for the progress bar: 1-based, and how many steps are behind. `done` counts as after the last step. */

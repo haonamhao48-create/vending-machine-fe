@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { TASK_TYPES, taskTypesFor } from '../src/admin/work-order-tasks.ts'
-import { checkoutBlockers, shownWorkStep, taskOutcomeText, usesWorkScreen, workPath, workProgress, workStep, workStepState } from '../src/admin/ticket-work.ts'
+import { checkedInText, checkoutBlockers, shownWorkStep, taskOutcomeText, usesWorkScreen, workPath, workProgress, workStep, workStepState } from '../src/admin/ticket-work.ts'
 
 const open = { status: 'OPEN' }, done = { status: 'DONE' }
 
@@ -24,6 +24,13 @@ test('the person moves between steps 2–4, but an open gate keeps them on the g
   assert.equal(shownWorkStep('start', 'checkout'), 'start')
   assert.equal(shownWorkStep('done', 'operate'), 'done')
   assert.equal(shownWorkStep('checkout', null), 'checkout')
+})
+
+test('F7: the check-in toast says what the machine does now, not what was ticked', () => {
+  assert.match(checkedInText('M1', 'MAINTENANCE', false), /đang Bảo trì, kiosk ngừng bán/, 'a jam had stopped it already')
+  assert.match(checkedInText('M1', 'ACTIVE', false), /vẫn bán bình thường/)
+  assert.match(checkedInText('M1', undefined, true), /đang Bảo trì/, 'no status in the answer: what was asked')
+  assert.match(checkedInText('M1', 'INACTIVE', false), /ngừng hoạt động/)
 })
 
 test('progress, step marks, path and which work orders use the screen', () => {
