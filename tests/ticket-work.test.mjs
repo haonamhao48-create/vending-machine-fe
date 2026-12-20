@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { TASK_TYPES, taskTypesFor } from '../src/admin/work-order-tasks.ts'
-import { checkedInText, checkoutBlockers, shownWorkStep, taskOutcomeText, usesWorkScreen, workPath, workProgress, workStep, workStepState } from '../src/admin/ticket-work.ts'
+import { checkedInText, checkedOutText, checkoutBlockers, shownWorkStep, taskOutcomeText, usesWorkScreen, workPath, workProgress, workStep, workStepState } from '../src/admin/ticket-work.ts'
 
 const open = { status: 'OPEN' }, done = { status: 'DONE' }
 
@@ -31,6 +31,12 @@ test('F7: the check-in toast says what the machine does now, not what was ticked
   assert.match(checkedInText('M1', 'ACTIVE', false), /vẫn bán bình thường/)
   assert.match(checkedInText('M1', undefined, true), /đang Bảo trì/, 'no status in the answer: what was asked')
   assert.match(checkedInText('M1', 'INACTIVE', false), /ngừng hoạt động/)
+})
+
+test('the check-out toast says the machine sells again only when it does', () => {
+  assert.match(checkedOutText('M1', 'ACTIVE'), /đã bán lại/)
+  assert.match(checkedOutText('M1', 'MAINTENANCE'), /vẫn đang Bảo trì.*phiếu khác/, 'another work order is being done')
+  assert.equal(checkedOutText('M1', undefined), '', 'no status: no claim')
 })
 
 test('progress, step marks, path and which work orders use the screen', () => {

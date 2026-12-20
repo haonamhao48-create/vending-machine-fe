@@ -110,6 +110,16 @@ export function checkedInText(machineCode: string | undefined, status: WorkOrder
   return now === 'MAINTENANCE' ? `Máy ${machineCode} đang Bảo trì, kiosk ngừng bán.` : `Máy ${machineCode} đang ngừng hoạt động.`
 }
 
+/**
+ * Toast after the check-out, from the answer's machineStatus: the machine sells again only once no other work order of it
+ * is being done. Without a status (older backend) nothing is claimed about the machine.
+ */
+export function checkedOutText(machineCode: string | undefined, status: WorkOrder['machineStatus']): string {
+  if (status === 'ACTIVE') return `Máy ${machineCode} đã bán lại.`
+  if (status === 'MAINTENANCE') return `Máy ${machineCode} vẫn đang Bảo trì, kiosk chưa bán lại. Kiểm tra các phiếu khác đang làm của máy.`
+  return status === 'INACTIVE' ? `Máy ${machineCode} đang ngừng hoạt động.` : ''
+}
+
 /** One row of the comparison at check-out: the task and what came of it. */
 export function taskOutcomeText(task: Pick<WorkOrderTask, 'status' | 'type' | 'reportedCount' | 'removedCount' | 'expectedCount' | 'skipReason'>): string {
   if (task.status === 'SKIPPED') return `Bỏ qua: ${task.skipReason || 'không ghi lý do'}`
