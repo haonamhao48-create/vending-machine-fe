@@ -338,6 +338,11 @@ test('mock: REMOVE_ITEM followed by watchCommand ends COMPLETED with the head RE
   assert.equal((await inventoryApi.list({ slotId: M1_A1, status: 'REMOVED', page: 0, size: 5 })).content.some(item => item.id === head.id), true)
 })
 
+test('F1: GATE_ALREADY_OPEN says a gate of the column is open and what to press', () => {
+  const error = describeMaintenanceError(new ApiError(409, 'GATE_ALREADY_OPEN: OPEN_ALL needs the gates it moves closed; open now: column A upper'))
+  assert.match(error.message, /cổng đang mở sẵn.*cổng còn lại/)
+})
+
 test('BE #134 (X7): JAM_LOWER_GATE_ONLY and GATES_OPEN are explained in Vietnamese with the next step', () => {
   const jam = describeMaintenanceError(new ApiError(409, 'JAM_LOWER_GATE_ONLY: ngăn A1 chỉ có việc rút hộp kẹt: dùng Mở / Đóng ngăn dưới'))
   assert.match(jam.message, /chỉ mở được ngăn dưới/)

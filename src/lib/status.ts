@@ -136,7 +136,7 @@ export const STATUS_CATALOG = {
     NEW: { label: 'Mới', tone: 'warning', icon: 'pending', description: 'Phản ánh vừa gửi, chưa ai nhận xử lý. Quản trị viên bấm Nhận xử lý rồi kiểm tra đơn và máy.' },
     IN_REVIEW: { label: 'Đang xử lý', tone: 'info', icon: 'received', description: 'Phản ánh đang được kiểm tra; giải quyết hoặc từ chối khi có kết quả.' },
     RESOLVED: { label: 'Đã giải quyết', tone: 'success', icon: 'active', description: 'Phản ánh đã được giải quyết (đã sửa, không cần xử lý hoặc đã hoàn tiền).' },
-    REJECTED: { label: 'Đã từ chối', tone: 'neutral', icon: 'ban', description: 'Phản ánh bị từ chối vì là tin rác hoặc trùng với phản ánh khác.' },
+    REJECTED: { label: 'Đã từ chối', tone: 'neutral', icon: 'ban', description: 'Phản ánh không được chấp nhận (không đúng sự thật, tin rác hoặc trùng phản ánh khác). Lý do ghi trong phản ánh.' },
   },
 } as const satisfies Record<string, Record<string, StatusMeta>>
 

@@ -100,6 +100,16 @@ export function resultBlockers(
   return blockers
 }
 
+/**
+ * Toast after the check-in: what the machine does now, from the answer's machineStatus (a jam stops the machine before
+ * anyone checks in); `stops` (this check-in asked to stop it) only when the answer has none.
+ */
+export function checkedInText(machineCode: string | undefined, status: WorkOrder['machineStatus'], stops: boolean): string {
+  const now = status ?? (stops ? 'MAINTENANCE' : 'ACTIVE')
+  if (now === 'ACTIVE') return `Máy ${machineCode} vẫn bán bình thường.`
+  return now === 'MAINTENANCE' ? `Máy ${machineCode} đang Bảo trì, kiosk ngừng bán.` : `Máy ${machineCode} đang ngừng hoạt động.`
+}
+
 /** One row of the comparison at check-out: the task and what came of it. */
 export function taskOutcomeText(task: Pick<WorkOrderTask, 'status' | 'type' | 'reportedCount' | 'removedCount' | 'expectedCount' | 'skipReason'>): string {
   if (task.status === 'SKIPPED') return `Bỏ qua: ${task.skipReason || 'không ghi lý do'}`

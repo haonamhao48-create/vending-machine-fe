@@ -920,7 +920,7 @@ function IncidentPanel({ api, machine, orderCode, orderId }: { api: KioskApi; ma
       ? <p>Quét mã bằng điện thoại để báo <strong>đã trả tiền nhưng không nhận hàng, nhận sai món hoặc trái cây hư</strong>. Trang mở sẵn đơn <strong>{orderCode}</strong>, không cần nhập mã đơn; đường dẫn dùng được trong 7 ngày. Nếu được hoàn tiền, tiền chuyển về tài khoản bạn khai.</p>
       : orderCode
       ? <p>Quét mã bằng điện thoại để báo <strong>đã trả tiền nhưng không nhận hàng</strong>. Trang báo sự cố mở đúng máy{machine ? <> <strong>{machine.machineCode}</strong></> : null} và điền sẵn mã đơn <strong>{orderCode}</strong>; bạn không cần nhập lại.</p>
-      : <p>Quét mã bằng điện thoại để báo sự cố{machine ? <> với máy <strong>{machine.machineCode}</strong></> : null}: máy không nhả hàng, đã trừ tiền nhưng không nhận hàng, hàng hư hỏng…</p>}
+      : <p>Quét mã bằng điện thoại để báo sự cố</p>}
     {link?.url
       ? <><QrImage text={link.url} alt="Mã QR mở trang báo sự cố của máy này" label="Mã QR báo sự cố" /><p className="buy-incident-url">{link.url}</p></>
       : link

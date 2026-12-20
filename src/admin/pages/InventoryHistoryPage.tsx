@@ -8,7 +8,7 @@
 import { useRef } from 'react'
 import type { MouseEvent, ReactNode } from 'react'
 import { ArrowRight, TriangleAlert } from 'lucide-react'
-import { batchesApi, inventoryApi, machinesApi, slotsApi, usersApi } from '../../api/resources.ts'
+import { batchesApi, inventoryApi, slotsApi, usersApi } from '../../api/resources.ts'
 import type { InventoryTransaction } from '../../api/resources.ts'
 import { Button } from '../../components/ui/button.tsx'
 import { FilterBar } from '../../components/ui/filter-bar.tsx'
@@ -26,6 +26,7 @@ import type { HistoryFilters, HistoryPatch } from '../inventory-history.ts'
 import { Badge, DataTable, Forbidden, IdChip, PAGE_SIZE, PageHead, Pagination } from '../kit.tsx'
 import type { Column } from '../kit.tsx'
 import { useApi } from '../useApi.ts'
+import { useStockMachineOptions } from '../options.ts'
 import { useSession } from '../useSession.ts'
 import { canOpenPath } from '../routes.ts'
 import { worksOnSite } from '../permissions.ts'
@@ -70,10 +71,10 @@ function InventoryHistoryPage() {
   const state = useApi(signal => readable ? inventoryApi.history(historyQuery(filters, PAGE_SIZE), signal) : Promise.resolve(undefined), `${historyKey(filters)}|${readable}`)
   const data = state.data
   const rows = shownTransactions(data?.content)
-  const machineList = useApi(signal => machinesApi.list({ page: 0, size: 100, sort: 'name,asc' }, signal), 'history-machines').data?.content ?? []
+  const allMachines = useStockMachineOptions()
   const machines = onSite
     ? (scope.machines ?? []).map(machine => ({ value: machine.value, label: machine.code ? `${machine.name} (${machine.code})` : machine.name, code: machine.code }))
-    : machineList.filter(machine => machine.id).map(machine => ({ value: machine.id as string, label: `${machine.name} (${machine.code})`, code: machine.code ?? '' }))
+    : allMachines
   const machineNames: Record<string, string> = Object.fromEntries(machines.map(option => [option.value, option.label]))
   const machineCodes: Record<string, string> = Object.fromEntries(machines.map(option => [option.value, option.code || option.label]))
   const filterSlots = useApi(signal => filters.machineId ? slotsApi.list(filters.machineId, { page: 0, size: 100, sort: 'slotCode,asc' }, signal) : Promise.resolve(undefined), `history-slots|${filters.machineId}`)

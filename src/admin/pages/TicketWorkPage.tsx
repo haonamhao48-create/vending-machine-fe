@@ -22,7 +22,7 @@ import { ErrorState, Link, Loading, PageHead } from '../kit.tsx'
 import { ALL_PAIRS, anyOpen, gatesOf } from '../slot-control.ts'
 import { TicketGatesState, useTicketGates } from '../task-gates-parts.tsx'
 import {
-  WORK_STEP_KEYS, WORK_STEP_LABELS, checkoutBlockers, emptyHeadBlockers, resultBlockers, shownWorkStep, taskOutcomeText, usesWorkScreen, workProgress, workStep, workStepState,
+  WORK_STEP_KEYS, WORK_STEP_LABELS, checkedInText, checkoutBlockers, emptyHeadBlockers, resultBlockers, shownWorkStep, taskOutcomeText, usesWorkScreen, workProgress, workStep, workStepState,
 } from '../ticket-work.ts'
 import type { WorkStep, WorkStepKey } from '../ticket-work.ts'
 import { CHECK_OUT_MAX_PHOTOS, TICKET_LIMITS, assigneeText, checkOutErrors, isClosed, mayExecute, ticketActionError, ticketPath } from '../tickets.ts'
@@ -170,8 +170,8 @@ function StartStep({ ticket, viewer, executes, started }: { ticket: WorkOrder; v
     if (pending || !photos[0]) return
     setPending(true); setFailure('')
     try {
-      await workOrdersApi.checkIn(ticket.id!, { photo: photos[0], version: ticket.version ?? 0, stopMachine: incident && stop })
-      toast.success('Đã check-in', { description: incident && !stop ? `Máy ${ticket.machineCode} vẫn bán bình thường.` : `Máy ${ticket.machineCode} chuyển sang Bảo trì.` })
+      const checkedIn = await workOrdersApi.checkIn(ticket.id!, { photo: photos[0], version: ticket.version ?? 0, stopMachine: incident && stop })
+      toast.success('Đã check-in', { description: checkedInText(ticket.machineCode, checkedIn?.machineStatus, !incident || stop) })
       started()
     } catch (error) {
       setFailure(errorMessage(ticketActionError(error, 'checkIn', 'detail')))

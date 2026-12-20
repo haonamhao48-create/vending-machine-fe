@@ -27,7 +27,7 @@ import {
 } from '../inventory-map.ts'
 import type { InventoryView, MachineMap, SlotColumn } from '../inventory-map.ts'
 import { Badge, DataTable, ErrorState, Link, Loading, PAGE_SIZE, PageHead, Pagination, SelectFilter, enumOptions, pageParam } from '../kit.tsx'
-import { useBatchOptions, useMachineOptions, useSlotOptions } from '../options.ts'
+import { useBatchOptions, useStockMachineOptions, useSlotOptions } from '../options.ts'
 import { ConnectionStatus, OfflineNotice } from '../connection-parts.tsx'
 import { CONNECTION_POLL_MS } from '../connection.ts'
 import type { Connectivity } from '../connection.ts'
@@ -102,7 +102,7 @@ function InventoryPage() {
 function MapView({ canMaintain, scope }: { canMaintain: boolean; scope?: OnSiteScope }) {
   const { params, update } = useQueryParams()
   const { machineId, slotId } = readMapQuery(params)
-  const allMachines = useMachineOptions()
+  const allMachines = useStockMachineOptions()
   const machines = scope ? scope.machines ?? [] : allMachines
   const outside = outsideScope(scope, machineId)
   const readable = !!machineId && (!scope || !!scope.machines) && !outside
@@ -386,7 +386,7 @@ function ListView({ scope }: { scope?: OnSiteScope }) {
   const { query, ignored } = readListQuery(params)
   const { machineId, slotId, batchId, status, expired, sort } = query
   const page = pageParam(params)
-  const allMachines = useMachineOptions(), slots = useSlotOptions(machineId), batches = useBatchOptions()
+  const allMachines = useStockMachineOptions(), slots = useSlotOptions(machineId), batches = useBatchOptions()
   const machines = scope ? scope.machines ?? [] : allMachines
   // X4: field work lists the bowls of one of its machines at a time, never the whole fleet.
   const outside = outsideScope(scope, machineId)

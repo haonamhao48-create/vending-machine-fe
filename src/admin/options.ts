@@ -1,11 +1,12 @@
 // Pickers of the forms. Đợt 4 (ĐX-9): the server searches (`/…/options?q=`, at most 20 short rows) instead of the FE
 // loading the first 100 records; pass what the person typed as `q` to narrow the list.
-import { optionsApi, slotsApi } from '../api/resources.ts'
+import { machinesApi, optionsApi, slotsApi } from '../api/resources.ts'
 import type { OptionRow } from '../api/resources.ts'
 import { useApi } from './useApi.ts'
 import { useSession } from './useSession.ts'
 
 export interface Option { value: string; label: string }
+export interface MachineOption extends Option { code: string }
 export const OPTIONS_LIMIT = 20
 
 export const optionLabel = (row: OptionRow) => (row.code ? `${row.name} (${row.code})` : row.name)
@@ -18,6 +19,14 @@ export function useProductOptions(activeOnly = false, q = ''): Option[] {
 export function useMachineOptions(q = ''): Option[] {
   const state = useApi(signal => optionsApi.machines({ q }, signal), `machine-options|${q}`)
   return toOptions(state.data)
+}
+/**
+ * Machines of the stock filters (Hộp hàng, Lịch sử): every status, since a stopped machine still holds bowls and has a
+ * history. /machines/options leaves INACTIVE machines out and stops at 20, so a machine went missing between the tabs.
+ */
+export function useStockMachineOptions(): MachineOption[] {
+  const rows = useApi(signal => machinesApi.list({ page: 0, size: 100, sort: 'name,asc' }, signal), 'stock-machines').data?.content ?? []
+  return rows.filter(row => row.id).map(row => ({ value: row.id as string, label: row.code ? `${row.name} (${row.code})` : row.name ?? '', code: row.code ?? '' }))
 }
 /** The columns of one machine (a machine has a handful: one page of 20 is all of them). */
 export function useSlotOptions(machineId: string): Option[] {

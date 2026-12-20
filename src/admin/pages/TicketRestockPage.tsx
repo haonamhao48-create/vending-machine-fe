@@ -48,7 +48,7 @@ import { PhotoPicker } from '../check-photos.tsx'
 import { useBatchOptions, useProductOptions } from '../options.ts'
 import {
   NEW_LINE, RESTOCK_STEPS, STEP_LABELS, bowls, describeCompleteError, describeLineLoadError, describePlanError, freeSpaceOf, loadOverFreeText, planLimitOf, planLimitText,
-  removalRequiredText, removalTaskText,
+  removalRequiredText, removalTaskText, LOAD_REQUIRED, blankLoadAllowed,
   differenceText, leftToLoad, lineBatchText, lineInputBody, linkedAttention, reconcile, removedText, restockCompleteBody, typedLoad,
   restockStep, shownStep, stepProgress, stepState, updateLineBody, validateLine, varianceField, EMPTY_COLUMN_HINT, EMPTY_COLUMN_LABEL,
 } from '../restock.ts'
@@ -390,6 +390,9 @@ function CountStep({ ticketId, lines, readOnly, back, saved, reload }: { ticketI
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [failure, setFailure] = useState('')
   const [pending, setPending] = useState(false)
+  // Lines saved here: blank again, before the reload brings their recorded count.
+  const [recorded, setRecorded] = useState<readonly string[]>([])
+  const mayStayBlank = (line: RestockLine) => blankLoadAllowed(line) || recorded.includes(line.id ?? '')
   async function save() {
     if (pending) return
     const problems: Record<string, string> = {}
@@ -397,6 +400,7 @@ function CountStep({ ticketId, lines, readOnly, back, saved, reload }: { ticketI
       const count = typedLoad(values[line.id ?? ''] ?? '')
       const free = freeSpaceOf(line)
       if (count === null) problems[line.id ?? ''] = 'Nhập số nguyên từ 0 đến 1000.'
+      else if (!(values[line.id ?? ''] ?? '').trim() && !mayStayBlank(line)) problems[line.id ?? ''] = LOAD_REQUIRED
       else if (count > 0 && removalTaskText(line)?.open) problems[line.id ?? ''] = removalRequiredText(line.slotCode ?? undefined)
       else if (count > 0 && !line.batchId) problems[line.id ?? ''] = 'Dòng này chưa có lô: nhờ quản trị viên chọn lô trước.'
       else if (free !== undefined && count > free) problems[line.id ?? ''] = loadOverFreeText(line.slotCode ?? undefined, free)
@@ -411,6 +415,7 @@ function CountStep({ ticketId, lines, readOnly, back, saved, reload }: { ticketI
       try {
         await restockApi.load(ticketId, line.id!, { batchId: line.batchId!, quantity: count, acknowledgeExpiryInversion: true })
         savedLines += 1; savedBowls += count
+        setRecorded(previous => [...previous, line.id ?? ''])
         setValues(previous => ({ ...previous, [line.id ?? '']: '' }))
       } catch (error) {
         const shown = describeLineLoadError(error, count, { slotCode: line.slotCode ?? undefined, batchCode: line.batchCode ?? undefined })
@@ -433,9 +438,9 @@ function CountStep({ ticketId, lines, readOnly, back, saved, reload }: { ticketI
     if (stale) saved()
   }
   return <div className="grid gap-4 text-[14px]">
-    {lines.map(line => <FormField key={line.id} label={`Ngăn ${line.slotCode} · ${line.productName}`} required error={errors[line.id ?? ''] || undefined}
+    {lines.map(line => <FormField key={line.id} label={`Ngăn ${line.slotCode} · ${line.productName}`} required={!mayStayBlank(line)} error={errors[line.id ?? ''] || undefined}
       hint={countHint(line)}>
-      <Input value={values[line.id ?? ''] ?? ''} inputMode="numeric" placeholder="0" disabled={readOnly || !!removalTaskText(line)?.open} className="h-11 text-base sm:w-32 sm:text-sm"
+      <Input value={values[line.id ?? ''] ?? ''} inputMode="numeric" disabled={readOnly || !!removalTaskText(line)?.open} className="h-11 text-base sm:w-32 sm:text-sm"
         onChange={event => { const value = event.target.value; setValues(previous => ({ ...previous, [line.id ?? '']: value })); setErrors(previous => ({ ...previous, [line.id ?? '']: '' })) }} />
     </FormField>)}
     {failure && <p role="alert" className={ERROR_BOX}>{failure}</p>}
@@ -749,7 +754,7 @@ function AddLine({ ticketId, machineId, slots, close, changed }: { ticketId: str
       </FormField>
       <FormField label="Lô hàng">
         <NativeSelect value={values.batchId} disabled={!values.productId} className="h-11 text-base sm:text-sm" onChange={event => form.set('batchId')(event.target.value)}>
-          <option value="">{values.productId ? 'Lô hết hạn sớm nhất' : 'Chọn sản phẩm trước'}</option>
+          <option value="">{values.productId ? 'Lô: hệ thống tự chọn' : 'Chọn sản phẩm trước'}</option>
           {batches.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
         </NativeSelect>
       </FormField>
