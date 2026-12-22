@@ -232,6 +232,15 @@ test('events: FAULT stands out with its code; refusals, backend decisions and un
   const odd = eventView({ eventType: 'VENDOR_THING', payload: {} })
   assert.deepEqual([odd.label, odd.tone, odd.details], ['VENDOR_THING', 'normal', ''])
   for (const type of EVENT_TYPES) assert.ok(EVENT_LABELS[type], type)
+  // #174: one command per servo, labelled by the servo it moves.
+  assert.equal(eventView({ eventType: 'MAINTENANCE_OPEN_UPPER_COMPLETED', payload: { details: { commandId: 'MC-1-1' } } }).label, 'Cửa trên đã mở')
+  assert.equal(eventView({ eventType: 'MAINTENANCE_OPEN_LOWER_ACCEPTED', payload: {} }).label, 'Máy nhận lệnh mở cửa dưới')
+  assert.equal(eventView({ eventType: 'MAINTENANCE_CLOSE_LOWER_COMPLETED', payload: { details: { commandId: 'MC-1-2', columnCode: 'A', bowlCount: 2 } } }).summary,
+    'Cửa dưới cột A đã đóng, công tắc đếm 2 hộp rơi ra (lệnh MC-1-2).')
+  assert.equal(eventView({ eventType: 'MAINTENANCE_CLOSE_UPPER_REJECTED', payload: { details: { reason: 'CONTROLLER_FAULT' } } }).tone, 'fault')
+  assert.match(eventView({ eventType: 'MAINTENANCE_OPEN_UPPER_ABORTED', payload: { details: { reason: 'MANUAL_STOP' } } }).summary, /^Lệnh mở cửa trên dừng giữa chừng \(lý do MANUAL_STOP\)/)
+  assert.equal(dispenseStateLabel('RUNNING_SEQUENCE'), 'Đang chạy lệnh bảo trì')
+  assert.equal(dispenseStateLabel('DISPENSING'), 'Đang nhả hàng')
   // Payload text is data, never markup: returned as is for the UI to escape.
   assert.equal(payloadText('<img src=x onerror=alert(1)>'), '<img src=x onerror=alert(1)>')
   assert.equal(payloadText({}), '')
