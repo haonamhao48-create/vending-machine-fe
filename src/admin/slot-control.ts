@@ -4,7 +4,7 @@
 // - Fill: Mở ngăn trên → put bowls in → Đóng ngăn trên, with the bowls loaded per batch (restock line).
 // - Out (expired, damaged, empty the column): Mở tất cả → take bowls out → Đóng tất cả, with the count and the reason;
 //   the bowls taken are written REMOVED from the head of the column.
-// - Stuck bowl of a paid order: Mở ngăn dưới → Đóng ngăn dưới, then "Bỏ hộp đi" (removedCount 1: bowl REMOVED) or "Đưa
+// - Stuck bowl of a paid order: Mở ngăn dưới → Đóng ngăn dưới (or Mở tất cả → Đóng tất cả, BE #172), then "Bỏ hộp đi" (removedCount 1: bowl REMOVED) or "Đưa
 //   lại vị trí bán" (removedCount 0, BE #168: bowl AVAILABLE again); the order waits for its refund either way.
 // No command closes a gate by itself; while a gate of the machine is open it does not sell and the work order cannot be
 // checked out. Closing is always allowed (safety). Pure and unit-tested (tests/slot-control.test.mjs).
@@ -13,6 +13,7 @@ import { maintenanceCommandsApi } from '../api/resources.ts'
 import type { GateCommandBody, GateOperation, InventorySummary, MaintenanceCommand, MaintenanceReason, Slot } from '../api/resources.ts'
 import type { Attempts } from './maintenance-commands.ts'
 import { NOTE_MAX, REASON_LABELS, describeMaintenanceError } from './maintenance-commands.ts'
+import { hasStuckBowl } from './work-order-tasks.ts'
 
 export const GATE_OPERATIONS = ['OPEN_LOWER', 'CLOSE_LOWER', 'OPEN_UPPER', 'CLOSE_UPPER', 'OPEN_ALL', 'CLOSE_ALL'] as const satisfies readonly GateOperation[]
 export type Gate = 'LOWER' | 'UPPER' | 'ALL'
@@ -113,6 +114,13 @@ export const FEED_HINT = 'Ngăn còn hộp nhưng chưa có hộp ở vị trí 
 export type CloseKind = 'jam' | 'load' | 'remove'
 export const closeKindOf = (operation: GateOperation): CloseKind | null =>
   operation === 'CLOSE_LOWER' ? 'jam' : operation === 'CLOSE_UPPER' ? 'load' : operation === 'CLOSE_ALL' ? 'remove' : null
+
+/**
+ * Whether a close asks what was done with the stuck bowl: the close of an open lower gate ("Đóng ngăn dưới", "Đóng tất cả")
+ * while the column's jammed-bowl task is open. Every other close is sent at once.
+ */
+export const asksStuckBowl = (operation: GateOperation, gates: GateState, task: Parameters<typeof hasStuckBowl>[0]) =>
+  (operation === 'CLOSE_LOWER' || (operation === 'CLOSE_ALL' && gates.lower)) && hasStuckBowl(task)
 
 const COUNT = /^\d{1,3}$/
 const parseCount = (raw: string): number | null => (COUNT.test(raw.trim()) ? Number(raw.trim()) : null)

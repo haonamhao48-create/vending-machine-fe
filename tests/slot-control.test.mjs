@@ -10,9 +10,9 @@ import { createMockFetcher, parseSelection } from '../src/api/mock/fetcher.ts'
 import { MOCK_ACCOUNTS, MOCK_PASSWORDS } from '../src/api/mock/seed.ts'
 import { createAttempts } from '../src/admin/maintenance-commands.ts'
 import { assigneeOptions } from '../src/admin/options.ts'
-import { jamClearedText } from '../src/admin/work-order-tasks.ts'
+import { commandScope, jamClearedText } from '../src/admin/work-order-tasks.ts'
 import {
-  GATE_OPEN_LIMIT_MS, buttonState, canFeed, openGatesText, pairsOfTask, closeKindOf, closeRecordText, gateCommandBody, gateOpenTooLong, gatesOf, sendGateCommand, validateJam, validateLoads,
+  GATE_OPEN_LIMIT_MS, asksStuckBowl, buttonState, canFeed, openGatesText, pairsOfTask, closeKindOf, closeRecordText, gateCommandBody, gateOpenTooLong, gatesOf, sendGateCommand, validateJam, validateLoads,
   validateRemove,
 } from '../src/admin/slot-control.ts'
 import { DELIVERED_MANUALLY_LABEL, manualHandoverText } from '../src/admin/order-detail.ts'
@@ -268,6 +268,36 @@ test('jam put back (BE #168): the bowl is for sale again, the jam task is done a
   const back = (await inventoryApi.list({ slotId: M2_A1, status: 'AVAILABLE', page: 0, size: 20 })).content
   assert.ok(back.some(item => item.id === stuck.id))
   assert.equal((await slotOf(MACHINE_2, M2_A1)).headReady, true)
+  assert.equal((await workOrderTasksApi.list(wo.id))[0].status, 'DONE')
+  await signIn(state, 'admin')
+  assert.equal((await ordersApi.get(STUCK_ORDER)).status, 'DISPENSE_FAILED')
+})
+
+test('"Đóng tất cả" asks about the stuck bowl only while the jam task is open and the lower gate is open (BE #172)', () => {
+  const jam = { type: 'REMOVE_JAMMED', status: 'OPEN', remaining: 1 }
+  const both = { lower: true, upper: true }
+  assert.equal(asksStuckBowl('CLOSE_ALL', both, jam), true)
+  assert.equal(asksStuckBowl('CLOSE_LOWER', both, jam), true)
+  assert.equal(asksStuckBowl('CLOSE_UPPER', both, jam), false)
+  assert.equal(asksStuckBowl('CLOSE_ALL', { lower: false, upper: true }, jam), false, 'the stuck bowl cannot be reached')
+  assert.equal(asksStuckBowl('CLOSE_ALL', both, { ...jam, status: 'DONE' }), false)
+  assert.equal(asksStuckBowl('CLOSE_ALL', both, { ...jam, remaining: 0 }), false, 'already dealt with')
+  assert.equal(asksStuckBowl('CLOSE_ALL', both, { type: 'REMOVE_DAMAGED', status: 'OPEN', remaining: 1 }), false)
+  assert.equal(asksStuckBowl('CLOSE_ALL', both, undefined), false)
+  // Beside another task of the column the close still belongs to the jam.
+  const tasks = [{ id: 'd', slotId: 's', type: 'REMOVE_DAMAGED', status: 'OPEN', allowedOperations: ['CLOSE_ALL'] }, { id: 'j', slotId: 's', ...jam }]
+  assert.equal(commandScope({ type: 'INCIDENT' }, tasks, 's', 'CLOSE_ALL').task.id, 'j')
+  assert.equal(commandScope({ type: 'INCIDENT' }, [tasks[0], { ...tasks[1], remaining: 0 }], 's', 'CLOSE_ALL').task.id, 'd')
+})
+
+for (const outcome of ['NONE', 'REMOVED']) test(`jam with "Đóng tất cả" (BE #172): ${outcome}`, async () => {
+  const { state, fetcher } = setup()
+  const wo = await jamWork(state, fetcher)
+  const [stuck] = (await inventoryApi.list({ slotId: M2_A1, status: 'DISPENSE_FAILED', page: 0, size: 20 })).content
+  await press(state, MACHINE_2, M2_A1, { operation: 'OPEN_ALL', workOrderId: wo.id })
+  await press(state, MACHINE_2, M2_A1, gateCommandBody('CLOSE_ALL', { workOrderId: wo.id }, { kind: 'jam', values: { outcome, orderId: '', note: '' } }))
+  const now = (await inventoryApi.list({ slotId: M2_A1, status: outcome === 'NONE' ? 'AVAILABLE' : 'REMOVED', page: 0, size: 20 })).content
+  assert.ok(now.some(item => item.id === stuck.id), 'the stuck bowl itself, not another one')
   assert.equal((await workOrderTasksApi.list(wo.id))[0].status, 'DONE')
   await signIn(state, 'admin')
   assert.equal((await ordersApi.get(STUCK_ORDER)).status, 'DISPENSE_FAILED')

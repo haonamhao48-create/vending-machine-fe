@@ -1054,7 +1054,9 @@ function applyGateEffect(store: MockStore, command: MockMaintenanceCommand, now:
   const task = store.workOrderTasks.find(candidate => candidate.id === command.taskId)
   if (command.removed?.count) {
     const present = presentItems(store, slot.id!).filter(item => REMOVABLE.includes(item.status))
-    const taken = operation === 'CLOSE_LOWER' ? present.filter(item => item.status === 'DISPENSE_FAILED').slice(0, 1).concat(present).slice(0, 1) : present.slice(0, command.removed.count)
+    // BE #172: the stuck bowl goes first with CLOSE_LOWER, and with CLOSE_ALL for the reason DISPENSE_FAILED.
+    const jamFirst = operation === 'CLOSE_LOWER' || command.removed.reason === 'DISPENSE_FAILED'
+    const taken = (jamFirst ? [...present.filter(item => item.status === 'DISPENSE_FAILED'), ...present.filter(item => item.status !== 'DISPENSE_FAILED')] : present).slice(0, command.removed.count)
     for (const item of taken) {
       const before = item.status
       setItemStatus(item, 'REMOVED', now)
@@ -1065,9 +1067,9 @@ function applyGateEffect(store: MockStore, command: MockMaintenanceCommand, now:
     command.bowlCount = taken.length
     if (task) task.removedCount += taken.length
   }
-  // BE #168 (JAM-1): CLOSE_LOWER with 0 puts the stuck bowl back for sale; its order still waits for the refund.
+  // BE #168 (JAM-1), #172: CLOSE_LOWER or CLOSE_ALL with 0 puts the stuck bowl back for sale; its order still waits for the refund.
   let putBack = false
-  if (operation === 'CLOSE_LOWER' && command.removed?.count === 0) {
+  if ((operation === 'CLOSE_LOWER' || operation === 'CLOSE_ALL') && command.removed?.count === 0) {
     const item = presentItems(store, slot.id!).find(candidate => candidate.status === 'DISPENSE_FAILED')
     if (item) {
       setItemStatus(item, 'AVAILABLE', now)
