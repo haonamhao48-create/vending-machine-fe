@@ -17,7 +17,7 @@
 // No delete anywhere. STAFF (MACHINE_READ) sees the overview and the slots, read only.
 // The overview also holds the machine photo (backend #80): ADMIN (MACHINE_WRITE) uploads, replaces or removes it.
 import { useEffect, useId, useRef, useState } from 'react'
-import { CircleCheck, CircleDashed, CircleX, Copy, KeyRound, Pencil, Plus, Power, QrCode, ShieldOff } from 'lucide-react'
+import { ArrowLeftRight, CircleCheck, CircleDashed, CircleX, Copy, KeyRound, Pencil, Plus, Power, QrCode, ShieldOff } from 'lucide-react'
 import QRCode from 'qrcode'
 import { toast } from 'sonner'
 import { ApiError } from '../../api/client.ts'
@@ -37,7 +37,7 @@ import { formatDateTime } from '../../lib/format.ts'
 import { navigate, setLeaveGuard, useQueryParams } from '../../lib/router.ts'
 import { statusMeta } from '../../lib/status.ts'
 import { activeFilterCount, clearFiltersPatch, sortParam } from '../../lib/table-query.ts'
-import { ConfirmDialog, DataTable, ErrorState, FormSheet, Link, Loading, PAGE_SIZE, PageHead, Pagination, SelectFilter, enumOptions, useDialog, useForm } from '../kit.tsx'
+import { ConfirmDialog, DataTable, ErrorState, FormSheet, Link, Loading, OpenButton, PAGE_SIZE, RowActionStack, PageHead, Pagination, SelectFilter, enumOptions, useDialog, useForm } from '../kit.tsx'
 import type { Column } from '../kit.tsx'
 import { ConnectionStatus, OfflineNotice } from '../connection-parts.tsx'
 import { CONNECTION_POLL_MS } from '../connection.ts'
@@ -225,10 +225,8 @@ function Overview({ machine, canWrite, canKeys, canInventory, reload, jumpTo }: 
       {machine.status !== 'ACTIVE' && canWrite && missing.length > 0 && <p className="mt-3! rounded-lg border border-status-warning-foreground/30 bg-status-warning px-3.5 py-2.5 text-[13px] text-status-warning-foreground">
         Còn thiếu: {missing.map(item => item.label.toLowerCase()).join(', ')}. Máy chủ vẫn cho bật Hoạt động ngay, nhưng kiosk chưa bán được cho tới khi đủ.
       </p>}
-      <p className="mt-3! text-[13px] text-muted-foreground">
-        {machine.status === 'INACTIVE' && <>Chỉ nạp được hộp khi máy ở trạng thái Hoạt động hoặc Bảo trì, nên hãy chuyển máy sang một trong hai trạng thái đó trước. </>}
-        Sau khi có ngăn, nạp hộp vào ngăn{canInventory ? <> ở <Link to={`/admin/inventory?machineId=${machine.id}`}>Tồn kho</Link></> : ' ở màn Tồn kho'} để kiosk có hàng bán.
-      </p>
+      {machine.status === 'INACTIVE' && <p className="mt-3! text-[13px] text-muted-foreground">Chỉ nạp được hộp khi máy ở trạng thái Hoạt động hoặc Bảo trì.</p>}
+      {canInventory && <OpenButton to={`/admin/inventory?machineId=${machine.id}`} className="mt-3 flex">Tồn kho của máy</OpenButton>}
     </section>
 
     <section className={PANEL} aria-labelledby="config-title">
@@ -320,13 +318,13 @@ function SlotsTab({ machine, canWrite, canKeys, canInventory, canInventoryScreen
       {/* #118: a column with an open gate does not sell until every gate is closed. */}
       {(slot.lowerOpen || slot.upperOpen) && <span className="text-xs font-medium text-status-warning-foreground">{gateStateText(gatesOf(slot))}</span>}</span> },
     { head: 'Cập nhật', secondary: true, nowrap: true, cell: slot => formatDateTime(slot.updatedAt) },
-    ...(canWrite || canInventoryScreen ? [{ head: 'Thao tác', cell: (slot: Slot) => <div className="flex flex-wrap justify-end gap-1.5 @min-[681px]:justify-start">
+    ...(canWrite || canInventoryScreen ? [{ head: 'Thao tác', cell: (slot: Slot) => <RowActionStack>
       {canWrite && <>
-        <Button type="button" size="sm" variant="outline" data-focus-key={`slot-capacity-${slot.id}`} aria-label={`Sửa sức chứa và ngưỡng ngăn ${slot.slotCode}`} onClick={() => dialog.open({ kind: 'capacity', slot })}><Pencil aria-hidden="true" />Sức chứa</Button>
-        <Button type="button" size="sm" variant="outline" data-focus-key={`slot-status-${slot.id}`} aria-label={`Đổi trạng thái ngăn ${slot.slotCode}`} onClick={() => dialog.open({ kind: 'status', slot })}>Đổi trạng thái</Button>
+        <Button type="button" size="sm" variant="edit" data-focus-key={`slot-capacity-${slot.id}`} aria-label={`Sửa sức chứa và ngưỡng ngăn ${slot.slotCode}`} onClick={() => dialog.open({ kind: 'capacity', slot })}><Pencil aria-hidden="true" />Sức chứa</Button>
+        <Button type="button" size="sm" variant="edit" data-focus-key={`slot-status-${slot.id}`} aria-label={`Đổi trạng thái ngăn ${slot.slotCode}`} onClick={() => dialog.open({ kind: 'status', slot })}><ArrowLeftRight aria-hidden="true" />Đổi trạng thái</Button>
       </>}
-      {canInventoryScreen && <Button asChild size="sm" variant="ghost"><Link to={`/admin/inventory?machineId=${machineId}&slotId=${slot.id}`}>Xem hộp</Link></Button>}
-    </div> }] : []),
+      {canInventoryScreen && <OpenButton to={`/admin/inventory?machineId=${machineId}&slotId=${slot.id}`}>Xem hộp</OpenButton>}
+    </RowActionStack> }] : []),
   ]
 
   const empty = pastEnd
@@ -460,11 +458,11 @@ function KioskTab({ machine, canKeys, canPairing }: { machine: Machine; canKeys:
   const columns: Column<KioskCredential>[] = [
     { head: 'Khóa', nowrap: true, cell: credential => <span className="font-mono text-[13px]">{maskedKey(credential.keyPrefix)}</span> },
     { head: 'Trạng thái', cell: credential => <StatusBadge domain="kioskCredential" value={credential.status} /> },
-    { head: 'Cấp lúc', nowrap: true, cell: credential => formatDateTime(credential.createdAt) },
-    { head: 'Thu hồi lúc', nowrap: true, cell: credential => credential.revokedAt ? formatDateTime(credential.revokedAt) : <span className="text-muted-foreground">Chưa thu hồi</span> },
-    { head: 'Cách cấp', nowrap: true, cell: credential => issuedViaLabel(credential.issuedVia) },
+    { head: 'Cấp lúc', cell: credential => formatDateTime(credential.createdAt) },
+    { head: 'Thu hồi lúc', secondary: true, cell: credential => credential.revokedAt ? formatDateTime(credential.revokedAt) : <span className="text-muted-foreground">Chưa thu hồi</span> },
+    { head: 'Cách cấp', secondary: true, cell: credential => issuedViaLabel(credential.issuedVia) },
     { head: 'Thiết bị', cell: credential => credential.deviceLabel || <span className="text-muted-foreground">—</span> },
-    { head: 'Dùng lần cuối', nowrap: true, cell: credential => credential.lastUsedAt ? formatDateTime(credential.lastUsedAt) : <span className="text-muted-foreground">Chưa ghi nhận</span> },
+    { head: 'Dùng lần cuối', cell: credential => credential.lastUsedAt ? formatDateTime(credential.lastUsedAt) : <span className="text-muted-foreground">Chưa ghi nhận</span> },
     { head: 'Thao tác', cell: credential => {
       const id = credential.credentialId
       if (credential.status !== 'ACTIVE') return <span className="text-[13px] text-muted-foreground">Không còn hiệu lực</span>

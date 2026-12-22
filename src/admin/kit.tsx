@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { ComponentProps, FormEvent, ReactNode, RefObject } from 'react'
 import { ApiError } from '../api/client.ts'
-import { ShieldAlert, TriangleAlert, X } from 'lucide-react'
+import { Eye, ShieldAlert, TriangleAlert, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { toastDetail } from './toast-detail.ts'
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from '../components/ui/alert-dialog.tsx'
@@ -89,6 +89,19 @@ export function PageHead({ title, subtitle, actions, back, status }: { title: st
 /** Admin form field: the label, hint and error are linked to its single control; stacks with a bottom margin in forms. */
 export function Field({ label, error, hint, children }: { label: string; error?: string; hint?: string; children: ReactNode }) {
   return <FormField label={label} error={error} hint={hint} className="mb-4">{children}</FormField>
+}
+
+/**
+ * Button that opens another screen. Names and codes in tables and panels stay plain text; this is how a row leads on
+ * (ko 22/12/2026). `label` (aria-label) says which row and must contain the visible text.
+ */
+export function OpenButton({ to, label, children, variant = 'view', className }: { to: string; label?: string; children: ReactNode; variant?: 'default' | 'outline' | 'view'; className?: string }) {
+  return <Button asChild size="sm" variant={variant} className={cn('w-fit max-sm:h-11', className)}><Link to={to} label={label}><Eye aria-hidden="true" />{children}</Link></Button>
+}
+
+/** The buttons of one table row: one under the other, filling the column so every row of the table has the same width. */
+export function RowActionStack({ children }: { children: ReactNode }) {
+  return <span className="flex w-full min-w-32 flex-col items-stretch gap-1.5 @max-[680px]:w-44 @min-[1024px]:w-44 [&>[data-slot=button]]:w-full">{children}</span>
 }
 
 export function Notice({ children, tone = 'info' }: { children: ReactNode; tone?: 'info' | 'error' }) {

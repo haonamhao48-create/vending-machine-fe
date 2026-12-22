@@ -199,21 +199,6 @@ export function reasonText(reason: string | null | undefined): string {
   return REASONS[text] ?? text
 }
 
-/** One sentence saying what happened to the box, from the type and the status change. */
-export function eventText(row: Pick<InventoryTransaction, 'type' | 'statusBefore' | 'statusAfter'>): string {
-  switch (row.type) {
-    case 'LOAD': return 'Hộp được nạp vào ngăn.'
-    case 'RESERVE': return 'Hộp đáy được giữ cho một đơn đang chờ thanh toán.'
-    case 'SALE': return 'Máy đã nhả hộp cho khách.'
-    case 'RETURN': return 'Đơn không hoàn tất nên hộp được trả lại ngăn để bán tiếp.'
-    case 'EXPIRE': return 'Hộp quá hạn dùng, không bán được nữa.'
-    case 'REMOVE': return 'Hộp được rút khỏi ngăn.'
-    case 'ADJUSTMENT':
-      return row.statusAfter === 'DISPENSE_FAILED' ? 'Máy không nhả được hộp; hộp chặn ngăn cho tới khi được xử lý.' : 'Trạng thái hộp được điều chỉnh.'
-    default: return ''
-  }
-}
-
 /** Events the system records on its own (kiosk order, payment, machine), without a person. */
 const SYSTEM_TYPES: readonly string[] = ['RESERVE', 'SALE', 'RETURN', 'ADJUSTMENT', 'EXPIRE']
 

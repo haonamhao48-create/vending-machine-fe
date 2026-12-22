@@ -11,10 +11,9 @@ import type { DashboardOverview, Payment, SalesSummary } from '../../api/resourc
 import { Button } from '../../components/ui/button.tsx'
 import { cn } from '../../lib/cn.ts'
 import { formatDate, formatMoney } from '../../lib/format.ts'
-import { Link, Loading } from '../kit.tsx'
+import { Loading, OpenButton } from '../kit.tsx'
 import { vietnamDate } from '../maintenance-schedules.ts'
 import { COLLECTED_HINT, OVERVIEW_POLL_MS, REFUNDS_PATH, collectedOf, collectedText, trendOf, vietnamDayRange, weekDetailText } from '../overview.ts'
-import { LINK } from '../payment-parts.tsx'
 import { BarChart, RankBars } from '../chart-parts.tsx'
 import { bucketKey, bucketLabel, bucketShortLabel, busiestHours, compactMoney, hourLabel, hoursOfDay, OVERVIEW_PERIODS, loadOverviewCharts, loadWeekSummary, machineActivity, machineSalesPath, overviewChartRange, overviewWeek, revenueHref } from '../revenue.ts'
 import type { OverviewCharts as ChartsData, OverviewPeriod } from '../revenue.ts'
@@ -65,7 +64,7 @@ export function OverviewRevenue({ dashboard, refresh }: { dashboard: DashboardOv
               {trend && <> · <span data-trend={trend.direction} className={cn(trend.direction === 'up' && 'text-status-success-foreground', trend.direction === 'down' && 'text-destructive')}>{trend.text}</span></>}
             </p>
             {collected && collected.count > 0 && <p className="text-xs text-muted-foreground" data-figure="collected" title={COLLECTED_HINT}>{collectedText(collected, dashboard.today.netSales)}</p>}
-            <Link to={revenueHref({ from: today, to: today })} className={cn(LINK, 'mt-auto w-fit pt-1 text-[13px]')}>Mở báo cáo hôm nay</Link>
+            <OpenButton to={revenueHref({ from: today, to: today })} className="mt-auto">Mở báo cáo hôm nay</OpenButton>
           </>
           : <p role="status" className="text-[13px] text-muted-foreground">Máy chủ không gửi số doanh thu cho tài khoản này (cần quyền xem báo cáo bán hàng). Liên hệ quản trị viên nếu công việc cần, rồi đăng nhập lại.</p>}
       </div>
@@ -73,7 +72,7 @@ export function OverviewRevenue({ dashboard, refresh }: { dashboard: DashboardOv
       <div data-period="week" className="flex min-w-0 flex-col gap-1">
         <h3 className="text-[13px] font-medium text-muted-foreground">7 ngày qua ({formatDate(week.from)} – {formatDate(week.to)})</h3>
         <WeekBody state={state} summary={summary} />
-        <Link to={revenueHref(week)} className={cn(LINK, 'mt-auto w-fit pt-1 text-[13px]')}>Mở báo cáo 7 ngày</Link>
+        <OpenButton to={revenueHref(week)} className="mt-auto">Mở báo cáo 7 ngày</OpenButton>
       </div>
 
       <div data-period="refunds" className="flex min-w-0 flex-col gap-1">
@@ -84,7 +83,7 @@ export function OverviewRevenue({ dashboard, refresh }: { dashboard: DashboardOv
               <span data-figure="pendingAmount">{formatMoney(dashboard.refunds.pendingAmount ?? 0)}</span>
             </p>
             <p className="text-xs text-muted-foreground"><span data-figure="pendingCount">{(dashboard.refunds.pendingCount ?? 0).toLocaleString('vi-VN')}</span> khoản chờ hoàn</p>
-            {can('REFUND_READ') && <Link to={REFUNDS_PATH} className={cn(LINK, 'mt-auto w-fit pt-1 text-[13px]')}>Mở màn Hoàn tiền</Link>}
+            {can('REFUND_READ') && <OpenButton to={REFUNDS_PATH} className="mt-auto">Mở màn Hoàn tiền</OpenButton>}
           </>
           : <p className="text-[13px] text-muted-foreground">—</p>}
       </div>
@@ -163,7 +162,8 @@ export function OverviewCharts({ today, refresh, machineId = '', byMachine = fal
           empty="Chưa máy nào giao đơn trong khoảng này."
           rows={rows.map(row => ({
             key: row.machineId || row.code, value: row.netRevenue,
-            label: <Link to={machineSalesPath(row.machineId)} className={LINK}><span className="font-mono">{row.code}</span> · {row.name}</Link>,
+            label: <><span className="font-mono">{row.code}</span> · {row.name}</>,
+            action: <OpenButton to={machineSalesPath(row.machineId)} label={`Chi tiết doanh thu máy ${row.code}`}>Chi tiết</OpenButton>,
             detail: `${count(row.ordersSold)} đơn`,
           }))} />
       }} />}
@@ -211,7 +211,7 @@ function ChartBlock({ id, icon: Icon, title, hint, state, charts, link, render, 
     </header>
     {body}
     {charts && state.error && <p role="status" className="text-xs text-destructive">Chưa làm mới được ({errorMessage(state.error)}); đang hiện số lần trước.</p>}
-    <Link to={link.to} className={cn(LINK, 'mt-auto w-fit text-[13px]')}>{link.label}</Link>
+    <OpenButton to={link.to} className="mt-auto">{link.label}</OpenButton>
   </section>
 }
 

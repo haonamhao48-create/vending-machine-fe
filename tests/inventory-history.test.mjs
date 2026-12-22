@@ -5,7 +5,7 @@ import { authApi, inventoryApi } from '../src/api/resources.ts'
 import { createMockFetcher, parseSelection } from '../src/api/mock/fetcher.ts'
 import { MOCK_ACCOUNTS, MOCK_PASSWORDS, SEED_STAFF_PERMISSIONS } from '../src/api/mock/seed.ts'
 import {
-  FILTERS_REFUSED, FILTER_TARGET_GONE, ID_INPUT_TEXT, NO_FILTERS, activeHistoryFilterCount, cleanHistoryHref, describeHistoryError, eventText, historyHref,
+  FILTERS_REFUSED, FILTER_TARGET_GONE, ID_INPUT_TEXT, NO_FILTERS, activeHistoryFilterCount, cleanHistoryHref, describeHistoryError, historyHref,
   historyKey, historyQuery, historySearch, loadSlotCodes, nextFilters, parseIdInput, performerText, readHistoryFilters, reasonText, referenceFilterable, referenceKind, shortId,
 } from '../src/admin/inventory-history.ts'
 
@@ -86,8 +86,6 @@ test('row wording: reference kind, event, reason and who did it', () => {
   for (const kind of ['load', 'order', 'other']) assert.equal(referenceFilterable(kind), true, kind)
   assert.equal(referenceFilterable(undefined), false)
 
-  assert.match(eventText({ type: 'ADJUSTMENT', statusBefore: 'RESERVED', statusAfter: 'DISPENSE_FAILED' }), /không nhả được/)
-  assert.match(eventText({ type: 'RESERVE' }), /giữ/)
   assert.equal(reasonText('TIMEOUT'), reasonText('DISPENSE_TIMEOUT'))
   assert.equal(reasonText('RESERVATION_EXPIRED'), 'Hết thời gian giữ chỗ')
   assert.equal(reasonText('  Hộp móp  '), 'Hộp móp')

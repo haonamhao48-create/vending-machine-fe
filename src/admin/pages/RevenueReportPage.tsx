@@ -21,7 +21,7 @@ import { cn } from '../../lib/cn.ts'
 import { formatDateTime, formatMoney } from '../../lib/format.ts'
 import { useQueryParams } from '../../lib/router.ts'
 import { vietnamDate } from '../maintenance-schedules.ts'
-import { ErrorState, Link, Loading, Notice, PageHead } from '../kit.tsx'
+import { ErrorState, Loading, Notice, OpenButton, PageHead } from '../kit.tsx'
 import { BarChart } from '../chart-parts.tsx'
 import { SearchSelect } from '../options-parts.tsx'
 import { useMachineOptions } from '../options.ts'
@@ -242,9 +242,8 @@ function ReportBody({ report, previous, compareWords, filters, machineName, prod
         {MAIN_FIGURES.map(key => <FigureCard key={key} figure={figure(key)} value={figureValue(summary, key)} previous={previous ? figureValue(previous, key) : undefined}
           compareWords={compareWords} main={key === 'netRevenue'}
           extra={key === 'moneyRefunded' && (pending?.count ?? 0) > 0 && <dd className="mt-2" data-pending>
-            {canRefunds
-              ? <Link to="/admin/refunds" className="inline-flex rounded-full bg-status-warning px-2 py-0.5 text-xs font-medium text-status-warning-foreground">{count(pending?.count)} khoản chờ hoàn · {money(pending?.amount)}</Link>
-              : <span className="inline-flex rounded-full bg-status-warning px-2 py-0.5 text-xs font-medium text-status-warning-foreground">{count(pending?.count)} khoản chờ hoàn · {money(pending?.amount)}</span>}
+            <span className="inline-flex rounded-full bg-status-warning px-2 py-0.5 text-xs font-medium text-status-warning-foreground">{count(pending?.count)} khoản chờ hoàn · {money(pending?.amount)}</span>
+            {canRefunds && <OpenButton to="/admin/refunds" className="mt-2 flex">Mở màn Hoàn tiền</OpenButton>}
           </dd>} />)}
       </dl>
       <details className="mt-3 rounded-lg border px-3.5 py-2.5">

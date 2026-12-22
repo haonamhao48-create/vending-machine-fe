@@ -27,7 +27,7 @@ export function LowStockSetting() {
       <h2 id="low-stock-setting-title" className="font-semibold">Ngưỡng “Ngăn sắp hết”</h2>
       {setting ? <>
         <p>{thresholdText(setting)}</p>
-        <p className="text-muted-foreground">Ngăn có ngưỡng riêng (sửa ở Chi tiết máy, tab Ngăn) dùng ngưỡng riêng.{setting.updatedAt ? ` Cập nhật ${formatDateTime(setting.updatedAt)}${setting.updatedBy?.fullName ? ` bởi ${setting.updatedBy.fullName}` : ''}.` : ''}</p>
+        {setting.updatedAt && <p className="text-muted-foreground">Cập nhật {formatDateTime(setting.updatedAt)}{setting.updatedBy?.fullName ? ` bởi ${setting.updatedBy.fullName}` : ''}</p>}
       </> : state.error
         ? <p role="alert" className="text-destructive">Không đọc được ngưỡng: {errorMessage(state.error)} <Button type="button" variant="link" className="h-auto p-0" onClick={state.reload}>Thử lại</Button></p>
         : <p className="text-muted-foreground">Đang tải ngưỡng…</p>}

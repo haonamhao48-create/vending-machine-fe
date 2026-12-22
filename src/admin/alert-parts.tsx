@@ -4,6 +4,7 @@
 // "Tự làm" (ĐX-1): an account that also works on site (WORK_ORDER_EXECUTE, e.g. ADMIN) opens the work order for itself
 // with selfAssign: true; it starts ACCEPTED, so the next step is the check-in at the machine.
 import { useId, useState } from 'react'
+import type { ReactNode } from 'react'
 import { toast } from 'sonner'
 import { alertsApi } from '../api/resources.ts'
 import type { Alert, WorkOrder } from '../api/resources.ts'
@@ -19,10 +20,9 @@ import {
   WORK_ORDER_PRIORITY_LABELS, WORK_ORDER_TYPES, WORK_ORDER_TYPE_LABELS, alertActionError, alertDefaultType, alertDetailText, alertHeadline, alertTypeLabel, alertWorkOrderBody, handlingSteps, isConflict,
   resolveBody, validateAlertWorkOrder, workOrderDefaults, workOrderError, workOrderPath,
 } from './alerts.ts'
-import { ConfirmDialog, FormSheet, Link, useDialog, useForm } from './kit.tsx'
+import { ConfirmDialog, FormSheet, OpenButton, useDialog, useForm } from './kit.tsx'
 import { useStaffOptions } from './options.ts'
 import { StaffCombobox } from './staff-combobox.tsx'
-import { LINK } from './payment-parts.tsx'
 import { useSession } from './useSession.ts'
 
 const summary = (alert: Alert) => `${alertTypeLabel(alert.type)} · máy ${alert.machineCode}`
@@ -94,12 +94,11 @@ export function HandledBy({ alert, withNote = false, className }: { alert: Alert
   </ul>
 }
 
-/** Link to the unfinished work order handling the alert (workOrderId / workOrderCode of the response), if any. */
-export function AlertWorkOrderLink({ alert, className }: { alert: Alert; className?: string }) {
+/** Opens the work order of the alert (workOrderId / workOrderCode of the response), if any. */
+export function AlertWorkOrderButton({ alert, children = 'Chi tiết phiếu', variant }: { alert: Alert; children?: ReactNode; variant?: 'default' | 'outline' | 'view' }) {
   const path = workOrderPath(alert.workOrderId)
   if (!path) return null
-  const code = alert.workOrderCode || 'phiếu công việc'
-  return <Link to={path} className={cn(LINK, className)} label={`Mở phiếu ${code} đang xử lý cảnh báo`}>Phiếu {code}</Link>
+  return <OpenButton to={path} variant={variant}>{children}</OpenButton>
 }
 
 /** `min` of the due time input: now, as Vietnam local `YYYY-MM-DDTHH:mm`. */
@@ -203,13 +202,12 @@ export function OpenTicketButton({ alert, changed }: { alert: Alert; changed?: (
   if (opened) {
     const openedPath = workOrderPath(opened.id)
     return <p role="status" tabIndex={-1} data-focus-key={`alert-ticket-${alert.id}`} className="text-[13px] focus-visible:outline-2 focus-visible:outline-ring">
-      Đã mở phiếu {opened.code ?? ''} “{opened.title}”. {openedPath && <Link to={openedPath} className={LINK}>Xem phiếu</Link>}</p>
+      Đã mở phiếu {opened.code ?? ''} “{opened.title}”. {openedPath && <OpenButton to={openedPath} className="mt-2 flex">Xem phiếu</OpenButton>}</p>
   }
   if (alert.workOrderId) {
-    const path = workOrderPath(alert.workOrderId)
     return <div className="grid gap-2">
-      <p className="text-[13px]">Cảnh báo đang được xử lý bằng <AlertWorkOrderLink alert={alert} />. Giao việc, đổi người làm hay theo dõi đều ở trang phiếu.</p>
-      {path && can('WORK_ORDER_MANAGE') && <Button asChild size="sm" className="w-fit max-sm:h-11"><Link to={path}>Mở phiếu {alert.workOrderCode ?? ''} để giao việc</Link></Button>}
+      <p className="text-[13px]">Cảnh báo đang được xử lý bằng phiếu {alert.workOrderCode || 'công việc'}. Giao việc, đổi người làm hay theo dõi đều ở trang phiếu.</p>
+      {can('WORK_ORDER_MANAGE') ? <AlertWorkOrderButton alert={alert} variant="default">Mở phiếu {alert.workOrderCode ?? ''} để giao việc</AlertWorkOrderButton> : <AlertWorkOrderButton alert={alert} />}
     </div>
   }
   if (TICKETS_AVAILABLE) {

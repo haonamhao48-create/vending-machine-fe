@@ -50,8 +50,8 @@ test('slot form: threshold 0..capacity, target 1..capacity, empty means the defa
 })
 
 test('default threshold: text and input', () => {
-  assert.match(thresholdText({ defaultLowStockThreshold: 2 }), /còn 2 hộp/)
-  assert.match(thresholdText({ defaultLowStockThreshold: 0 }), /hết hẳn/)
+  assert.match(thresholdText({ defaultLowStockThreshold: 2 }), /2 hộp/)
+  assert.match(thresholdText({ defaultLowStockThreshold: 0 }), /0 hộp/)
   assert.deepEqual(parseThreshold(' 5 '), { ok: true, value: 5 })
   assert.equal(parseThreshold('').ok, false)
   assert.equal(parseThreshold('-1').ok, false)
@@ -105,7 +105,7 @@ test('L2 of the manual test: a full column the server counts sellable is "Đang 
   const selling = build(row)
   assert.equal(selling.selling, true)
   assert.equal(selling.summary.sellableCount, 4)
-  assert.equal(columnSaleText(selling), 'Đang bán: hộp đáy được bán tiếp theo.')
+  assert.equal(columnSaleText(selling), 'Đang bán.')
   const notReady = build({ ...row, headReady: false, counts: { ...row.counts, sellable: 0 } })
   assert.equal(notReady.selling, false)
   assert.match(columnSaleText(notReady), /chưa có hộp ở vị trí bán.*đóng ngăn dưới trước.*“Đóng tất cả”/)

@@ -4,6 +4,7 @@
 // check-out cannot be sent without their photos. Edit, assign, unassign and cancel send the
 // version last read; a stale one closes the dialog, reloads and says "Phiếu vừa bị người khác thay đổi, đã tải lại".
 import { useState } from 'react'
+import { ArrowRight, CircleX, UserMinus, UserPlus } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError } from '../api/client.ts'
 import { restockApi, slotsApi, workOrderEvidenceApi, workOrdersApi } from '../api/resources.ts'
@@ -45,6 +46,10 @@ const CHECK = 'mt-0.5 size-4 shrink-0 accent-primary focus-visible:outline-2 foc
 
 export interface TicketActionState { action: TicketAction; ticket: WorkOrder }
 
+/** Row colours: red gives the work up, amber changes who does it, green moves it forward. */
+const STOPS = new Set<string>(['cancel', 'decline'])
+const CHANGES = new Set<string>(['assign', 'unassign'])
+
 /**
  * Only the valid next step(s) for this viewer and status (nextActions); nothing when there is none. The first button's
  * `data-focus-key` names the work order's next step, so after an action focus lands on the new next step.
@@ -54,22 +59,24 @@ export function TicketActionButtons({ ticket, viewer, open, where }: {
 }) {
   const actions = nextActions(ticket, viewer)
   if (!actions.length) return null
-  return <span className="flex flex-wrap gap-1.5">
-    {actions.map((action, index) => {
-      const label = actionLabel(action, ticket)
-      const primary = index === 0 && action !== 'cancel' && action !== 'decline' && where === 'detail'
-      // FE 7.2: a RESTOCK work order is checked in and out on the restock screen (old bowls, loads, gates, variances).
-      if (action === 'restock' || action === 'work') return <Button key={index === 0 ? 'next' : action} asChild size={where === 'list' ? 'sm' : 'default'} className={TOUCH} variant={primary ? 'default' : 'outline'}>
-        <Link to={action === 'restock' ? restockPath(ticket.id!) : workPath(ticket.id!)} label={where === 'list' ? `${label}: ${ticket.title}` : undefined}>{label}</Link>
-      </Button>
-      // The first button keeps its React key across steps, so the same element (and its focus) becomes the new next step.
-      return <Button key={index === 0 ? 'next' : action} type="button" size={where === 'list' ? 'sm' : 'default'} className={TOUCH}
-        variant={action === 'cancel' || action === 'decline' ? (where === 'list' ? 'ghost' : 'outline') : primary ? 'default' : 'outline'}
-        data-focus-key={index === 0 ? `ticket-next-${ticket.id}` : `ticket-${action}-${ticket.id}`}
-        aria-label={where === 'list' ? `${label}: ${ticket.title}` : undefined}
-        onClick={() => open({ action, ticket })}>{label}</Button>
-    })}
-  </span>
+  const list = where === 'list'
+  const buttons = actions.map((action, index) => {
+    const label = actionLabel(action, ticket)
+    const Icon = STOPS.has(action) ? CircleX : action === 'unassign' ? UserMinus : action === 'assign' ? UserPlus : ArrowRight
+    const primary = index === 0 && action !== 'cancel' && action !== 'decline' && where === 'detail'
+    // FE 7.2: a RESTOCK work order is checked in and out on the restock screen (old bowls, loads, gates, variances).
+    if (action === 'restock' || action === 'work') return <Button key={index === 0 ? 'next' : action} asChild size={where === 'list' ? 'sm' : 'default'} className={TOUCH} variant={list ? 'confirm' : primary ? 'default' : 'outline'}>
+      <Link to={action === 'restock' ? restockPath(ticket.id!) : workPath(ticket.id!)} label={list ? `${label}: ${ticket.title}` : undefined}>{list && <Icon aria-hidden="true" />}{label}</Link>
+    </Button>
+    // The first button keeps its React key across steps, so the same element (and its focus) becomes the new next step.
+    return <Button key={index === 0 ? 'next' : action} type="button" size={where === 'list' ? 'sm' : 'default'} className={TOUCH}
+      variant={STOPS.has(action) ? 'destructive-outline' : list ? (CHANGES.has(action) && ticket.assignee?.id ? 'edit' : 'confirm') : primary ? 'default' : 'outline'}
+      data-focus-key={index === 0 ? `ticket-next-${ticket.id}` : `ticket-${action}-${ticket.id}`}
+      aria-label={list ? `${label}: ${ticket.title}` : undefined}
+      onClick={() => open({ action, ticket })}>{list && <Icon aria-hidden="true" />}{label}</Button>
+  })
+  // In a list the buttons join the row's own stack (RowActionStack), next to "Chi tiết phiếu".
+  return list ? <>{buttons}</> : <span className="flex flex-wrap gap-1.5">{buttons}</span>
 }
 
 interface ActionProps { ticket: WorkOrder; close: () => void; changed: () => void; screen: TicketScreen }

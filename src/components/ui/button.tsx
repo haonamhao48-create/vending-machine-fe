@@ -15,9 +15,15 @@ export const buttonVariants = cva(
         default: 'bg-primary text-primary-foreground hover:bg-primary-hover hover:text-primary-foreground',
         accent: 'bg-highlight text-highlight-foreground hover:bg-highlight-hover hover:text-highlight-foreground',
         destructive: 'bg-destructive text-destructive-foreground hover:bg-destructive-hover hover:text-destructive-foreground',
-        outline: 'border border-border bg-card text-primary hover:border-ring hover:bg-accent hover:text-accent-foreground',
-        'destructive-outline': 'border border-border bg-card text-destructive hover:border-destructive/40 hover:bg-status-danger hover:text-status-danger-foreground',
-        secondary: 'border border-border bg-secondary text-secondary-foreground hover:border-ring hover:bg-accent hover:text-accent-foreground',
+        outline: 'border border-primary/30 bg-accent text-accent-foreground hover:border-ring hover:bg-status-success hover:text-status-success-foreground',
+        'destructive-outline': 'border border-status-danger-foreground/25 bg-status-danger text-status-danger-foreground hover:border-status-danger-foreground/60',
+        // Row buttons coloured by meaning, like the tables of Cap Nong (ko 22/12/2026): blue opens, green finishes a step,
+        // amber changes something, red (destructive-outline) stops or cancels. Tinted fills, so they stand out from the
+        // table in light and dark.
+        view: 'border border-status-info-foreground/25 bg-status-info text-status-info-foreground hover:border-status-info-foreground/60',
+        confirm: 'border border-status-success-foreground/25 bg-status-success text-status-success-foreground hover:border-status-success-foreground/60',
+        edit: 'border border-status-warning-foreground/25 bg-status-warning text-status-warning-foreground hover:border-status-warning-foreground/60',
+        secondary: 'border border-primary/30 bg-accent text-accent-foreground hover:border-ring hover:bg-status-success hover:text-status-success-foreground',
         ghost: 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
         'destructive-ghost': 'text-destructive hover:bg-status-danger hover:text-status-danger-foreground',
         link: 'text-primary underline-offset-4 hover:underline',
@@ -33,8 +39,8 @@ export const buttonVariants = cva(
     // ko 19/12/2026: a ghost button with words (e.g. "Bật lại") gets a hairline border so it reads as a button;
     // icon-only ghost buttons (close ×, sidebar toggle) stay borderless.
     compoundVariants: [
-      { variant: 'ghost', size: ['default', 'sm', 'lg'], className: 'border border-border text-foreground' },
-      { variant: 'destructive-ghost', size: ['default', 'sm', 'lg'], className: 'border border-border hover:border-destructive/40' },
+      { variant: 'ghost', size: ['default', 'sm', 'lg'], className: 'border border-status-neutral-foreground/25 bg-status-neutral text-status-neutral-foreground' },
+      { variant: 'destructive-ghost', size: ['default', 'sm', 'lg'], className: 'border border-status-danger-foreground/25 bg-status-danger text-status-danger-foreground hover:border-status-danger-foreground/60' },
     ],
     defaultVariants: { variant: 'default', size: 'default' },
   },

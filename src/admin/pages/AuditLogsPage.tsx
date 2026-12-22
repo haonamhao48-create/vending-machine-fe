@@ -14,9 +14,8 @@ import {
   AUDIT_ACTION_LABELS, AUDIT_ENTITY_LABELS, AUDIT_FILTER_KEYS, auditActionLabel, auditActorText, auditChangedKeys, auditEntityLabel, auditEntityPath,
   auditListQuery, auditOptions, auditRangeProblem, auditValueText, readAuditFilters,
 } from '../audit-logs.ts'
-import { DataTable, DateFilter, Field, Link, PAGE_SIZE, PageHead, Pagination, SearchFilter, SelectFilter } from '../kit.tsx'
+import { DataTable, DateFilter, Field, OpenButton, PAGE_SIZE, PageHead, Pagination, SearchFilter, SelectFilter } from '../kit.tsx'
 import { SearchSelect } from '../options-parts.tsx'
-import { LINK } from '../payment-parts.tsx'
 import { useApi } from '../useApi.ts'
 import { useSession } from '../useSession.ts'
 
@@ -37,10 +36,10 @@ function AuditLogsPage() {
       <SelectFilter label="Hành động" value={filters.action} onChange={value => update({ action: value })} options={auditOptions(AUDIT_ACTION_LABELS, filters.action)} />
       <SelectFilter label="Loại đối tượng" value={filters.entityType} onChange={value => update({ entityType: value })} options={auditOptions(AUDIT_ENTITY_LABELS, filters.entityType)} />
       {canUsers && <Field label="Người thực hiện"><SearchSelect kind="users" label="Người thực hiện" value={filters.userId} empty="Tất cả" onChange={value => update({ userId: value })} /></Field>}
-      <SearchFilter label="Mã đối tượng (UUID)" value={filters.entityId} placeholder="Dán mã của bản ghi"
+      <SearchFilter label="Mã đối tượng" value={filters.entityId} placeholder="Dán mã của bản ghi"
         onCommit={value => update({ entityId: UUID.test(value.trim()) ? value.trim() : '' })} />
       <DateFilter label="Từ ngày" value={filters.from} onChange={value => update({ from: value })} />
-      <DateFilter label="Đến ngày (gồm cả ngày này)" value={filters.to} onChange={value => update({ to: value })} />
+      <DateFilter label="Đến ngày" value={filters.to} onChange={value => update({ to: value })} />
     </FilterBar>
     {rangeProblem
       ? <p role="alert" className="mb-4 rounded-lg border border-status-warning-foreground/30 bg-status-warning px-3.5 py-2.5 text-[13px] text-status-warning-foreground">{rangeProblem}</p>
@@ -60,12 +59,9 @@ function AuditLogsPage() {
 }
 
 function EntityCell({ log }: { log: AuditLog }) {
-  const path = auditEntityPath(log)
   return <span className="grid gap-0.5">
     <span>{auditEntityLabel(log.entityType)}{log.targetLabel ? <span className="text-muted-foreground"> · {log.targetLabel}</span> : null}</span>
-    {path
-      ? <Link to={path} className={`${LINK} font-mono text-xs break-all`} label={`Mở ${auditEntityLabel(log.entityType).toLowerCase()} ${log.entityId}`}>{log.entityId}</Link>
-      : <span className="font-mono text-xs text-muted-foreground break-all">{log.entityId}</span>}
+    <span className="font-mono text-xs text-muted-foreground break-all">{log.entityId}</span>
   </span>
 }
 
@@ -86,11 +82,12 @@ function AuditDetail({ log, close }: { log: AuditLog; close: () => void }) {
           <dt className="text-muted-foreground">Mã hành động</dt><dd className="font-mono break-all">{log.action}</dd>
           <dt className="text-muted-foreground">Đối tượng</dt><dd>{auditEntityLabel(log.entityType)}{log.targetLabel ? ` · ${log.targetLabel}` : ''}</dd>
           <dt className="text-muted-foreground">Mã đối tượng</dt>
-          <dd className="font-mono break-all">{path ? <Link to={path} className={LINK}>{log.entityId}</Link> : log.entityId}</dd>
+          <dd className="font-mono break-all">{log.entityId}</dd>
           <dt className="text-muted-foreground">Người thực hiện</dt><dd className="break-all">{auditActorText(log)}</dd>
           <dt className="text-muted-foreground">Địa chỉ IP</dt><dd className="font-mono">{log.ipAddress || '—'}</dd>
           <dt className="text-muted-foreground">Mã nhật ký</dt><dd className="font-mono text-xs break-all">{log.id}</dd>
         </dl>
+        {path && <OpenButton to={path} label={`Mở ${auditEntityLabel(log.entityType).toLowerCase()} ${log.entityId}`}>Mở {auditEntityLabel(log.entityType).toLowerCase()}</OpenButton>}
         {changed.length > 0 && <p className="text-[13px]"><span className="text-muted-foreground">Trường thay đổi: </span><span className="font-mono">{changed.join(', ')}</span></p>}
         <section aria-label="Trước khi thay đổi" className="grid gap-1.5">
           <h3 className="text-[13px] font-medium">Trước khi thay đổi</h3>

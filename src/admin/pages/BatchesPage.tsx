@@ -131,13 +131,12 @@ function LoadedCell({ batch, canSeeStock, counts, loading, failed, retry }: {
   }
   if (!count.ok) return <MissingCount batchCode={batch.batchCode} declaredText={declaredText} error={count.error} retry={retry} />
   const expired = expiryState(batch.expiresAt) === 'expired'
-  const view = loadedView(count.loaded, declared, expired)
+  const view = loadedView(count.loaded, declared)
   return <span className="grid min-w-36 gap-1">
     <span className="font-medium tabular-nums whitespace-nowrap">{view.text}</span>
     <span aria-hidden="true" className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
       <span className={cn('block h-full rounded-full', expired || view.state === 'full' ? 'bg-muted-foreground' : 'bg-primary')} style={{ width: `${view.percent}%` }} />
     </span>
-    <span className="text-xs text-muted-foreground">{view.detail}</span>
   </span>
 }
 

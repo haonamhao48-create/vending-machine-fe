@@ -16,14 +16,13 @@ import { cn } from '../../lib/cn.ts'
 import { formatDateTime } from '../../lib/format.ts'
 import { ALERTS_MISSING, alertHeadline, alertPath, alertsAvailability } from '../alerts.ts'
 import { connectionDetail } from '../connection.ts'
-import { ErrorState, Link, Loading, PageHead } from '../kit.tsx'
+import { ErrorState, Loading, OpenButton, PageHead } from '../kit.tsx'
 import {
   CRITICAL_LIST_PATH, EMPTY_TEXT, MAINTENANCE_LIST_PATH, OVERVIEW_POLL_MS, OVERVIEW_ROWS, alertRows, loadCritical, loadDashboard, machineDetailPath, machineFacts,
   machineSummary, maintenanceMachines, offlineMachines, sensorsPath, stockRows, temperatureText, visibleRows, workOrderRows,
 } from '../overview.ts'
 import type { CountRow } from '../overview.ts'
 import { vietnamDate } from '../maintenance-schedules.ts'
-import { LINK } from '../payment-parts.tsx'
 import { errorMessage, useApi } from '../useApi.ts'
 import type { ApiState } from '../useApi.ts'
 import { useSession } from '../useSession.ts'
@@ -83,7 +82,7 @@ function OverviewPage() {
         notes={[summary.connectivity]}
         rows={offline.map(({ machine, connection }) => ({
           key: machine.machineId ?? machine.code ?? '',
-          link: <Link to={sensorsPath(machine.machineId)} className={LINK}><span className="font-mono">{machine.code}</span> · {machine.name}</Link>,
+          title: <><span className="font-mono">{machine.code}</span> · {machine.name}</>, to: sensorsPath(machine.machineId), label: `Chi tiết máy ${machine.code ?? ''}`,
           detail: <>{connectionDetail(connection, machine.lastSeenAt)}{machine.status === 'MAINTENANCE' ? ' · Đang bảo trì' : ''}</>,
         }))} />
 
@@ -92,7 +91,7 @@ function OverviewPage() {
         more={maintenance.length > OVERVIEW_ROWS ? { to: MAINTENANCE_LIST_PATH, label: `Xem tất cả ${maintenance.length} máy đang bảo trì` } : undefined}
         rows={maintenance.map(machine => ({
           key: machine.machineId ?? machine.code ?? '',
-          link: <Link to={machineDetailPath(machine.machineId)} className={LINK}><span className="font-mono">{machine.code}</span> · {machine.name}</Link>,
+          title: <><span className="font-mono">{machine.code}</span> · {machine.name}</>, to: machineDetailPath(machine.machineId), label: `Chi tiết máy ${machine.code ?? ''}`,
           detail: machineFacts(machine),
         }))} />
 
@@ -120,7 +119,7 @@ const TONE: Record<'danger' | 'warning', { icon: string; count: string }> = {
   warning: { icon: 'bg-status-warning text-status-warning-foreground', count: 'text-foreground' },
 }
 
-interface Row { key: string; link: ReactNode; detail: ReactNode }
+interface Row { key: string; title: ReactNode; detail: ReactNode; to: string; label: string }
 
 /**
  * One block of the dashboard: title with the count, what counts and where a row leads, then the rows (a few, then all
@@ -141,9 +140,10 @@ function Block({ id, title, unit, icon: Icon, tone, hint, count, attention = cou
   </p>
   else if (body) content = body
   else content = <ul className="grid divide-y" aria-label={`${title}: danh sách cần xử lý`}>
-    {shown.map(row => <li key={row.key} className="grid gap-0.5 py-2 first:pt-0 last:pb-0">
-      <span className="min-w-0 break-words">{row.link}</span>
-      <span className="text-xs text-muted-foreground">{row.detail}</span>
+    {shown.map(row => <li key={row.key} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
+      <span className="grid min-w-0 gap-0.5"><span className="font-medium break-words">{row.title}</span>
+        <span className="text-xs text-muted-foreground">{row.detail}</span></span>
+      <OpenButton to={row.to} label={row.label} className="shrink-0">Chi tiết</OpenButton>
     </li>)}
   </ul>
 
@@ -164,22 +164,20 @@ function Block({ id, title, unit, icon: Icon, tone, hint, count, attention = cou
     {attention && !body && (rows && rows.length > OVERVIEW_ROWS || more) && <div className="mt-auto flex flex-wrap gap-2 pt-1">
       {rows && rows.length > OVERVIEW_ROWS && <Button type="button" variant="link" className="h-auto p-0 max-sm:min-h-11" aria-expanded={expanded}
         onClick={() => setExpanded(value => !value)}>{expanded ? 'Thu gọn' : `Hiện tất cả ${rows.length} ${unit}`}</Button>}
-      {more && <Link to={more.to} className={cn(LINK, 'text-[13px]')}>{more.label}</Link>}
+      {more && <OpenButton to={more.to}>{more.label}</OpenButton>}
     </div>}
   </section>
 }
 
 const COUNT_TONE = { danger: 'text-destructive', warning: 'text-foreground', neutral: 'text-muted-foreground' } as const
 
-/** Figures of a block, each a link to the list where it is handled. */
+/** Figures of a block, each with a button to the list where it is handled. */
 function Counts({ rows, label }: { rows: CountRow[]; label: string }) {
   return <ul className="grid divide-y" aria-label={label}>
-    {rows.map(row => <li key={row.key} data-figure={row.key} className="flex items-baseline justify-between gap-3 py-1.5 first:pt-0 last:pb-0">
-      <span className="min-w-0">
-        <Link to={row.to} className={cn(LINK, 'text-[13px]')}>{row.label}</Link>
-        {row.hint && <span className="block text-xs text-muted-foreground">{row.hint}</span>}
-      </span>
+    {rows.map(row => <li key={row.key} data-figure={row.key} className="flex items-center gap-3 py-1.5 first:pt-0 last:pb-0">
+      <span className="min-w-0 flex-1 text-[13px]">{row.label}</span>
       <span className={cn('shrink-0 text-base font-semibold tabular-nums', row.value > 0 ? COUNT_TONE[row.tone] : 'text-muted-foreground')}>{row.value.toLocaleString('vi-VN')}</span>
+      <OpenButton to={row.to} label={`Xem ${row.label.toLowerCase()}`} className="shrink-0">Xem</OpenButton>
     </li>)}
   </ul>
 }
@@ -200,26 +198,28 @@ function CriticalList({ state }: { state: ApiState<Page<Alert> | undefined> }) {
   if (!alerts.length) return <p className="text-xs text-muted-foreground">Không có cảnh báo nghiêm trọng nào đang chờ xác nhận.</p>
   return <div className="grid gap-1.5">
     <ul className="grid divide-y" aria-label="Cảnh báo nghiêm trọng chưa xác nhận">
-      {alerts.map(alert => <li key={alert.id} className="grid gap-0.5 py-2 first:pt-0 last:pb-0">
-        <span className="min-w-0 break-words"><Link to={alertPath(alert.id)} className={LINK}>{alertHeadline(alert)}</Link></span>
+      {alerts.map(alert => <li key={alert.id} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
+        <span className="grid min-w-0 gap-0.5"><span className="font-medium break-words">{alertHeadline(alert)}</span>
         <span className="text-xs text-muted-foreground"><StatusBadge domain="alertSeverity" value={alert.severity} describe={false} className="mr-1.5 align-middle" />
-          <span className="font-mono">{alert.machineCode}</span>{alert.slotCode ? ` · Ngăn ${alert.slotCode}` : ''} · {formatDateTime(alert.triggeredAt)}</span>
+          <span className="font-mono">{alert.machineCode}</span>{alert.slotCode ? ` · Ngăn ${alert.slotCode}` : ''} · {formatDateTime(alert.triggeredAt)}</span></span>
+        <OpenButton to={alertPath(alert.id)} label={`Chi tiết cảnh báo: ${alertHeadline(alert)}`} className="shrink-0">Chi tiết</OpenButton>
       </li>)}
     </ul>
-    {state.data.totalElements > alerts.length && <Link to={CRITICAL_LIST_PATH} className={cn(LINK, 'text-[13px]')}>Xem tất cả {state.data.totalElements} cảnh báo nghiêm trọng đang mở</Link>}
+    {state.data.totalElements > alerts.length && <OpenButton to={CRITICAL_LIST_PATH}>Xem tất cả {state.data.totalElements} cảnh báo nghiêm trọng đang mở</OpenButton>}
   </div>
 }
 
 /** Every machine at a glance (machinesDetail): status, connection, temperature, sellable bowls, open alerts. */
 function MachinesTable({ machines }: { machines: DashboardMachine[] }) {
   const columns: DataTableColumn<DashboardMachine>[] = [
-    { head: 'Máy', cell: row => <Link to={machineDetailPath(row.machineId)} className={LINK}><span className="font-mono">{row.code}</span> · {row.name}</Link> },
+    { head: 'Máy', cell: row => <span className="font-medium"><span className="font-mono">{row.code}</span> · {row.name}</span> },
     { head: 'Trạng thái', nowrap: true, cell: row => row.status ? <StatusBadge domain="machine" value={row.status} describe={false} /> : '—' },
     { head: 'Kết nối', nowrap: true, cell: row => row.connectivity ? <StatusBadge domain="connection" value={row.connectivity} describe={false} /> : '—' },
     { head: 'Tín hiệu cuối', nowrap: true, secondary: true, cell: row => formatDateTime(row.lastSeenAt) },
-    { head: 'Nhiệt độ', nowrap: true, cell: row => <span className="tabular-nums">{temperatureText(row.temperature)}</span> },
+    { head: 'Nhiệt độ', nowrap: true, secondary: true, cell: row => <span className="tabular-nums">{temperatureText(row.temperature)}</span> },
     { head: 'Hộp sẵn bán', nowrap: true, cell: row => <span className="tabular-nums" data-sellable>{(row.sellableBowls ?? 0).toLocaleString('vi-VN')}</span> },
     { head: 'Cảnh báo mở', nowrap: true, cell: row => <span className={cn('tabular-nums', (row.openAlerts ?? 0) > 0 && 'font-semibold text-destructive')}>{(row.openAlerts ?? 0).toLocaleString('vi-VN')}</span> },
+    { head: 'Thao tác', nowrap: true, cell: row => <OpenButton to={machineDetailPath(row.machineId)} label={`Chi tiết máy ${row.code ?? ''}`}>Chi tiết máy</OpenButton> },
   ]
   return <section aria-labelledby="overview-machines" data-block="machines" className="min-w-0 rounded-card border bg-card p-4 shadow-card md:col-span-2">
     <h2 id="overview-machines" className="mb-1! text-base font-semibold">Tất cả máy</h2>

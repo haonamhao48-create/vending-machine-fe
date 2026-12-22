@@ -176,9 +176,9 @@ function CommandRow({ operation, lock, lockId, blocked, sending, busy, onRun }: 
   operation: MaintenanceOperation; lock: Lock | null; lockId: string; blocked?: string; sending: boolean; busy: boolean; onRun: () => void
 }) {
   const info = COMMAND_INFO[operation]
-  const doesId = useId(), blockedId = useId()
+  const blockedId = useId()
   const locked = !!lock || !!blocked
-  const describedBy = [doesId, lock ? lockId : undefined, !lock && blocked ? blockedId : undefined].filter(Boolean).join(' ')
+  const describedBy = [lock ? lockId : undefined, !lock && blocked ? blockedId : undefined].filter(Boolean).join(' ')
   const Icon = operation === 'RESET' ? RotateCcw : Send
   return <li className="flex flex-wrap items-start gap-x-4 gap-y-2 rounded-lg border px-3.5 py-3 max-sm:flex-col">
     <Button type="button" variant="outline" data-focus-key={`maintenance-${operation}`} data-command={operation}
@@ -188,7 +188,6 @@ function CommandRow({ operation, lock, lockId, blocked, sending, busy, onRun }: 
       {locked ? <LockIcon aria-hidden="true" /> : <Icon aria-hidden="true" />}{sending ? 'Đang gửi…' : info.label}
     </Button>
     <div className="grid min-w-0 flex-1 gap-1 text-[13px]">
-      <p id={doesId} className="text-muted-foreground">{info.does}</p>
       {!lock && blocked && <p id={blockedId} className="font-medium text-foreground">Chưa gửi được: {blocked}</p>}
     </div>
   </li>

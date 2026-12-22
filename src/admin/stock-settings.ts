@@ -5,10 +5,7 @@ import type { InventorySettings } from '../api/resources.ts'
 export const STOCK_THRESHOLD_LIMITS = { min: 0, max: 1000 } as const
 
 export function thresholdText(setting: InventorySettings): string {
-  const value = setting.defaultLowStockThreshold
-  return value === 0
-    ? 'Ngưỡng mặc định: 0, chỉ báo khi ngăn hết hẳn hộp bán được.'
-    : `Ngưỡng mặc định: còn ${value} hộp bán được trở xuống thì báo “Ngăn sắp hết”.`
+  return `Mặc định: ${setting.defaultLowStockThreshold} hộp`
 }
 
 /** The typed threshold, or the message to show beside the field. */

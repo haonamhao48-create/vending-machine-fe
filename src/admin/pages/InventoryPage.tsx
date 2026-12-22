@@ -8,7 +8,7 @@
 // Connectivity (FE 6.4): the machine picker and the map header show "Trực tuyến" / "Mất kết nối (OFFLINE)" (180 s rule of
 // ../connection.ts), reloaded every 30 s, with a warning on the map while the machine is OFFLINE.
 import { useId, useState } from 'react'
-import { ArrowDownToLine, CircleAlert, Lock, PackageMinus, RefreshCw, TriangleAlert } from 'lucide-react'
+import { ArrowDownToLine, CircleAlert, History, Lock, PackageMinus, RefreshCw, TriangleAlert } from 'lucide-react'
 import { ApiError } from '../../api/client.ts'
 import { inventoryApi, machinesApi, slotsApi } from '../../api/resources.ts'
 import type { InventoryItem, WorkOrder } from '../../api/resources.ts'
@@ -26,7 +26,7 @@ import {
   readListQuery, readMapQuery,
 } from '../inventory-map.ts'
 import type { InventoryView, MachineMap, SlotColumn } from '../inventory-map.ts'
-import { Badge, DataTable, ErrorState, Link, Loading, PAGE_SIZE, PageHead, Pagination, SelectFilter, enumOptions, pageParam } from '../kit.tsx'
+import { Badge, DataTable, ErrorState, Link, Loading, OpenButton, PAGE_SIZE, PageHead, Pagination, SelectFilter, enumOptions, pageParam } from '../kit.tsx'
 import { useBatchOptions, useStockMachineOptions, useSlotOptions } from '../options.ts'
 import { ConnectionStatus, OfflineNotice } from '../connection-parts.tsx'
 import { CONNECTION_POLL_MS } from '../connection.ts'
@@ -311,8 +311,7 @@ function Column({ column, canMaintain, workPath }: { column: SlotColumn; canMain
       </li>}
       {!column.occupied && <li className="py-1 text-center text-xs text-muted-foreground">Chưa có hộp nào.</li>}
     </ol>
-    <a href={slotHistoryPath(slot.machineId, slot.id)} onClick={linkHandler(slotHistoryPath(slot.machineId, slot.id))} aria-label={`Lịch sử ngăn ${slot.slotCode}`}
-      className="inline-flex min-h-6 items-center self-start text-xs font-medium text-primary no-underline hover:underline max-sm:min-h-11">Lịch sử ngăn</a>
+    <OpenButton to={slotHistoryPath(slot.machineId, slot.id)} label={`Lịch sử ngăn ${slot.slotCode}`} className="self-start">Lịch sử ngăn</OpenButton>
   </section>
 }
 
@@ -353,8 +352,7 @@ function Box({ item, position, column, canMaintain, workPath }: { item: Inventor
     {head && status && !blocking && state.kind !== 'reserved' && <span aria-hidden="true" className="justify-self-start rounded-full bg-status-danger px-1.5 text-caption font-medium text-status-danger-foreground">{status}</span>}
     {blocking && <div className="mt-0.5 grid gap-1.5 border-t border-destructive/30 pt-1.5">
       <p id={describedBy} className="text-xs text-foreground"><strong className="text-destructive">{state.reason === 'expired' ? 'Hết hạn' : 'Nhả hàng thất bại'}.</strong> {blockedText(state, column.occupied - 1)}</p>
-      <a href={boxHistoryPath(item.id)} onClick={linkHandler(boxHistoryPath(item.id))} aria-label={`Lịch sử hộp đáy ngăn ${column.slot.slotCode}`}
-        className="inline-flex min-h-6 items-center justify-self-start text-xs font-medium text-primary no-underline hover:underline max-sm:min-h-11">Lịch sử hộp</a>
+      <OpenButton to={boxHistoryPath(item.id)} label={`Lịch sử hộp đáy ngăn ${column.slot.slotCode}`} className="justify-self-start">Lịch sử hộp</OpenButton>
       {canMaintain && workPath
         // Đợt 4 (ĐX-5): an expired head comes out with "Mở tất cả", a stuck one with "Mở ngăn dưới" (maintenance tab).
         ? <Button asChild size="sm" variant="destructive" className="justify-self-start max-sm:h-11">
@@ -362,7 +360,7 @@ function Box({ item, position, column, canMaintain, workPath }: { item: Inventor
             <PackageMinus aria-hidden="true" />{state.reason === 'dispenseFailed' ? 'Gỡ hộp kẹt (Mở ngăn dưới)' : 'Lấy hộp hết hạn (Mở tất cả)'}</a>
         </Button>
         : canMaintain
-          ? <p className="text-xs text-muted-foreground">Bạn chưa có phiếu đang làm của máy này. Bắt đầu phiếu ở <Link to="/admin/my-work" className="font-medium text-primary underline underline-offset-4">Việc của tôi</Link> rồi lấy hộp ra trong phiếu.</p>
+          ? <p className="text-xs text-muted-foreground">Bạn chưa có phiếu đang làm của máy này. Bắt đầu phiếu ở Việc của tôi rồi lấy hộp ra trong phiếu. <OpenButton to="/admin/my-work" className="mt-1.5 flex">Việc của tôi</OpenButton></p>
           : <p className="text-xs text-muted-foreground">{REMOVE_LOCKED} {lockedNextStep(isAdmin)}</p>}
     </div>}
   </li>
@@ -437,8 +435,8 @@ function ListView({ scope }: { scope?: OnSiteScope }) {
       { head: 'Giảm giá', nowrap: true, cell: item => item.discountEligibleToday ? <DiscountLabel /> : <span className="text-muted-foreground">Không<span className="sr-only"> giảm giá</span></span> },
       { head: 'Nạp lúc', cell: item => formatDateTime(item.loadedAt) },
       { head: 'Thao tác', cell: item => <div className="flex flex-wrap items-center gap-1.5">
-        <Button asChild size="sm" variant="ghost"><a href={boxHistoryPath(item.id)} onClick={linkHandler(boxHistoryPath(item.id))}
-          aria-label={['Lịch sử hộp', item.productName, item.slotCode && `ngăn ${item.slotCode}`, item.batchCode && `lô ${item.batchCode}`].filter(Boolean).join(', ')}>Lịch sử</a></Button>
+        <Button asChild size="sm" variant="view"><a href={boxHistoryPath(item.id)} onClick={linkHandler(boxHistoryPath(item.id))}
+          aria-label={['Lịch sử hộp', item.productName, item.slotCode && `ngăn ${item.slotCode}`, item.batchCode && `lô ${item.batchCode}`].filter(Boolean).join(', ')}><History aria-hidden="true" />Lịch sử</a></Button>
       </div> },
     ]} />}
     {readable && state.data && <Pagination page={state.data.page} totalPages={state.data.totalPages} totalElements={state.data.totalElements} onPage={next => update({ page: String(next) })} />}

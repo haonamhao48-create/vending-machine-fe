@@ -81,12 +81,11 @@ test('URL filters: only a UUID productId and an approved sort reach the API', ()
 })
 
 test('loaded / declared: text, state and next step', () => {
-  assert.deepEqual(loadedView(0, 20), { text: '0 / 20 hộp', state: 'none', detail: 'Chưa nạp hộp nào vào ngăn.', percent: 0 })
-  assert.deepEqual(loadedView(8, 20), { text: '8 / 20 hộp', state: 'partial', detail: 'Còn nạp được 12 hộp.', percent: 40 })
+  assert.deepEqual(loadedView(0, 20), { text: '0 / 20 hộp', state: 'none', percent: 0 })
+  assert.deepEqual(loadedView(8, 20), { text: '8 / 20 hộp', state: 'partial', percent: 40 })
   assert.equal(loadedView(20, 20).state, 'full')
   assert.equal(loadedView(1000, 1500).text, '1.000 / 1.500 hộp')
-  assert.equal(loadedView(2, 5, true).detail, 'Lô đã hết hạn, không nạp thêm được.', 'an expired batch never offers more loading')
-  assert.equal(loadedView(2, 5, true).text, '2 / 5 hộp')
+  assert.equal(loadedView(2, 5).text, '2 / 5 hộp')
   assert.equal(loadedView(25, 20).percent, 100, 'legacy data above the declared quantity does not overflow the bar')
 })
 

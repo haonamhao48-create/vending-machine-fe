@@ -145,7 +145,7 @@ export async function countLoaded(batchIds: readonly string[], signal?: AbortSig
 }
 
 export type LoadState = 'none' | 'partial' | 'full'
-export interface LoadedView { text: string; state: LoadState; detail: string; percent: number }
+export interface LoadedView { text: string; state: LoadState; percent: number }
 
 const count = new Intl.NumberFormat('vi-VN')
 
@@ -153,14 +153,11 @@ const count = new Intl.NumberFormat('vi-VN')
  * "8 / 20 hộp" with what it means for the next load. An expired batch cannot be loaded any more (the backend refuses
  * it), so it never says how many boxes are left to load.
  */
-export function loadedView(loaded: number, declared: number, expired = false): LoadedView {
+export function loadedView(loaded: number, declared: number): LoadedView {
   const remaining = Math.max(declared - loaded, 0)
   const state: LoadState = loaded <= 0 ? 'none' : remaining === 0 ? 'full' : 'partial'
-  const detail = expired
-    ? 'Lô đã hết hạn, không nạp thêm được.'
-    : state === 'none' ? 'Chưa nạp hộp nào vào ngăn.' : state === 'full' ? 'Đã nạp đủ số khai báo, không nạp thêm được.' : `Còn nạp được ${count.format(remaining)} hộp.`
   const percent = declared > 0 ? Math.min(100, Math.round((loaded / declared) * 100)) : 0
-  return { text: `${count.format(loaded)} / ${count.format(declared)} hộp`, state, detail, percent }
+  return { text: `${count.format(loaded)} / ${count.format(declared)} hộp`, state, percent }
 }
 
 // ---- save errors

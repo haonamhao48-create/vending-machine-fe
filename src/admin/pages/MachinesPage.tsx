@@ -17,7 +17,7 @@ import { Input } from '../../components/ui/input.tsx'
 import { StatusBadge } from '../../components/ui/status-badge.tsx'
 import { useQueryParams } from '../../lib/router.ts'
 import { activeFilterCount, clearFiltersPatch, sortParam } from '../../lib/table-query.ts'
-import { DataTable, FormSheet, Link, PAGE_SIZE, PageHead, Pagination, SearchFilter, SelectFilter, enumOptions, useDialog, useForm } from '../kit.tsx'
+import { DataTable, FormSheet, OpenButton, PAGE_SIZE, PageHead, Pagination, SearchFilter, SelectFilter, enumOptions, useDialog, useForm } from '../kit.tsx'
 import type { Column } from '../kit.tsx'
 import { ConnectionStatus } from '../connection-parts.tsx'
 import { CONNECTION_POLL_MS } from '../connection.ts'
@@ -46,15 +46,14 @@ function MachinesPage() {
   const clearFilters = () => update(clearFiltersPatch(MACHINE_FILTER_KEYS))
 
   const columns: Column<Machine>[] = [
-    { head: 'Mã máy', sortKey: 'code', nowrap: true, cell: machine => <span className="font-mono text-[13px] font-medium">{machine.code}</span> },
+    { head: 'Mã máy', sortKey: 'code', cell: machine => <span className="font-mono text-[13px] font-medium">{machine.code}</span> },
     { head: 'Tên máy', sortKey: 'name', cell: machine => <span className="flex items-center gap-2.5">
       <Thumb entity={machine} name={machine.name} icon={<Refrigerator className="size-5" />} /><span className="min-w-0 font-medium">{machine.name}</span>
     </span> },
-    { head: 'Vị trí', sortKey: 'location', cell: machine => machine.location || <span className="text-muted-foreground">Chưa có vị trí</span> },
+    { head: 'Vị trí', secondary: true, sortKey: 'location', cell: machine => machine.location || <span className="text-muted-foreground">Chưa có vị trí</span> },
     { head: 'Trạng thái', sortKey: 'status', cell: machine => <StatusBadge domain="machine" value={machine.status} describe={false} /> },
     { head: 'Kết nối', cell: machine => <ConnectionStatus lastSeenAt={machine.lastSeenAt} connectivity={machine.connectivity} source={state} detail={!!machine.lastSeenAt} /> },
-    { head: 'Thao tác', nowrap: true, cell: machine => <Button asChild variant="outline" size="sm" className="max-sm:h-11">
-      <Link to={`/admin/machines/${machine.id}`} aria-label={`Chi tiết máy ${machine.code}`}>Chi tiết máy</Link></Button> },
+    { head: 'Thao tác', nowrap: true, cell: machine => <OpenButton to={`/admin/machines/${machine.id}`} label={`Chi tiết máy ${machine.code}`}>Chi tiết máy</OpenButton> },
   ]
 
   const empty = pastEnd
