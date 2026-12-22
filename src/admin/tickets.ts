@@ -239,6 +239,12 @@ export function creatorText(ticket: Pick<WorkOrder, 'createdBy' | 'source'>): st
   return ticket.createdBy?.id ? person(ticket.createdBy) : `Hệ thống (${sourceLabel(ticket.source).toLowerCase()})`
 }
 
+/** Title without its closing "· máy <code>" (system titles carry it), for a row that shows the machine on its own line. */
+export function ticketShortTitle(ticket: Pick<WorkOrder, 'title' | 'machineCode'>): string {
+  const title = ticket.title ?? '', suffix = ` · máy ${ticket.machineCode}`
+  return ticket.machineCode && title.length > suffix.length && title.endsWith(suffix) ? title.slice(0, -suffix.length) : title
+}
+
 /** One sentence: what happens next and who does it, from the viewer's point of view. */
 export function nextStepText(ticket: WorkOrder, viewer: TicketViewer): string {
   const mine = isMine(ticket, viewer)

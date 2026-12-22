@@ -17,7 +17,7 @@ import { NAV_ICONS } from '../src/admin/shell/nav-icons.ts'
 import {
   NEW_TICKET, TICKETS_PATH, TICKET_STATUSES, TICKET_STATUS_ALL, TICKET_STATUS_FILTER_OPTIONS, TICKET_TYPES, UNFINISHED_TICKET_STATUSES, actionLabel, assigneeText, cancelBody, checkOutErrors, createTicketBody, declineError, editValues, isOverdue, isStale,
   myTicketQuery, nextActions, nextStepText, readTicketFilters, restockFromSuggestionsBody, ticketActionError, ticketFilterKeys, ticketFromAlert, ticketListQuery,
-  ticketPath, ticketSteps, ticketsAvailability, updateTicketBody, validateTicket,
+  ticketPath, ticketShortTitle, ticketSteps, ticketsAvailability, updateTicketBody, validateTicket,
 } from '../src/admin/tickets.ts'
 
 const yaml = readMonorepoFile('api-contract/api.yaml')?.replace(/\r\n/g, '\n')
@@ -356,4 +356,13 @@ test('mock: "Tự làm" from an alert (selfAssign) creates the work order ACCEPT
   const self = await alertsApi.createWorkOrder(alert.id, { selfAssign: true })
   assert.deepEqual([self.status, self.assignee.id, self.source], ['ACCEPTED', ADMIN, 'ALERT'])
   assert.equal((await alertsApi.get(alert.id)).status, 'ACKNOWLEDGED')
+})
+
+test('danh sách phiếu: bỏ đuôi "· máy <mã>" của tiêu đề vì mã máy đã có dòng riêng', () => {
+  assert.equal(ticketShortTitle({ title: 'Máy mất kết nối · máy M2', machineCode: 'M2' }), 'Máy mất kết nối')
+  // Another machine's code, no suffix, or nothing but the suffix: the title stays whole.
+  assert.equal(ticketShortTitle({ title: 'Thay đèn · máy M1', machineCode: 'M2' }), 'Thay đèn · máy M1')
+  assert.equal(ticketShortTitle({ title: 'Thay đèn', machineCode: 'M2' }), 'Thay đèn')
+  assert.equal(ticketShortTitle({ title: ' · máy M2', machineCode: 'M2' }), ' · máy M2')
+  assert.equal(ticketShortTitle({}), '')
 })

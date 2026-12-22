@@ -19,7 +19,7 @@ import { CreateTicketSheet, DueText, PriorityText, TicketActionButtons, TicketAc
 import type { TicketActionState } from '../ticket-parts.tsx'
 import {
   PRIORITY_OPTIONS, SOURCE_OPTIONS, TICKETS_MISSING, TICKET_STATUS_ALL, TICKET_STATUS_DEFAULT_LABEL, ticketStatusFilterOptions, TICKET_TYPE_OPTIONS, assigneeText, isClosed, isOverdue, myTicketQuery, nextActions,
-  NEW_TICKET_PARAM_KEYS, readNewTicket, readTicketFilters, ticketFilterKeys, ticketListQuery, ticketOrigin, ticketPath, ticketTypeLabel, ticketsAvailability,
+  NEW_TICKET_PARAM_KEYS, readNewTicket, readTicketFilters, ticketFilterKeys, ticketListQuery, ticketOrigin, ticketPath, ticketShortTitle, ticketTypeLabel, ticketsAvailability,
 } from '../tickets.ts'
 import { useApi } from '../useApi.ts'
 import { useSession } from '../useSession.ts'
@@ -54,10 +54,11 @@ function TicketsPage() {
 
   const columns: Column<WorkOrder>[] = [
     { head: 'Phiếu', cell: ticket => <span className="grid max-w-[46ch] min-w-40 gap-0.5">
-      <span className="font-medium">{ticket.title}</span>
-      <span className="text-xs text-muted-foreground"><span className="font-mono">{ticket.code}</span> · {ticketTypeLabel(ticket.type)}{ticketOrigin(ticket) ? ` · ${ticketOrigin(ticket)}` : ''}</span>
+      <span className="font-medium">{ticketShortTitle(ticket)}</span>
+      {ticket.machineCode && <span className="text-[13px] whitespace-nowrap">Máy {ticket.machineCode}</span>}
+      <span className="font-mono text-xs text-muted-foreground">{ticket.code}</span>
+      <span className="text-xs text-muted-foreground">{ticketTypeLabel(ticket.type)}{ticketOrigin(ticket) ? ` · ${ticketOrigin(ticket)}` : ''}</span>
     </span> },
-    { head: 'Máy', nowrap: true, secondary: true, cell: ticket => <span className="font-mono text-[13px]">{ticket.machineCode}</span> },
     { head: 'Ưu tiên', secondary: true, cell: ticket => <PriorityText priority={ticket.priority} /> },
     ...(readAll ? [{ head: 'Phụ trách', cell: (ticket: WorkOrder) => <span className={ticket.assignee?.id ? '' : 'text-muted-foreground'}>{assigneeText(ticket, viewer)}</span> }] : []),
     { head: 'Trạng thái', cell: ticket => <Badge domain="ticket" value={ticket.status} /> },
