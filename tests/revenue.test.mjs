@@ -32,7 +32,6 @@ const DEFAULTS = { from: '2026-11-07', to: TODAY, machineId: '', productId: '', 
 test('presets end today, in Vietnam calendar days', () => {
   assert.deepEqual(presetRange('today', TODAY), { from: TODAY, to: TODAY })
   assert.deepEqual(presetRange('7d', TODAY), { from: '2026-11-07', to: TODAY })
-  assert.deepEqual(presetRange('30d', TODAY), { from: '2026-10-15', to: TODAY })
   assert.deepEqual(presetRange('month', TODAY), { from: '2026-11-01', to: TODAY })
   assert.equal(presetOf({ from: '2026-11-07', to: TODAY }, TODAY), '7d')
   assert.equal(presetOf({ from: '2026-11-08', to: TODAY }, TODAY), undefined)

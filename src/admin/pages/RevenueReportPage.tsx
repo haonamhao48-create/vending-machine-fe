@@ -50,7 +50,7 @@ function download(blob: Blob, name: string) {
 
 const money = (value: number | undefined) => formatMoney(value ?? 0)
 const count = (value: number | undefined) => (value ?? 0).toLocaleString('vi-VN')
-const PERIOD_WORDS: Record<string, string> = { today: 'hôm qua', '7d': '7 ngày trước đó', '30d': '30 ngày trước đó', month: 'cùng kỳ tháng trước' }
+const PERIOD_WORDS: Record<string, string> = { today: 'hôm qua', '7d': '7 ngày trước đó', month: 'cùng kỳ tháng trước' }
 
 function RevenueReportPage() {
   const { params, update } = useQueryParams()
@@ -164,7 +164,7 @@ function RevenueReportPage() {
             ? <Loading label="Đang tải báo cáo doanh thu…" rows={5} />
             : <ReportBody report={report} previous={previous.data} compareWords={compareWords} filters={filters} machineName={machineName} productName={productName}
                 loading={state.loading} canRefunds={canRefunds}
-                onWiden={() => { setCustom(false); setRange(presetRange('30d', today)) }}
+                onWiden={presetRange('month', today).from < filters.from || filters.to < today ? () => { setCustom(false); setRange(presetRange('month', today)) } : undefined}
                 onClearScope={filters.machineId || filters.productId ? () => update({ machineId: undefined, productId: undefined }) : undefined}
                 onProductSort={sort => update({ productSort: sort === 'QUANTITY' ? 'quantity' : undefined })} />}
   </>
@@ -195,7 +195,7 @@ function FigureCard({ figure, value, previous, compareWords, main, extra }: {
 
 function ReportBody({ report, previous, compareWords, filters, machineName, productName, loading, canRefunds, onWiden, onClearScope, onProductSort }: {
   report: SalesReport; previous: SalesSummary | undefined; compareWords: string; filters: RevenueFilters; machineName: string | undefined; productName: string | undefined
-  loading: boolean; canRefunds: boolean; onWiden: () => void; onClearScope?: () => void; onProductSort: (sort: RevenueFilters['productSort']) => void
+  loading: boolean; canRefunds: boolean; onWiden?: () => void; onClearScope?: () => void; onProductSort: (sort: RevenueFilters['productSort']) => void
 }) {
   const { summary } = report
   const granularity = report.series.granularity ?? filters.granularity
@@ -260,7 +260,7 @@ function ReportBody({ report, previous, compareWords, filters, machineName, prod
       ? <div className={cn(PANEL, 'grid justify-items-start gap-3')} role="status">
         <p>Không có đơn nào được giao, thanh toán hay hoàn tiền {machineName ? `ở máy ${machineName} ` : ''}{productName ? `cho sản phẩm ${productName} ` : ''}trong khoảng này.</p>
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" size="sm" className="max-sm:h-11" onClick={onWiden}>Xem 30 ngày qua</Button>
+          {onWiden && <Button type="button" variant="outline" size="sm" className="max-sm:h-11" onClick={onWiden}>Xem tháng này</Button>}
           {onClearScope && <Button type="button" variant="outline" size="sm" className="max-sm:h-11" onClick={onClearScope}>Xem tất cả máy và sản phẩm</Button>}
         </div>
       </div>
