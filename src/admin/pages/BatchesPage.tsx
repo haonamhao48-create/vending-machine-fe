@@ -55,7 +55,7 @@ function BatchesPage() {
       {batch.saleBlocked && <span className="grid justify-items-start gap-1" data-figure="batch-blocked">
         <span className="rounded-md bg-status-danger px-1.5 py-0.5 text-xs font-medium text-status-danger-foreground">Tạm ngừng bán</span>
         {batch.saleBlockReason && <span className="max-w-[28ch] text-xs whitespace-normal text-muted-foreground">{batch.saleBlockReason}</span>}
-        {canResume && batch.id && <Button type="button" size="sm" variant="outline" className="h-7 max-sm:h-11" aria-label={`Mở bán lại lô ${batch.batchCode ?? ''}`} onClick={() => resume.open(batch)}>Mở bán lại</Button>}
+        {canResume && batch.id && <Button type="button" size="sm" variant="outline" className="max-sm:h-11" aria-label={`Mở bán lại lô ${batch.batchCode ?? ''}`} onClick={() => resume.open(batch)}>Mở bán lại</Button>}
       </span>}
     </span> },
     { head: 'Sản phẩm', cell: batch => <span className="grid gap-0.5">

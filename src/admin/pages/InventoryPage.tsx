@@ -131,7 +131,7 @@ function OnSitePicker({ scope, choose }: { scope: OnSiteScope; choose: (machineI
   const titleId = useId()
   if (scope.error && !scope.machines) return <ErrorState error={scope.error} retry={scope.reload} />
   if (!scope.machines) return <Loading label="Đang tải máy của phiếu công việc…" rows={2} />
-  return <section aria-labelledby={titleId} className="rounded-xl border bg-card p-5 shadow-xs max-[680px]:p-4">
+  return <section aria-labelledby={titleId} className="rounded-card border bg-card p-5 shadow-card max-[680px]:p-4">
     <h2 id={titleId}>Chọn máy để xem tồn kho</h2>
     {scope.machines.length
       ? <ul className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-2">
@@ -154,7 +154,7 @@ function MachinePicker({ choose }: { choose: (machineId: string) => void }) {
   if (state.error && !state.data) return <ErrorState error={state.error} retry={state.reload} />
   if (!state.data) return <Loading label="Đang tải danh sách máy…" rows={3} />
   const machines = state.data.content
-  return <section aria-labelledby={titleId} className="rounded-xl border bg-card p-5 shadow-xs max-[680px]:p-4">
+  return <section aria-labelledby={titleId} className="rounded-card border bg-card p-5 shadow-card max-[680px]:p-4">
     <h2 id={titleId}>Chọn máy để xem sơ đồ ngăn</h2>
     {machines.length
       ? <>
@@ -250,7 +250,7 @@ function Legend() {
 function MapSkeleton() {
   return <div role="status" className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-3">
     <span className="sr-only">Đang tải sơ đồ ngăn…</span>
-    {Array.from({ length: 3 }, (_, column) => <div key={column} className="grid gap-2 rounded-xl border bg-card p-3">
+    {Array.from({ length: 3 }, (_, column) => <div key={column} className="grid gap-2 rounded-card border bg-card p-3 shadow-card">
       <Skeleton className="h-5 w-24" /><Skeleton className="h-3 w-40" />
       {Array.from({ length: 5 }, (_, row) => <Skeleton key={row} className="h-11" style={{ opacity: 1 - row * 0.15 }} />)}
     </div>)}
@@ -274,7 +274,7 @@ function Column({ column, canMaintain, workPath }: { column: SlotColumn; canMain
   const canTicket = useSession().can('WORK_ORDER_MANAGE')
   const low = lowStockText(column)
   return <section aria-labelledby={titleId} tabIndex={-1} data-focus-key={`slot-${slot.id}`} data-slot-column={slot.slotCode}
-    className={cn('flex w-full flex-col gap-2 rounded-xl border bg-card p-3 shadow-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/40', column.state.kind === 'blocked' && !inactive ? 'border-destructive/50' : low && 'border-status-warning-foreground/60 bg-status-warning/10')}
+    className={cn('flex w-full flex-col gap-2 rounded-card border bg-card p-3 shadow-card outline-none focus-visible:ring-3 focus-visible:ring-ring/40', column.state.kind === 'blocked' && !inactive ? 'border-destructive/50' : low && 'border-status-warning-foreground/60 bg-status-warning/10')}
     data-low-stock={low ? 'true' : undefined}>
     <header className="grid gap-1">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -338,19 +338,19 @@ function Box({ item, position, column, canMaintain, workPath }: { item: Inventor
   const headTone = blocking ? 'text-destructive' : state.kind === 'reserved' ? 'text-status-warning-foreground' : column.selling ? 'text-primary' : 'text-foreground'
   return <li data-box-status={item.status} data-head={head || undefined} data-blocking={blocking || undefined} className={cn('grid gap-1 rounded-md px-2 py-1.5', tone)}>
     <span className="sr-only">{boxDescription(item, position, column)}{item.discountEligibleToday ? `, ${DISCOUNT_TODAY.toLowerCase()}` : ''}</span>
-    {head && <span aria-hidden="true" className={cn('text-[11px] font-semibold tracking-wide uppercase', headTone)}>{headLabel(column)}</span>}
+    {head && <span aria-hidden="true" className={cn('text-caption font-semibold tracking-wide uppercase', headTone)}>{headLabel(column)}</span>}
     <div aria-hidden="true" className="flex items-start gap-1.5">
-      <span className="min-w-5 pt-px text-[11px] tabular-nums text-muted-foreground">#{position}</span>
+      <span className="min-w-5 pt-px text-caption tabular-nums text-muted-foreground">#{position}</span>
       <span className="grid min-w-0 flex-1 gap-0.5">
         <span className="truncate text-[13px] font-medium" title={item.productName}>{item.productName}</span>
-        <span className="text-[11px] leading-tight whitespace-nowrap text-muted-foreground">HSD {formatDateTime(item.expiresAt)}</span>
-        <span className="truncate font-mono text-[11px] leading-tight text-muted-foreground" title={item.batchCode}>{item.batchCode}</span>
+        <span className="text-caption leading-tight whitespace-nowrap text-muted-foreground">HSD {formatDateTime(item.expiresAt)}</span>
+        <span className="truncate font-mono text-caption leading-tight text-muted-foreground" title={item.batchCode}>{item.batchCode}</span>
         {item.discountEligibleToday && <DiscountLabel />}
       </span>
     </div>
-    {status && !head && <span aria-hidden="true" className={cn('justify-self-start rounded-full px-1.5 text-[11px] font-medium', item.status === 'RESERVED' ? 'bg-status-warning text-status-warning-foreground' : 'bg-status-danger text-status-danger-foreground')}>{status}</span>}
+    {status && !head && <span aria-hidden="true" className={cn('justify-self-start rounded-full px-1.5 text-caption font-medium', item.status === 'RESERVED' ? 'bg-status-warning text-status-warning-foreground' : 'bg-status-danger text-status-danger-foreground')}>{status}</span>}
     {/* A held or plain head: its marker above already says it; an expired box behind a held head keeps its word. */}
-    {head && status && !blocking && state.kind !== 'reserved' && <span aria-hidden="true" className="justify-self-start rounded-full bg-status-danger px-1.5 text-[11px] font-medium text-status-danger-foreground">{status}</span>}
+    {head && status && !blocking && state.kind !== 'reserved' && <span aria-hidden="true" className="justify-self-start rounded-full bg-status-danger px-1.5 text-caption font-medium text-status-danger-foreground">{status}</span>}
     {blocking && <div className="mt-0.5 grid gap-1.5 border-t border-destructive/30 pt-1.5">
       <p id={describedBy} className="text-xs text-foreground"><strong className="text-destructive">{state.reason === 'expired' ? 'Hết hạn' : 'Nhả hàng thất bại'}.</strong> {blockedText(state, column.occupied - 1)}</p>
       <a href={boxHistoryPath(item.id)} onClick={linkHandler(boxHistoryPath(item.id))} aria-label={`Lịch sử hộp đáy ngăn ${column.slot.slotCode}`}
@@ -370,7 +370,7 @@ function Box({ item, position, column, canMaintain, workPath }: { item: Inventor
 
 /** "Giảm giá hôm nay": the box's batch expires today and the discount is on (words, not colour alone). */
 function DiscountLabel() {
-  return <span data-box-discount="" className="justify-self-start rounded-full bg-status-warning px-1.5 text-[11px] font-medium whitespace-nowrap text-status-warning-foreground">{DISCOUNT_TODAY}</span>
+  return <span data-box-discount="" className="justify-self-start rounded-full bg-status-warning px-1.5 text-caption font-medium whitespace-nowrap text-status-warning-foreground">{DISCOUNT_TODAY}</span>
 }
 
 // ---- list (boxes with filters)

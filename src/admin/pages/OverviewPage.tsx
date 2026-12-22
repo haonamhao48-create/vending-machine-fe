@@ -68,7 +68,7 @@ function OverviewPage() {
 
   return <>
     {head}
-    <p className="-mt-2 mb-4 text-xs text-muted-foreground" data-generated>
+    <p className="-mt-2! mb-4! text-xs text-muted-foreground" data-generated>
       Số liệu lúc {formatDateTime(dashboard.generatedAt)} (giờ Việt Nam).
       {state.error && <span role="status" className="ml-1 text-destructive">Chưa làm mới được ({errorMessage(state.error)}); đang hiện số liệu lần trước.</span>}
     </p>
@@ -147,7 +147,7 @@ function Block({ id, title, unit, icon: Icon, tone, hint, count, attention = cou
     </li>)}
   </ul>
 
-  return <section aria-labelledby={headingId} data-block={id} className="flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4">
+  return <section aria-labelledby={headingId} data-block={id} className="flex min-w-0 flex-col gap-3 rounded-card border bg-card p-4 shadow-card">
     <header className="flex items-start gap-3">
       <span aria-hidden="true" className={cn('grid size-9 shrink-0 place-items-center rounded-lg', attention ? TONE[tone].icon : 'bg-muted text-muted-foreground')}><Icon className="size-4.5" /></span>
       <div className="min-w-0 flex-1">
@@ -155,7 +155,7 @@ function Block({ id, title, unit, icon: Icon, tone, hint, count, attention = cou
         {hint && <p className="mt-0.5! text-xs text-muted-foreground">{hint}</p>}
       </div>
       <p className="shrink-0 text-right" data-count={count}>
-        <span className={cn('block text-2xl leading-none font-semibold tabular-nums', count > 0 ? TONE[tone].count : 'text-muted-foreground')}>{count}</span>
+        <span className={cn('block text-2xl leading-none font-extrabold tabular-nums', count > 0 ? TONE[tone].count : 'text-muted-foreground')}>{count}</span>
         <span className="text-xs text-muted-foreground">{unit}</span>
       </p>
     </header>
@@ -221,7 +221,7 @@ function MachinesTable({ machines }: { machines: DashboardMachine[] }) {
     { head: 'Hộp sẵn bán', nowrap: true, cell: row => <span className="tabular-nums" data-sellable>{(row.sellableBowls ?? 0).toLocaleString('vi-VN')}</span> },
     { head: 'Cảnh báo mở', nowrap: true, cell: row => <span className={cn('tabular-nums', (row.openAlerts ?? 0) > 0 && 'font-semibold text-destructive')}>{(row.openAlerts ?? 0).toLocaleString('vi-VN')}</span> },
   ]
-  return <section aria-labelledby="overview-machines" data-block="machines" className="min-w-0 rounded-xl border bg-card p-4 md:col-span-2">
+  return <section aria-labelledby="overview-machines" data-block="machines" className="min-w-0 rounded-card border bg-card p-4 shadow-card md:col-span-2">
     <h2 id="overview-machines" className="mb-1! text-base font-semibold">Tất cả máy</h2>
     <DataTable columns={columns} rows={machines} rowKey={row => row.machineId ?? row.code ?? ''} caption="Tất cả máy" empty="Chưa có máy nào được đăng ký." />
   </section>

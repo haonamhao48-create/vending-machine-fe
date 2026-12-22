@@ -178,13 +178,13 @@ function FigureCard({ figure, value, previous, compareWords, main, extra }: {
   const goodWhenUp = figure.key !== 'moneyRefunded'
   const tone = !change || change.direction === 'flat' ? 'text-muted-foreground' : (change.direction === 'up') === goodWhenUp ? 'text-status-success-foreground' : 'text-destructive'
   const Arrow = !change || change.direction === 'flat' ? Minus : change.direction === 'up' ? ArrowUpRight : ArrowDownRight
-  return <div className={cn('min-w-0 rounded-xl border bg-card p-4', main && 'border-primary/50')}>
+  return <div className={cn('min-w-0 rounded-card border bg-card p-4 shadow-card', main && 'border-primary/50')}>
     <dt className="flex items-center gap-1.5 text-[13px] font-medium text-muted-foreground">
       {figure.label}
       <Tooltip><TooltipTrigger asChild><button type="button" className="rounded-sm text-muted-foreground/70 hover:text-foreground" aria-label={`Cách tính: ${figure.hint}`}><Info className="size-3.5" aria-hidden="true" /></button></TooltipTrigger>
         <TooltipContent className="max-w-64">{figure.hint}</TooltipContent></Tooltip>
     </dt>
-    <dd data-total={figure.key} className={cn('mt-1.5 text-2xl font-semibold tabular-nums wrap-break-word', main && value < 0 && 'text-destructive')}>{figureText(figure, value)}</dd>
+    <dd data-total={figure.key} className={cn('mt-1.5 text-2xl font-extrabold tabular-nums wrap-break-word', main && value < 0 && 'text-destructive')}>{figureText(figure, value)}</dd>
     <dd className={cn('mt-1 flex items-center gap-1 text-xs', tone)} data-change={figure.key}>
       {change ? <><Arrow className="size-3.5" aria-hidden="true" />{change.direction === 'flat' ? 'Không đổi' : change.percent === undefined ? (change.direction === 'up' ? 'Tăng' : 'Giảm') : `${change.direction === 'up' ? 'Tăng' : 'Giảm'} ${change.percent}%`} so với {compareWords}</>
         : <span className="text-muted-foreground">Đang so với {compareWords}…</span>}
@@ -277,7 +277,7 @@ function ReportBody({ report, previous, compareWords, filters, machineName, prod
           {view === 'chart'
             ? <BarChart title={`Doanh thu thuần ${GRANULARITY_LABELS[granularity].toLowerCase()}`} legend="Doanh thu thuần (doanh số sau giảm − hoàn đơn đã giao)" negativeLegend="Âm: tiền hoàn nhiều hơn doanh số"
               bars={buckets.map(bucket => ({ key: bucketKey(bucket), label: bucketLabel(bucket, granularity), short: bucketShortLabel(bucket, granularity), value: bucket.netRevenue ?? 0 }))}
-              format={formatMoney} axis={compactMoney} className="mb-0 border-0 p-0" hideTitle />
+              format={formatMoney} axis={compactMoney} className="mb-0 border-0 p-0 shadow-none" hideTitle />
             : <DataTable columns={bucketColumns} rows={buckets} rowKey={bucketKey} loading={loading} caption={`Doanh thu ${GRANULARITY_LABELS[granularity].toLowerCase()}`} />}
         </section>
 
@@ -349,7 +349,7 @@ function PeakHoursSection({ report }: { report: SalesReport }) {
     <details className={cn(PANEL, 'mb-0')}>
       <summary className="cursor-pointer text-sm font-medium">Bảng theo thứ trong tuần và giờ</summary>
       <div className="mt-3 overflow-x-auto" tabIndex={0} role="region" aria-label="Bảng số đơn theo thứ và giờ, cuộn ngang">
-        <table className="w-max border-collapse text-[11px] tabular-nums">
+        <table className="w-max border-collapse text-caption tabular-nums">
           <caption className="sr-only">Số đơn đã giao theo thứ (thứ Hai trước) và giờ trong ngày</caption>
           <thead><tr><th scope="col" className="px-1 py-0.5 text-left font-medium">Thứ</th>
             {Array.from({ length: 24 }, (_, hour) => <th key={hour} scope="col" className="w-7 px-0.5 py-0.5 text-center font-medium text-muted-foreground">{hour}h</th>)}</tr></thead>

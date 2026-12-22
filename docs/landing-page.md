@@ -23,7 +23,7 @@ Khởi động lại Vite hoặc build lại sau khi đổi biến môi trườn
 
 Ảnh `landing-hero.webp` và `partnership-space.webp` tạo bằng imagegen theo mẫu A, lần lượt khoảng 150 KB và 141 KB. Đây là minh họa ý tưởng; không chứng thực máy đã lắp đặt hoặc địa điểm đang vận hành. Prompt: máy concept cùng đu đủ/dưa hấu/cam/kiwi trên nền trắng; không gian sinh hoạt chung sáng thoáng với bàn ghế, cây xanh.
 
-Tiêu đề dùng Source Serif 4 để giữ hướng chữ serif của mẫu A và hiển thị tiếng Việt đồng nhất; chỉ self-host subset latin/vietnamese, weight 600, WOFF2 khoảng 28 KB. Nội dung và form vẫn dùng sans-serif hệ thống. Font nguồn Google Fonts qua gói @fontsource/source-serif-4, giấy phép OFL-1.1.
+Tiêu đề và thân dùng Be Vietnam Pro tự host (`@fontsource/be-vietnam-pro`, nạp trong `src/styles/app.css`), tiêu đề độ đậm 800.
 
 Màu OKLCH và giao diện login được giữ riêng. Các mục tiêu đề/CTA/ảnh chính bám hướng A; phần giải pháp, hỏi đáp và trạng thái liên hệ bổ sung theo kế hoạch đã duyệt. Hỗ trợ reduced motion; menu có Escape, nhấp bên ngoài và tự đóng khi chuyển sang desktop; hỏi đáp dùng details/summary native.
 

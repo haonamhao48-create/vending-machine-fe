@@ -49,7 +49,7 @@ import { useSession } from '../useSession.ts'
 import { useReturnFocus } from '../return-focus.ts'
 import { ReconcileDialog } from '../maintenance-parts.tsx'
 
-const PANEL = 'min-w-0 rounded-xl border bg-card p-5 shadow-xs max-[680px]:p-4'
+const PANEL = 'min-w-0 rounded-card border bg-card p-5 shadow-card max-[680px]:p-4'
 const ERROR_BOX = 'rounded-lg border border-destructive/30 bg-destructive/8 px-3.5 py-2.5 text-[13px] text-destructive'
 const LOCKED = 'cursor-not-allowed border-dashed bg-card text-muted-foreground shadow-none hover:bg-card hover:text-muted-foreground'
 

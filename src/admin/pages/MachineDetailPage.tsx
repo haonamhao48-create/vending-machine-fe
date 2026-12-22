@@ -62,7 +62,7 @@ import { issuedViaLabel } from '../kiosk-pairing.ts'
 import { ImagePanel } from '../media-parts.tsx'
 
 const BACK = { to: '/admin/machines', label: 'Danh sách máy' }
-const PANEL = 'mb-5 min-w-0 rounded-xl border bg-card p-5 shadow-xs max-[680px]:p-4'
+const PANEL = 'mb-5 min-w-0 rounded-card border bg-card p-5 shadow-card max-[680px]:p-4'
 const number = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 })
 
 function MachineDetailPage({ machineId }: { machineId: string }) {
@@ -93,7 +93,12 @@ function MachineDetailPage({ machineId }: { machineId: string }) {
 
   // On a narrow screen the tab list scrolls sideways: keep the selected tab in view (ArrowRight, ?tab=kiosk, a jump).
   useEffect(() => {
-    tabsRef.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    const show = () => tabsRef.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    show()
+    // The web font widens the labels once it arrives, which can push the current tab out again.
+    let live = true
+    if (document.fonts.status === 'loading') void document.fonts.ready.then(() => { if (live) show() })
+    return () => { live = false }
   }, [tab, data?.id])
 
   // After a jump the old panel is unmounted, so focus would fall to <body>: put it on the selected tab right away, then

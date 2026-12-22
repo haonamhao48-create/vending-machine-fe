@@ -91,7 +91,7 @@ function NotificationsPage() {
       </div>
       <div className="flex items-center gap-2">
         <label htmlFor="notifications-type" className="text-muted-foreground">Loại</label>
-        <NativeSelect id="notifications-type" value={filters.type} className="h-8 w-52 max-sm:h-11" onChange={event => update({ type: event.target.value, page: undefined })}>
+        <NativeSelect id="notifications-type" value={filters.type} className="w-52" onChange={event => update({ type: event.target.value, page: undefined })}>
           <option value="">Tất cả</option>
           {TYPE_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
         </NativeSelect>

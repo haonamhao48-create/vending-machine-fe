@@ -116,9 +116,9 @@ export function NotificationBell() {
       <Tooltip>
         <TooltipTrigger asChild>
           <PopoverTrigger asChild>
-            <Button variant="ghost" size="icon-sm" className="relative" aria-label={label} data-unread={unread ?? ''}>
+            <Button variant="ghost" size="icon" className="relative rounded-full bg-muted hover:text-primary" aria-label={label} data-unread={unread ?? ''}>
               <Bell />
-              {!!unread && <span aria-hidden="true" className="absolute -top-1 -right-1 grid h-4.5 min-w-4.5 place-items-center rounded-full bg-destructive px-1 text-[11px] leading-none font-semibold text-destructive-foreground tabular-nums">{notificationBadge(unread)}</span>}
+              {!!unread && <span aria-hidden="true" className="absolute -top-1 -right-1 grid h-5 min-w-5 place-items-center rounded-full border-2 border-card bg-destructive px-0.5 text-caption leading-none font-extrabold tracking-normal text-destructive-foreground tabular-nums">{notificationBadge(unread)}</span>}
             </Button>
           </PopoverTrigger>
         </TooltipTrigger>
@@ -126,9 +126,9 @@ export function NotificationBell() {
       </Tooltip>
       <PopoverContent aria-labelledby={headingId} className="w-96 max-w-[calc(100vw-1rem)]">
         <header className="flex items-center justify-between gap-3 border-b px-4 py-2.5">
-          <h2 id={headingId} className="text-sm font-semibold">Thông báo</h2>
+          <h2 id={headingId} className="text-base font-bold">Thông báo</h2>
           <div className="flex items-center gap-1" role="group" aria-label="Lọc thông báo">
-            {([true, false] as const).map(value => <Button key={String(value)} type="button" size="sm" variant={unreadOnly === value ? 'secondary' : 'ghost'} className="h-7 px-2 text-xs"
+            {([true, false] as const).map(value => <Button key={String(value)} type="button" size="sm" variant={unreadOnly === value ? 'default' : 'ghost'} className="h-8 rounded-full px-3"
               aria-pressed={unreadOnly === value} onClick={() => setUnreadOnly(value)}>{value ? 'Chưa đọc' : 'Tất cả'}</Button>)}
           </div>
         </header>
@@ -147,7 +147,7 @@ export function NotificationBell() {
               const workOrder = notificationWorkOrderLine(notification)
               return <li key={notification.id}>
                 <button type="button" onClick={() => void go(notification)} disabled={!target && notification.read}
-                  className={cn('grid w-full gap-0.5 rounded-md px-2.5 py-2 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-default disabled:hover:bg-transparent', !notification.read && 'bg-primary/5')}
+                  className={cn('grid w-full gap-0.5 rounded-lg px-2.5 py-2 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-default disabled:hover:bg-transparent', !notification.read && 'bg-primary/5')}
                   aria-label={`${notification.read ? '' : 'Chưa đọc. '}${notificationTypeLabel(notification)}: ${notification.title}.${hint ? ` ${hint}.` : ''}`}>
                   <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                     {!notification.read && <span aria-hidden="true" className="size-2 rounded-full bg-primary" />}
@@ -171,7 +171,7 @@ export function NotificationBell() {
             ? <Button type="button" variant="link" className="h-auto p-0 text-xs" onClick={() => { setOpen(false); navigate(NOTIFICATIONS_PATH) }}>
               Xem tất cả{unread ? ` · ${unread} chưa đọc` : ''}</Button>
             : <span className="text-xs text-muted-foreground">{unread === undefined ? '' : `${unread} chưa đọc`}</span>}
-          <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" disabled={!unread} onClick={() => void readAll()}><CheckCheck aria-hidden="true" />Đánh dấu đã đọc hết</Button>
+          <Button type="button" variant="ghost" size="sm" className="h-8 px-2.5" disabled={!unread} onClick={() => void readAll()}><CheckCheck aria-hidden="true" />Đánh dấu đã đọc hết</Button>
         </footer>
       </PopoverContent>
     </Popover>

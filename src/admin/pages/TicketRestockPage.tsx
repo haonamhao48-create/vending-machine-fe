@@ -62,7 +62,7 @@ import { useConnection } from '../useConnection.ts'
 import { useSession } from '../useSession.ts'
 import { TicketUnavailable, loadTicket } from '../work-order-load.ts'
 
-const PANEL = 'min-w-0 rounded-xl border bg-card p-4 shadow-xs sm:p-5'
+const PANEL = 'min-w-0 rounded-card border bg-card p-4 shadow-card sm:p-5'
 const ERROR_BOX = 'rounded-lg border border-destructive/30 bg-destructive/8 px-3.5 py-2.5 text-[13px] text-destructive'
 const NOTE_BOX = 'rounded-lg border bg-muted/40 px-3.5 py-2.5 text-[13px]'
 const CARD = 'grid gap-3 rounded-lg border px-3.5 py-3'
@@ -272,7 +272,7 @@ function StepBar({ step, progress }: { step: RestockStep; progress: { index: num
       className="h-2 overflow-hidden rounded-full bg-muted">
       <div className="h-full rounded-full bg-primary motion-safe:transition-[width]" style={{ width: `${percent}%` }} />
     </div>
-    <ol className="grid grid-cols-4 gap-1 text-center text-[11px] leading-tight sm:text-xs">
+    <ol className="grid grid-cols-4 gap-1 text-center text-caption leading-tight sm:text-xs">
       {RESTOCK_STEPS.map((key, index) => {
         const state = stepState(key, step)
         return <li key={key} aria-current={state === 'current' ? 'step' : undefined} className={cn('grid justify-items-center gap-1', state === 'todo' ? 'text-muted-foreground' : 'text-foreground', state === 'current' && 'font-semibold')}>

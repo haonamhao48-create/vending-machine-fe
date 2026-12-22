@@ -45,7 +45,7 @@ export function OverviewRevenue({ dashboard, refresh }: { dashboard: DashboardOv
   const collected = payments.data ? collectedOf(payments.data) : undefined
   const trend = trendOf(dashboard.today)
 
-  return <section aria-labelledby="overview-revenue" data-block="revenue" className="flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4 md:col-span-2">
+  return <section aria-labelledby="overview-revenue" data-block="revenue" className="flex min-w-0 flex-col gap-3 rounded-card border bg-card p-4 shadow-card md:col-span-2">
     <header className="flex items-start gap-3">
       <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground"><Banknote className="size-4.5" /></span>
       <div className="min-w-0 flex-1">
@@ -57,7 +57,7 @@ export function OverviewRevenue({ dashboard, refresh }: { dashboard: DashboardOv
         <h3 className="text-[13px] font-medium text-muted-foreground">Hôm nay ({formatDate(today)})</h3>
         {dashboard.today
           ? <>
-            <p className="text-2xl leading-tight font-semibold tabular-nums wrap-break-word">
+            <p className="text-2xl leading-tight font-extrabold tabular-nums wrap-break-word">
               <span data-figure="netSales">{formatMoney(dashboard.today.netSales ?? 0)}</span> <span className="text-xs font-normal text-muted-foreground">doanh số</span>
             </p>
             <p className="text-xs text-muted-foreground">
@@ -80,7 +80,7 @@ export function OverviewRevenue({ dashboard, refresh }: { dashboard: DashboardOv
         <h3 className="text-[13px] font-medium text-muted-foreground">Chờ hoàn tiền (hiện tại)</h3>
         {dashboard.refunds
           ? <>
-            <p className="text-2xl leading-tight font-semibold tabular-nums wrap-break-word">
+            <p className="text-2xl leading-tight font-extrabold tabular-nums wrap-break-word">
               <span data-figure="pendingAmount">{formatMoney(dashboard.refunds.pendingAmount ?? 0)}</span>
             </p>
             <p className="text-xs text-muted-foreground"><span data-figure="pendingCount">{(dashboard.refunds.pendingCount ?? 0).toLocaleString('vi-VN')}</span> khoản chờ hoàn</p>
@@ -180,10 +180,10 @@ function PeriodFigures({ state, charts }: { state: ApiState<ChartsData>; charts:
     { key: 'averageOrderValue', label: 'Giá trị trung bình / đơn', value: formatMoney(summary.averageOrderValue ?? 0) },
     { key: 'failedDispenses', label: 'Đơn nhả hàng lỗi', value: count(summary.failedDispenses ?? 0), tone: (summary.failedDispenses ?? 0) > 0 },
   ]
-  return <dl data-block="machine-figures" className="grid grid-cols-2 gap-3 rounded-xl border bg-card p-4 md:col-span-2 lg:grid-cols-4">
+  return <dl data-block="machine-figures" className="grid grid-cols-2 gap-3 rounded-card border bg-card p-4 shadow-card md:col-span-2 lg:grid-cols-4">
     {figures.map(figure => <div key={figure.key} data-figure={figure.key} className="grid min-w-0 gap-0.5">
       <dt className="text-xs text-muted-foreground">{figure.label}</dt>
-      <dd className={cn('text-xl leading-tight font-semibold tabular-nums wrap-break-word', figure.tone && 'text-destructive')}>{figure.value}</dd>
+      <dd className={cn('text-xl leading-tight font-extrabold tabular-nums wrap-break-word', figure.tone && 'text-destructive')}>{figure.value}</dd>
     </div>)}
   </dl>
 }
@@ -201,7 +201,7 @@ function ChartBlock({ id, icon: Icon, title, hint, state, charts, link, render, 
     <Button type="button" variant="outline" size="sm" className="max-sm:h-11" onClick={state.reload}>Thử lại</Button>
   </div>
   else body = <Loading label="Đang tải đồ thị…" rows={4} />
-  return <section aria-labelledby={`overview-${id}`} data-block={id} className={cn('flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4', wide && 'md:col-span-2')}>
+  return <section aria-labelledby={`overview-${id}`} data-block={id} className={cn('flex min-w-0 flex-col gap-3 rounded-card border bg-card p-4 shadow-card', wide && 'md:col-span-2')}>
     <header className="flex items-start gap-3">
       <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground"><Icon className="size-4.5" /></span>
       <div className="min-w-0 flex-1">
@@ -228,7 +228,7 @@ function WeekBody({ state, summary }: { state: ApiState<SalesSummary>; summary: 
   }
   const netRevenue = summary.netRevenue ?? 0
   return <>
-    <p className={cn('text-2xl leading-tight font-semibold tabular-nums wrap-break-word', netRevenue < 0 && 'text-destructive')}>
+    <p className={cn('text-2xl leading-tight font-extrabold tabular-nums wrap-break-word', netRevenue < 0 && 'text-destructive')}>
       <span data-figure="netRevenue">{formatMoney(netRevenue)}</span> <span className="text-xs font-normal text-muted-foreground">doanh thu thuần</span>
     </p>
     <p className="text-xs text-muted-foreground" data-figure="weekDetail">{weekDetailText(summary)}</p>

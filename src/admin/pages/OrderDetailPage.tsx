@@ -27,7 +27,7 @@ import { useApi } from '../useApi.ts'
 import { useSession } from '../useSession.ts'
 
 const BACK = { to: '/admin/orders', label: 'Danh sách đơn hàng' }
-const PANEL = 'mb-5 min-w-0 rounded-xl border bg-card p-5 shadow-xs max-[680px]:p-4'
+const PANEL = 'mb-5 min-w-0 rounded-card border bg-card p-5 shadow-card max-[680px]:p-4'
 const HEADING = 'mb-3! text-base font-semibold'
 const HINT = 'mb-3! text-[13px] text-muted-foreground'
 const LINK = 'font-medium whitespace-nowrap text-primary max-sm:inline-block max-sm:py-2.5 underline-offset-4 hover:underline focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'

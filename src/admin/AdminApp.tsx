@@ -1,6 +1,5 @@
 import { lazy, Suspense, useEffect, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
-import '@fontsource-variable/inter/wght.css'
 import { expireSession, isPasswordChangeRequired, loadMe, loginPathFor, logout as endLoginSession, setLoginRedirect, subscribeSession } from '../api/session.ts'
 import { ForcedPasswordChange } from './ForcedPasswordChange.tsx'
 import { ROUTE_MESSAGE } from '../lib/route-message.ts'

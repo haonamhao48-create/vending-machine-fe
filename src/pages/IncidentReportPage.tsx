@@ -24,13 +24,13 @@ import { useTheme } from '../lib/theme'
 import { formatDateTime, formatMoney } from '../lib/format'
 
 // Same ink and focus treatment as the login page (DESIGN.md); dark mode uses the shared --ui-* tokens.
-const INK = 'text-[oklch(0.316_0.05_163)] dark:text-foreground'
+const INK = 'text-foreground'
 const FIELD = 'gap-2 [&>label]:text-[15px] [&>label]:font-semibold'
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-primary'
-const CONTROL = `h-12 rounded-lg px-4 text-base border-[oklch(0.66_0.035_157)] dark:border-[oklch(0.55_0.02_160)] hover:border-primary ${FOCUS}`
-const ALERT = 'flex gap-3 rounded-lg border px-4 py-3.5 text-sm leading-normal'
-const CARD = 'rounded-xl border bg-card px-5 py-6 shadow-xs'
-const PRIMARY = `h-[54px] w-full gap-3 rounded-lg bg-[oklch(0.316_0.05_163)] text-base font-semibold text-white hover:bg-[oklch(0.44_0.081_154)] disabled:bg-[oklch(0.44_0.081_154)] disabled:opacity-100 dark:bg-primary dark:text-primary-foreground dark:hover:bg-primary/85 dark:disabled:bg-primary/85 ${FOCUS}`
+const CONTROL = `h-12 rounded-xl px-4 text-base border-[oklch(0.62_0.03_133)] dark:border-[oklch(0.55_0.02_133)] hover:border-primary ${FOCUS}`
+const ALERT = 'flex gap-3 rounded-xl border px-4 py-3.5 text-sm leading-normal'
+const CARD = 'rounded-panel border border-border bg-card px-5 py-6 shadow-card'
+const PRIMARY = `h-[54px] w-full gap-3 rounded-full text-base disabled:bg-primary-hover disabled:opacity-100 ${FOCUS}`
 
 function ThemeToggle() {
   const { resolved, setTheme } = useTheme()
@@ -89,7 +89,7 @@ function Problem({ load, retry }: { load: Exclude<Load, { kind: 'loading' } | { 
   useEffect(() => { headingRef.current?.focus() }, [load.kind])
   if (load.kind === 'reported') return <section aria-labelledby="incident-problem" className={CARD} role="status">
     <CircleCheck className="size-10 text-primary" aria-hidden="true" />
-    <h1 id="incident-problem" ref={headingRef} tabIndex={-1} className={`rounded-sm pt-3 text-[26px] leading-tight font-bold tracking-[-0.5px] ${FOCUS}`}>Đơn này đã được phản ánh</h1>
+    <h1 id="incident-problem" ref={headingRef} tabIndex={-1} className={`rounded-sm pt-3 text-[26px] leading-tight font-extrabold tracking-[-0.5px] ${FOCUS}`}>Đơn này đã được phản ánh</h1>
     <p className="pt-3 text-[16px] leading-relaxed">{load.code ? <>Phản ánh <strong className="font-semibold">{load.code}</strong> của đơn này </> : 'Phản ánh của đơn này '}đã được ghi nhận và đang được xử lý. Mỗi đơn chỉ gửi một phản ánh, bạn không cần gửi lại.</p>
   </section>
   const title = load.kind === 'missing' ? 'Hãy quét mã QR trên máy' : load.kind === 'gone' ? 'Mã QR không còn dùng được' : load.kind === 'expired' ? 'Đường dẫn đã hết hạn' : load.kind === 'busy' ? 'Hệ thống đang bận' : 'Chưa mở được trang báo sự cố'
@@ -101,9 +101,9 @@ function Problem({ load, retry }: { load: Exclude<Load, { kind: 'loading' } | { 
     : `${load.message} Kiểm tra kết nối mạng rồi thử lại.`
   return <section aria-labelledby="incident-problem" className={CARD} role="alert">
     <QrCode className="size-10 text-primary" aria-hidden="true" />
-    <h1 id="incident-problem" ref={headingRef} tabIndex={-1} className={`rounded-sm pt-3 text-[26px] leading-tight font-bold tracking-[-0.5px] ${FOCUS}`}>{title}</h1>
+    <h1 id="incident-problem" ref={headingRef} tabIndex={-1} className={`rounded-sm pt-3 text-[26px] leading-tight font-extrabold tracking-[-0.5px] ${FOCUS}`}>{title}</h1>
     <p className="pt-3 text-[16px] leading-relaxed">{text}</p>
-    {(load.kind === 'busy' || load.kind === 'failed') && <Button type="button" variant="outline" onClick={retry} className={`mt-6 h-12 w-full rounded-lg text-base ${FOCUS}`}><RotateCw aria-hidden="true" />Thử lại</Button>}
+    {(load.kind === 'busy' || load.kind === 'failed') && <Button type="button" variant="outline" onClick={retry} className={`mt-6 h-12 w-full rounded-full text-base ${FOCUS}`}><RotateCw aria-hidden="true" />Thử lại</Button>}
   </section>
 }
 
@@ -247,7 +247,7 @@ function ReportFormView({ token, form, order, onGone, onExpired, onReported }: {
   if (receipt) return (
     <section aria-labelledby="incident-done-title" className={CARD}>
       <CircleCheck className="size-10 text-primary" aria-hidden="true" />
-      <h1 id="incident-done-title" ref={successRef} tabIndex={-1} className={`rounded-sm pt-3 text-[28px] leading-tight font-bold tracking-[-0.5px] ${FOCUS}`}>Đã gửi báo cáo</h1>
+      <h1 id="incident-done-title" ref={successRef} tabIndex={-1} className={`rounded-sm pt-3 text-[28px] leading-tight font-extrabold tracking-[-0.5px] ${FOCUS}`}>Đã gửi báo cáo</h1>
       {receipt.reportCode && <p className="pt-3 text-[17px] leading-relaxed">
         {orderThankYou(receipt.reportCode, receipt.appended).split(receipt.reportCode)[0]}<strong className="font-mono font-semibold tracking-wide whitespace-nowrap">{receipt.reportCode}</strong>{orderThankYou(receipt.reportCode, receipt.appended).split(receipt.reportCode)[1]}
       </p>}
@@ -257,17 +257,17 @@ function ReportFormView({ token, form, order, onGone, onExpired, onReported }: {
         {byOrder ? 'Quản trị viên sẽ kiểm tra; nếu được hoàn tiền, tiền chuyển về tài khoản ngân hàng bạn đã khai. ' : ''}Hãy ghi lại mã báo cáo để tra cứu khi liên hệ. {byOrder ? '' : 'Nhân viên vận hành sẽ kiểm tra; báo cáo không tự hoàn tiền hay thay đổi đơn hàng.'}
         {draft.contactPhone.trim() || draft.contactEmail.trim() ? ' Chúng tôi sẽ liên hệ theo thông tin bạn để lại nếu cần thêm thông tin.' : ''}
       </p>
-      {!byOrder && <Button type="button" variant="outline" onClick={startOver} className={`mt-6 h-12 w-full rounded-lg text-base ${FOCUS}`}>Gửi báo cáo khác</Button>}
+      {!byOrder && <Button type="button" variant="outline" onClick={startOver} className={`mt-6 h-12 w-full rounded-full text-base ${FOCUS}`}>Gửi báo cáo khác</Button>}
     </section>
   )
 
   const descriptionLength = draft.description.length
   const secondsLeft = Math.max(0, Math.ceil((waitUntil - now) / 1000))
   return <>
-    <h1 className="text-[28px] leading-tight font-bold tracking-[-0.5px] min-[761px]:text-[32px]">{byOrder ? 'Sự cố đơn hàng' : machineOnly ? 'Báo sự cố máy' : 'Báo sự cố'}</h1>
+    <h1 className="text-[28px] leading-tight font-extrabold tracking-[-0.5px] min-[761px]:text-[32px]">{byOrder ? 'Sự cố đơn hàng' : machineOnly ? 'Báo sự cố máy' : 'Báo sự cố'}</h1>
     <p className="pt-2 text-[16px] leading-normal text-muted-foreground">{byOrder ? 'Đơn hàng của bạn đã được điền sẵn, không cần nhập mã đơn.' : 'Gặp vấn đề khi mua trái cây? Gửi báo cáo, không cần tài khoản.'} Trường có dấu <span className="text-destructive" aria-hidden="true">*</span><span className="sr-only">sao</span> là bắt buộc.</p>
     {order ? <OrderCard order={order} machine={machine} />
-      : machine && <p className="mt-4 rounded-lg border bg-card px-4 py-3 text-[15px]"><span className="text-muted-foreground">Máy: </span><strong className="font-semibold break-words">{machine}</strong></p>}
+      : machine && <p className="mt-4! rounded-xl border border-border bg-card px-4 py-3 text-[15px]"><span className="text-muted-foreground">Máy: </span><strong className="font-semibold break-words">{machine}</strong></p>}
 
     <form onSubmit={handleSubmit} noValidate aria-busy={pending} aria-labelledby="incident-form-title" className="relative mt-6 flex flex-col gap-6">
       <h2 id="incident-form-title" className="sr-only">Thông tin sự cố</h2>
@@ -275,7 +275,7 @@ function ReportFormView({ token, form, order, onGone, onExpired, onReported }: {
       <fieldset aria-describedby={errors.type ? 'incident-type-message' : undefined} className="flex min-w-0 flex-col gap-2.5">
         <legend className="pb-2 text-[15px] font-semibold">Loại sự cố<span aria-hidden="true" className="text-destructive"> *</span></legend>
         {types.map((item, index) => (
-          <label key={item.value} className="flex cursor-pointer gap-3 rounded-lg border border-[oklch(0.66_0.035_157)] bg-card px-4 py-3 transition-colors duration-150 hover:border-primary has-checked:border-primary has-checked:bg-accent has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-solid has-focus-visible:outline-primary motion-reduce:transition-none dark:border-[oklch(0.55_0.02_160)]">
+          <label key={item.value} className="flex cursor-pointer gap-3 rounded-xl border border-[oklch(0.62_0.03_133)] bg-card px-4 py-3 transition-colors duration-150 hover:border-primary has-checked:border-primary has-checked:bg-accent has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-solid has-focus-visible:outline-primary motion-reduce:transition-none dark:border-[oklch(0.55_0.02_133)]">
             <input type="radio" name="type" value={item.value} checked={draft.type === item.value} onChange={() => chooseType(item.value)}
               ref={index === 0 ? register('type') : undefined} aria-invalid={errors.type ? true : undefined} required
               aria-describedby={`incident-type-${item.value}-help`} className="mt-1 size-5 shrink-0 accent-primary outline-none" />
@@ -298,7 +298,7 @@ function ReportFormView({ token, form, order, onGone, onExpired, onReported }: {
         <FormField label={byOrder ? 'Thông tin chi tiết' : option && !option.descriptionRequired ? 'Mô tả (không bắt buộc)' : 'Mô tả'} required={byOrder || !option || option.descriptionRequired} error={errors.description}
           hint={`Điều gì đã xảy ra? Tối đa ${DESCRIPTION_MAX} ký tự.`} className={FIELD}>
           <Textarea ref={register('description')} id="incident-description" name="description" rows={4} maxLength={DESCRIPTION_MAX} readOnly={pending} value={draft.description}
-            className={`min-h-28 rounded-lg px-4 py-3 text-base border-[oklch(0.66_0.035_157)] dark:border-[oklch(0.55_0.02_160)] hover:border-primary ${FOCUS}`}
+            className={`min-h-28 rounded-xl px-4 py-3 text-base border-[oklch(0.62_0.03_133)] dark:border-[oklch(0.55_0.02_133)] hover:border-primary ${FOCUS}`}
             onChange={event => update('description', event.target.value)} />
         </FormField>
         <p className="self-end text-xs text-muted-foreground tabular-nums" aria-hidden="true">{descriptionLength}/{DESCRIPTION_MAX}</p>
@@ -334,7 +334,7 @@ function ReportFormView({ token, form, order, onGone, onExpired, onReported }: {
             accept={PHOTO_TYPES.join(',')} disabled={pending || draft.photos.length >= limits.maxPhotos} onChange={choosePhotos} className="peer sr-only"
             aria-labelledby="incident-photo-label incident-photo-button" aria-describedby="incident-photo-message" aria-invalid={errors.photos ? true : undefined} />
           <label id="incident-photo-button" htmlFor="incident-photo"
-            className="inline-flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-[oklch(0.66_0.035_157)] bg-card px-4 text-base font-medium hover:border-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-solid peer-focus-visible:outline-primary peer-disabled:cursor-not-allowed peer-disabled:opacity-50 peer-aria-invalid:border-destructive dark:border-[oklch(0.55_0.02_160)]">
+            className="inline-flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-[oklch(0.62_0.03_133)] bg-card px-4 text-base font-medium hover:border-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-solid peer-focus-visible:outline-primary peer-disabled:cursor-not-allowed peer-disabled:opacity-50 peer-aria-invalid:border-destructive dark:border-[oklch(0.55_0.02_133)]">
             <ImagePlus className="size-5" aria-hidden="true" />{draft.photos.length >= limits.maxPhotos ? `Đã chọn đủ ${limits.maxPhotos} ảnh` : draft.photos.length ? 'Thêm ảnh' : 'Chọn hoặc chụp ảnh'}
           </label>
           <small id="incident-photo-message" className={errors.photos ? 'text-xs font-medium text-destructive' : 'text-xs font-normal text-muted-foreground'}>
@@ -342,7 +342,7 @@ function ReportFormView({ token, form, order, onGone, onExpired, onReported }: {
           </small>
         </div>
         {draft.photos.length > 0 && <ul className="grid gap-2" aria-label="Ảnh đã chọn">
-          {draft.photos.map((photo, index) => <li key={`${photo.name ?? 'photo'}-${index}`} className="flex items-start gap-3 rounded-lg border bg-card p-3">
+          {draft.photos.map((photo, index) => <li key={`${photo.name ?? 'photo'}-${index}`} className="flex items-start gap-3 rounded-xl border border-border bg-card p-3">
             {previews[index]
               ? <img src={previews[index]} alt={`Ảnh đã chọn ${index + 1}: ${photo.name ?? ''}`} className="size-20 shrink-0 rounded-md object-cover" />
               : <span className="flex size-20 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground"><ImagePlus className="size-6" aria-hidden="true" /></span>}
@@ -357,7 +357,7 @@ function ReportFormView({ token, form, order, onGone, onExpired, onReported }: {
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <label htmlFor={consentId} className="flex cursor-pointer gap-3 rounded-lg border border-[oklch(0.66_0.035_157)] bg-card px-4 py-3 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-solid has-focus-visible:outline-primary dark:border-[oklch(0.55_0.02_160)]">
+        <label htmlFor={consentId} className="flex cursor-pointer gap-3 rounded-xl border border-[oklch(0.62_0.03_133)] bg-card px-4 py-3 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-solid has-focus-visible:outline-primary dark:border-[oklch(0.55_0.02_133)]">
           <input ref={register('consent')} id={consentId} type="checkbox" checked={draft.consent} disabled={pending} onChange={event => update('consent', event.target.checked)}
             aria-invalid={errors.consent ? true : undefined} aria-describedby="incident-consent-message" className="mt-1 size-5 shrink-0 accent-primary outline-none" />
           <span className="text-[15px] leading-snug">{byOrder
@@ -400,7 +400,7 @@ export default IncidentReportPage
 /** Form 1: the order of the link, read-only (the backend filled it in; nothing to type). */
 function OrderCard({ order, machine }: { order: OrderReportForm; machine: string }) {
   const items = order.order.items.map(item => `${item.quantity} × ${item.productName}`).join(', ')
-  return <section aria-label="Đơn hàng của bạn" className="mt-4 rounded-lg border bg-card px-4 py-3">
+  return <section aria-label="Đơn hàng của bạn" className="mt-4! rounded-xl border border-border bg-card px-4 py-3">
     <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[15px] [&_dt]:text-muted-foreground">
       {machine && <><dt>Máy</dt><dd className="font-medium break-words">{machine}</dd></>}
       <dt>Mã đơn</dt><dd className="font-mono font-medium">{order.order.orderCode}</dd>

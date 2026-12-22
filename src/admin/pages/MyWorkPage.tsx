@@ -26,7 +26,7 @@ import { errorMessage, useApi } from '../useApi.ts'
 import { useSession } from '../useSession.ts'
 import { useTicketViewer } from '../useTicketViewer.ts'
 
-const CARD = 'flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4'
+const CARD = 'flex min-w-0 flex-col gap-3 rounded-card border bg-card p-4 shadow-card'
 
 function MyWorkPage() {
   const [tick, setTick] = useState(0)
@@ -53,7 +53,7 @@ function MyWorkPage() {
         <h2 id="my-work-todo" className="text-base font-semibold">Phiếu cần làm <span className="font-normal text-muted-foreground tabular-nums">({todo.length})</span></h2>
         {todo.length
           ? <ul className="grid gap-3" aria-label="Phiếu cần làm">{todo.map(task => <li key={task.id} className="flex min-w-0"><TaskCard task={task} /></li>)}</ul>
-          : <p className="flex items-start gap-2 rounded-xl border bg-card p-4 text-[13px]"><CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-status-success-foreground" />Chưa có phiếu nào giao cho bạn. Khi quản trị viên giao việc, phiếu sẽ hiện ở đây.</p>}
+          : <p className="flex items-start gap-2 rounded-card border bg-card p-4 shadow-card text-[13px]"><CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-status-success-foreground" />Chưa có phiếu nào giao cho bạn. Khi quản trị viên giao việc, phiếu sẽ hiện ở đây.</p>}
         {state.data.totalElements > state.data.content.length && <Link to="/admin/tickets" className={cn(LINK, 'text-[13px]')}>Xem tất cả {state.data.totalElements} phiếu của bạn</Link>}
       </section>
 

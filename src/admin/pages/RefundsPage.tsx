@@ -174,7 +174,7 @@ function Candidates({ state, filters, canRecord, open, onPage, clearFocus }: {
 
 function SummaryBlock({ state, filters }: { state: ApiState<RefundSummary | undefined>; filters: RefundFilters }) {
   const period = filters.from || filters.to ? `${filters.from ? `từ ${filters.from.split('-').reverse().join('/')}` : ''}${filters.to ? ` đến ${filters.to.split('-').reverse().join('/')}` : ''}`.trim() : 'mọi thời điểm'
-  return <section className="mb-5 rounded-xl border bg-card p-4 shadow-xs" aria-labelledby="refund-summary">
+  return <section className="mb-5 rounded-card border bg-card p-4 shadow-card" aria-labelledby="refund-summary">
     <h2 id="refund-summary" className={HEADING}>Tổng hoàn tiền ({period})</h2>
     {state.error && !state.data ? <ErrorState error={state.error} retry={state.reload} />
       : !state.data ? <Loading label="Đang tải tổng hoàn tiền…" rows={2} />

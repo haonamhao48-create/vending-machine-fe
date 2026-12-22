@@ -89,7 +89,7 @@ function Summary({ state }: { state: ReturnType<typeof useApi<import('../../api/
       tile?.tone === 'warning' && 'border-status-warning-foreground/40', tile?.tone === 'danger' && 'border-destructive/40')}>
       {tile ? <>
         <p className="text-[13px] text-muted-foreground">{tile.label}</p>
-        <p className={cn('text-xl font-semibold tabular-nums', tile.tone === 'warning' && 'text-status-warning-foreground', tile.tone === 'danger' && 'text-destructive')}>{tile.value}</p>
+        <p className={cn('text-xl font-extrabold tabular-nums', tile.tone === 'warning' && 'text-status-warning-foreground', tile.tone === 'danger' && 'text-destructive')}>{tile.value}</p>
         <p className="text-xs text-muted-foreground">{tile.hint}</p>
       </> : <p className="h-16 animate-pulse rounded bg-muted" />}
     </div>)}

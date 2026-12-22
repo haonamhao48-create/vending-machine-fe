@@ -35,7 +35,7 @@ import { TicketUnavailable, loadTicket } from '../work-order-load.ts'
 import { TASK_TYPE_HELP, isLegacy, taskTypeLabel } from '../work-order-tasks.ts'
 import { TasksPanel, mayWorkTasks } from '../work-order-tasks-parts.tsx'
 
-const PANEL = 'min-w-0 rounded-xl border bg-card p-4 shadow-xs sm:p-5'
+const PANEL = 'min-w-0 rounded-card border bg-card p-4 shadow-card sm:p-5'
 const ERROR_BOX = 'rounded-lg border border-destructive/30 bg-destructive/8 px-3.5 py-2.5 text-[13px] text-destructive'
 const NOTE_BOX = 'rounded-lg border bg-muted/40 px-3.5 py-2.5 text-[13px]'
 const CARD = 'grid gap-3 rounded-lg border px-3.5 py-3'
