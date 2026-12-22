@@ -15,7 +15,7 @@ import type { Attempts, Lock } from './maintenance-commands.ts'
 import { REASON_OPTIONS, reasonLabel } from './maintenance-commands.ts'
 import { useBatchOptions } from './options.ts'
 import {
-  FEED_HINT, GATE_LABELS, GATE_PURPOSE, asksStuckBowl, buttonState, canFeed, bowlsText, closeKindOf, gateCommandBody, gateStateText, gatesOf, isOpening, sendGateCommand, validateJam, validateLoads,
+  FEED_HINT, GATE_LABELS, GATE_PURPOSE, buttonState, canFeed, bowlsText, closeKindOf, gateCommandBody, gateStateText, gatesOf, isOpening, sendGateCommand, validateJam, validateLoads,
   validateRemove,
 } from './slot-control.ts'
 import type { CloseKind, Gate, GateContext, JamOutcome, LoadRow } from './slot-control.ts'
@@ -50,8 +50,7 @@ export interface SlotControlProps {
   pairs?: readonly Gate[]
   /**
    * Đợt 4 (luồng staff): a close is sent at once, nothing is asked; what was done is typed once afterwards (task result,
-   * bowls loaded per line). Only a stuck bowl under a REMOVE_JAMMED task still asks what was done with it when the
-   * lower gate closes ("Đóng ngăn dưới", "Đóng tất cả").
+   * bowls loaded per line). Only a stuck bowl under a REMOVE_JAMMED task still asks who got it at "Đóng ngăn dưới".
    */
   freeClose?: boolean
   sent: (command: MaintenanceCommand) => void
@@ -77,7 +76,7 @@ export function SlotControl({ machineId, slot, summary, workOrderId, scopeOf, lo
   }
   const asksAtClose = (operation: GateOperation) => {
     if (!freeClose) return true
-    return asksStuckBowl(operation, gates, taskOf(operation))
+    return operation === 'CLOSE_LOWER' && taskOf(operation)?.type === 'REMOVE_JAMMED'
   }
   const press = (operation: GateOperation) => {
     if (lock) { onLocked?.(); return }
@@ -107,7 +106,7 @@ export function SlotControl({ machineId, slot, summary, workOrderId, scopeOf, lo
     </ul>
     {/* ko 19/12/2026: no "Đưa hộp xuống vị trí bán" button; the six buttons are enough (close the lower gate, load, close all). */}
     {!readOnly && canFeed(slot, summary) && <p className="rounded-lg border border-status-warning-foreground/30 bg-status-warning px-3 py-2.5 text-[13px] text-status-warning-foreground" role="status">{FEED_HINT}</p>}
-    {closing && <CloseDialog kind={freeClose ? 'jam' : closeKindOf(closing)!} operation={closing} slot={slot} summary={summary} lines={lines}
+    {closing && <CloseDialog kind={closeKindOf(closing)!} operation={closing} machineId={machineId} slot={slot} summary={summary} lines={lines}
       reason={context(closing).reason} close={() => setClosing(null)}
       send={async values => {
         const command = await sendGateCommand(attempts, machineId, slot.id!, gateCommandBody(closing, context(closing), values))
@@ -134,14 +133,14 @@ function GateButton({ operation, lock, lockId, blocked, next, pending, busy, onP
 type CloseSend = (values: Parameters<typeof gateCommandBody>[2] & object) => Promise<void>
 
 /** What the person did while the gate was open; sending it closes the gate. */
-function CloseDialog({ kind, operation, slot, summary, lines, reason, close, send }: {
-  kind: CloseKind; operation: GateOperation; slot: Slot; summary?: InventorySummary; lines?: readonly RestockLine[]; reason?: MaintenanceReason
+function CloseDialog({ kind, operation, machineId, slot, summary, lines, reason, close, send }: {
+  kind: CloseKind; operation: GateOperation; machineId: string; slot: Slot; summary?: InventorySummary; lines?: readonly RestockLine[]; reason?: MaintenanceReason
   close: () => void; send: CloseSend
 }) {
   const title = `${GATE_LABELS[operation]} ngăn ${slot.slotCode}`
   if (kind === 'remove') return <RemoveDialog title={title} present={summary?.occupiedCount} reason={reason} close={close} send={send} />
   if (kind === 'load') return <LoadDialog title={title} free={summary?.remainingCapacity} lines={lines} close={close} send={send} />
-  return <JamDialog title={title} submitLabel={GATE_LABELS[operation]} close={close} send={send} />
+  return <JamDialog title={title} machineId={machineId} close={close} send={send} />
 }
 
 function RemoveDialog({ title, present, reason, close, send }: { title: string; present?: number; reason?: MaintenanceReason; close: () => void; send: CloseSend }) {
@@ -207,13 +206,13 @@ function LoadRowFields({ row, index, productId, errors, change }: { row: LoadRow
 // ko 19/12/2026: two outcomes only (no handing the bowl to the customer); the order waits for the Admin's refund either way.
 const JAM_CHOICES: readonly { value: JamOutcome; label: string; help: string }[] = [
   { value: 'REMOVED', label: 'Bỏ hộp đi', help: 'Hộp hỏng hoặc không bán được: hộp ghi Đã rút, trừ khỏi kho.' },
-  { value: 'NONE', label: 'Đưa lại vị trí bán', help: 'Hộp còn tốt: để lại trong ngăn, đóng cổng để hộp nằm ở vị trí bán và bán tiếp.' },
+  { value: 'NONE', label: 'Đưa lại vị trí bán', help: 'Hộp còn tốt: để lại trong ngăn, đóng cổng dưới để hộp nằm ở vị trí bán và bán tiếp.' },
 ]
 
-function JamDialog({ title, submitLabel, close, send }: { title: string; submitLabel: string; close: () => void; send: CloseSend }) {
+function JamDialog({ title, close, send }: { title: string; machineId: string; close: () => void; send: CloseSend }) {
   const [values, setValues] = useState<{ outcome: JamOutcome | ''; orderId: string; note: string }>({ outcome: '', orderId: '', note: '' })
   const [errors, setErrors] = useState<Record<string, string>>({})
-  return <FormDialog title={title} submitLabel={submitLabel} close={close} onFieldErrors={setErrors} onSubmit={async () => {
+  return <FormDialog title={title} submitLabel="Đóng ngăn dưới" close={close} onFieldErrors={setErrors} onSubmit={async () => {
     const problems = validateJam(values)
     setErrors(problems)
     if (Object.keys(problems).length) throw new ApiError(400, 'Kiểm tra lại các ô được đánh dấu.', problems)
