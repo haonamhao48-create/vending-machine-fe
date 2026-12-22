@@ -81,10 +81,11 @@ export function formatUptime(seconds: number | null | undefined): string {
 
 // ---- dispense controller state (firmware DispenseState, sent in DISPENSE_REJECTED, BOWL_SENSOR_TRIGGERED and LIMIT_SWITCH_TRIGGERED)
 
-const MOVING_STATES = ['LOCK_UPPER', 'OPENING_LOWER', 'HOLD_LOWER', 'CLOSING_LOWER', 'PAUSE_BETWEEN_GATES', 'OPENING_UPPER', 'HOLD_UPPER', 'CLOSING_UPPER']
+// Firmware 0.5.0 (issue #174) reports DISPENSING for a sale and RUNNING_SEQUENCE for a gate command; the older names stay for the history.
+const MOVING_STATES = ['DISPENSING', 'LOCK_UPPER', 'OPENING_LOWER', 'HOLD_LOWER', 'CLOSING_LOWER', 'PAUSE_BETWEEN_GATES', 'OPENING_UPPER', 'HOLD_UPPER', 'CLOSING_UPPER']
 /** Firmware states of a maintenance command (EMPTY_COLUMN, REMOVE_ITEM, OPEN_REFILL, CLOSE_REFILL). */
 const MAINTENANCE_STATES = [
-  'CLEARING_COLUMN', 'HOLDING_COLUMN', 'CLOSING_COLUMN', 'OPENING_COLUMN_UPPER', 'HOLDING_COLUMN_UPPER', 'CLOSING_COLUMN_UPPER',
+  'RUNNING_SEQUENCE', 'CLEARING_COLUMN', 'HOLDING_COLUMN', 'CLOSING_COLUMN', 'OPENING_COLUMN_UPPER', 'HOLDING_COLUMN_UPPER', 'CLOSING_COLUMN_UPPER',
   'OPENING_REFILL_UPPER', 'CLOSING_REFILL_UPPER',
 ]
 
@@ -144,6 +145,23 @@ const RANGE_MS: Record<ReadingRange, number> = { '24h': 86_400_000, '7d': 7 * 86
 /** `to` is exclusive: a minute past now, so a reading received this very moment (or on a server clock a bit ahead) shows. */
 const TO_MARGIN_MS = 60_000
 
+/** #174: the gate commands of firmware 0.5.0 (one servo each) and how each is said. */
+const GATE_COMMANDS = ['OPEN_LOWER', 'CLOSE_LOWER', 'OPEN_UPPER', 'CLOSE_UPPER'] as const
+const GATE_PHASES = ['ACCEPTED', 'REJECTED', 'COMPLETED', 'ABORTED'] as const
+const GATE_ACTION: Record<(typeof GATE_COMMANDS)[number], string> = {
+  OPEN_LOWER: 'mở cửa dưới', CLOSE_LOWER: 'đóng cửa dưới', OPEN_UPPER: 'mở cửa trên', CLOSE_UPPER: 'đóng cửa trên',
+}
+const GATE_DONE: Record<(typeof GATE_COMMANDS)[number], string> = {
+  OPEN_LOWER: 'Cửa dưới đã mở', CLOSE_LOWER: 'Cửa dưới đã đóng', OPEN_UPPER: 'Cửa trên đã mở', CLOSE_UPPER: 'Cửa trên đã đóng',
+}
+const GATE_LABELS: Record<string, string> = Object.fromEntries(GATE_COMMANDS.flatMap(command => [
+  [`MAINTENANCE_${command}_ACCEPTED`, `Máy nhận lệnh ${GATE_ACTION[command]}`],
+  [`MAINTENANCE_${command}_REJECTED`, `Máy từ chối lệnh ${GATE_ACTION[command]}`],
+  [`MAINTENANCE_${command}_COMPLETED`, GATE_DONE[command]],
+  [`MAINTENANCE_${command}_ABORTED`, `Lệnh ${GATE_ACTION[command]} bị dừng giữa chừng`],
+]))
+const gateCommandOf = (type: string) => GATE_COMMANDS.find(command => type.startsWith(`MAINTENANCE_${command}_`))
+
 /**
  * Event types the web knows: what the machine reports (api-contract/mqtt-contract.md §4: dispense lifecycle, IR sensor,
  * FAULT, FAULT_CLEARED, BOOT), its status messages (STATUS_ONLINE / STATUS_OFFLINE) and the backend's decisions about it
@@ -155,6 +173,8 @@ export const EVENT_TYPES = [
   // #91 (mqtt-contract 1.9.0): two-step column emptying.
   'MAINTENANCE_EMPTY_COLUMN_ACCEPTED', 'MAINTENANCE_EMPTY_COLUMN_REJECTED', 'MAINTENANCE_EMPTY_COLUMN_COMPLETED', 'MAINTENANCE_EMPTY_COLUMN_ABORTED',
   'MAINTENANCE_CLOSE_COLUMN_ACCEPTED', 'MAINTENANCE_CLOSE_COLUMN_REJECTED', 'MAINTENANCE_CLOSE_COLUMN_COMPLETED', 'MAINTENANCE_CLOSE_COLUMN_ABORTED',
+  // #174 (mqtt-contract 1.12.0): one command per servo; "Mở tất cả" is OPEN_LOWER then OPEN_UPPER, "Đóng tất cả" CLOSE_UPPER then CLOSE_LOWER.
+  ...GATE_COMMANDS.flatMap(command => GATE_PHASES.map(phase => `MAINTENANCE_${command}_${phase}`)),
   'STATUS_ONLINE', 'STATUS_OFFLINE',
   'BACKEND_DISPENSE_FAILED', 'BACKEND_DISPENSE_LATE_SUCCESS', 'BACKEND_DISPENSE_MULTIPLE_BOWLS', 'BACKEND_MAINTENANCE_ENTERED', 'BACKEND_REBOOT_DETECTED',
   'BACKEND_COLUMN_OPEN_AT_BOOT',
@@ -180,6 +200,7 @@ export const EVENT_LABELS: Readonly<Record<string, string>> = {
   MAINTENANCE_CLOSE_COLUMN_REJECTED: 'Máy từ chối lệnh đóng cột',
   MAINTENANCE_CLOSE_COLUMN_COMPLETED: 'Cột đã đóng, xả xong',
   MAINTENANCE_CLOSE_COLUMN_ABORTED: 'Đóng cột bị dừng giữa chừng',
+  ...GATE_LABELS,
   ERROR: 'Máy báo lỗi',
   STATUS_ONLINE: 'Máy kết nối',
   STATUS_OFFLINE: 'Máy báo ngắt kết nối',
@@ -348,6 +369,20 @@ export function eventView(event: Pick<MachineEvent, 'eventType' | 'payload'>): E
     case 'MAINTENANCE_CLOSE_COLUMN_COMPLETED': {
       const count = numberField(payload, 'bowlCount')
       return view('normal', `Cột đã đóng${count !== null ? `, cảm biến đếm ${count} hộp rơi ra` : ''}${of}.`)
+    }
+    case 'MAINTENANCE_OPEN_LOWER_REJECTED': case 'MAINTENANCE_CLOSE_LOWER_REJECTED': case 'MAINTENANCE_OPEN_UPPER_REJECTED':
+    case 'MAINTENANCE_CLOSE_UPPER_REJECTED': {
+      const state = payloadField(payload, 'state')
+      if (state === 'FAULT' || reason === 'CONTROLLER_FAULT') return view('fault', `Máy đang ở trạng thái FAULT nên không chạy lệnh${of}. Cần kiểm tra và RESET máy.`)
+      return view('warning', `Máy chưa chạy lệnh${state ? ` (đang ${dispenseStateLabel(state)})` : ''}${reason ? `, lý do ${reason}` : ''}${of}.`)
+    }
+    case 'MAINTENANCE_OPEN_LOWER_ABORTED': case 'MAINTENANCE_CLOSE_LOWER_ABORTED': case 'MAINTENANCE_OPEN_UPPER_ABORTED':
+    case 'MAINTENANCE_CLOSE_UPPER_ABORTED':
+      return view('warning', `Lệnh ${GATE_ACTION[gateCommandOf(type)!]} dừng giữa chừng${reason ? ` (lý do ${reason})` : ''}${of}; kiểm tra cửa tại máy.`)
+    case 'MAINTENANCE_CLOSE_LOWER_COMPLETED': {
+      const count = numberField(payload, 'bowlCount')
+      const column = payloadField(payload, 'columnCode')
+      return view('normal', `Cửa dưới${column ? ` cột ${column}` : ''} đã đóng${count !== null ? `, công tắc đếm ${count} hộp rơi ra` : ''}${of}.`)
     }
     case 'BACKEND_COLUMN_OPEN_AT_BOOT': {
       const slot = payloadField(payload, 'slotCode') ?? payloadField(payload, 'columnCode')
