@@ -42,7 +42,7 @@ export const TASK_TYPE_LABELS: Readonly<Record<WorkOrderTaskType, string>> = {
 /** What the task allows, for the Admin choosing it and the Staff doing it. */
 export const TASK_TYPE_HELP: Readonly<Record<WorkOrderTaskType, string>> = {
   REMOVE_EXPIRED: 'Dùng 6 nút cổng để lấy hộp hết hạn ra, đóng hết cổng, bấm “Nhập số hộp đã lấy ra” rồi đối chiếu với số hệ thống ghi nhận.',
-  REMOVE_JAMMED: 'Dùng 6 nút cổng để gỡ hộp kẹt; khi “Đóng ngăn dưới” hoặc “Đóng tất cả” chọn Bỏ hộp đi hoặc Đưa lại vị trí bán. Tự xong khi ngăn hết hộp kẹt.',
+  REMOVE_JAMMED: 'Dùng 6 nút cổng để gỡ hộp kẹt; khi “Đóng ngăn dưới” chọn Bỏ hộp đi hoặc Đưa lại vị trí bán. Tự xong khi ngăn hết hộp kẹt.',
   REMOVE_DAMAGED: 'Bấm “Mở tất cả”, lấy hết hộp trong ngăn ra kiểm tra, cho hộp còn tốt vào lại, đóng hết cổng rồi nhập số hộp hỏng đã bỏ đi.',
   EMPTY_COLUMN: 'Dùng 6 nút cổng để lấy hết hộp, đóng hết cổng, bấm “Nhập số hộp đã lấy ra” rồi đối chiếu.',
   GATE_SERVICE: 'Dùng 6 nút cổng để kiểm tra, không đổi tồn kho. Đóng hết cổng rồi bấm “Đánh dấu xong”.',
@@ -110,10 +110,6 @@ export const GATE_AS_LEGACY: Partial<Record<MaintenanceOperation, readonly Maint
   OPEN_ALL: ['EMPTY_COLUMN', 'REMOVE_ITEM'], OPEN_LOWER: ['REMOVE_ITEM'], OPEN_UPPER: ['OPEN_REFILL'],
 }
 
-/** An OPEN jammed-bowl task whose column still holds a stuck bowl (unknown count: assume it does). */
-export const hasStuckBowl = (task: Pick<WorkOrderTask, 'type' | 'status' | 'remaining'> | undefined) =>
-  task?.type === 'REMOVE_JAMMED' && task.status === 'OPEN' && task.remaining !== 0
-
 /** How a column command would be sent under the work order: allowed or not (why), with which task and reason. */
 export interface CommandScope {
   allowed: boolean
@@ -144,12 +140,9 @@ export function commandScope(workOrder: Pick<WorkOrder, 'type' | 'legacyColumnSc
   if (!workOrder) return { ...base, allowed: false, blocked: 'Chưa chọn phiếu.' }
   const removal = operation === 'REMOVE_ITEM' || operation === 'EMPTY_COLUMN' || operation === 'OPEN_ALL' || operation === 'OPEN_LOWER'
   if (isLegacy(workOrder)) return { ...base, allowed: true, chooseReason: removal }
-  // A close is always allowed; it still belongs to a task: the stuck bowl first (asked when the lower gate closes, also
-  // beside another task, BE #172), else the task that lists it now.
+  // A close is always allowed; it still belongs to the task that lists it now (the jammed bowl asked at "Đóng ngăn dưới").
   if (SAFETY_OPERATIONS.includes(operation)) {
-    const mine = tasksOfSlot(tasks, slotId)
-    const jam = operation === 'CLOSE_LOWER' || operation === 'CLOSE_ALL' ? mine.find(hasStuckBowl) : undefined
-    const task = jam ?? mine.find(candidate => candidate.status === 'OPEN' && candidate.allowedOperations?.includes(operation as never))
+    const task = tasksOfSlot(tasks, slotId).find(candidate => candidate.status === 'OPEN' && candidate.allowedOperations?.includes(operation as never))
     return task ? { ...base, allowed: true, task } : { ...base, allowed: true }
   }
   const open = tasksOfSlot(tasks, slotId).filter(task => task.status === 'OPEN')
