@@ -27,7 +27,7 @@ import { formatDateTime, formatMoney } from '../lib/format'
 const INK = 'text-foreground'
 const FIELD = 'gap-2 [&>label]:text-[15px] [&>label]:font-semibold'
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-primary'
-const CONTROL = `h-12 rounded-xl px-4 text-base border-[oklch(0.62_0.03_133)] dark:border-[oklch(0.55_0.02_133)] hover:border-primary ${FOCUS}`
+const CONTROL = `h-12 rounded-xl px-4 text-base border-[oklch(0.62_0.012_158)] dark:border-[oklch(0.55_0.008_158)] hover:border-primary ${FOCUS}`
 const ALERT = 'flex gap-3 rounded-xl border px-4 py-3.5 text-sm leading-normal'
 const CARD = 'rounded-panel border border-border bg-card px-5 py-6 shadow-card'
 const PRIMARY = `h-[54px] w-full gap-3 rounded-full text-base disabled:bg-primary-hover disabled:opacity-100 ${FOCUS}`
@@ -275,7 +275,7 @@ function ReportFormView({ token, form, order, onGone, onExpired, onReported }: {
       <fieldset aria-describedby={errors.type ? 'incident-type-message' : undefined} className="flex min-w-0 flex-col gap-2.5">
         <legend className="pb-2 text-[15px] font-semibold">Loại sự cố<span aria-hidden="true" className="text-destructive"> *</span></legend>
         {types.map((item, index) => (
-          <label key={item.value} className="flex cursor-pointer gap-3 rounded-xl border border-[oklch(0.62_0.03_133)] bg-card px-4 py-3 transition-colors duration-150 hover:border-primary has-checked:border-primary has-checked:bg-accent has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-solid has-focus-visible:outline-primary motion-reduce:transition-none dark:border-[oklch(0.55_0.02_133)]">
+          <label key={item.value} className="flex cursor-pointer gap-3 rounded-xl border border-[oklch(0.62_0.022_158)] bg-card px-4 py-3 transition-colors duration-150 hover:border-primary has-checked:border-primary has-checked:bg-accent has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-solid has-focus-visible:outline-primary motion-reduce:transition-none dark:border-[oklch(0.55_0.015_158)]">
             <input type="radio" name="type" value={item.value} checked={draft.type === item.value} onChange={() => chooseType(item.value)}
               ref={index === 0 ? register('type') : undefined} aria-invalid={errors.type ? true : undefined} required
               aria-describedby={`incident-type-${item.value}-help`} className="mt-1 size-5 shrink-0 accent-primary outline-none" />
@@ -298,7 +298,7 @@ function ReportFormView({ token, form, order, onGone, onExpired, onReported }: {
         <FormField label={byOrder ? 'Thông tin chi tiết' : option && !option.descriptionRequired ? 'Mô tả (không bắt buộc)' : 'Mô tả'} required={byOrder || !option || option.descriptionRequired} error={errors.description}
           hint={`Điều gì đã xảy ra? Tối đa ${DESCRIPTION_MAX} ký tự.`} className={FIELD}>
           <Textarea ref={register('description')} id="incident-description" name="description" rows={4} maxLength={DESCRIPTION_MAX} readOnly={pending} value={draft.description}
-            className={`min-h-28 rounded-xl px-4 py-3 text-base border-[oklch(0.62_0.03_133)] dark:border-[oklch(0.55_0.02_133)] hover:border-primary ${FOCUS}`}
+            className={`min-h-28 rounded-xl px-4 py-3 text-base border-[oklch(0.62_0.012_158)] dark:border-[oklch(0.55_0.008_158)] hover:border-primary ${FOCUS}`}
             onChange={event => update('description', event.target.value)} />
         </FormField>
         <p className="self-end text-xs text-muted-foreground tabular-nums" aria-hidden="true">{descriptionLength}/{DESCRIPTION_MAX}</p>
@@ -334,7 +334,7 @@ function ReportFormView({ token, form, order, onGone, onExpired, onReported }: {
             accept={PHOTO_TYPES.join(',')} disabled={pending || draft.photos.length >= limits.maxPhotos} onChange={choosePhotos} className="peer sr-only"
             aria-labelledby="incident-photo-label incident-photo-button" aria-describedby="incident-photo-message" aria-invalid={errors.photos ? true : undefined} />
           <label id="incident-photo-button" htmlFor="incident-photo"
-            className="inline-flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-[oklch(0.62_0.03_133)] bg-card px-4 text-base font-medium hover:border-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-solid peer-focus-visible:outline-primary peer-disabled:cursor-not-allowed peer-disabled:opacity-50 peer-aria-invalid:border-destructive dark:border-[oklch(0.55_0.02_133)]">
+            className="inline-flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-[oklch(0.62_0.012_158)] bg-card px-4 text-base font-medium hover:border-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-solid peer-focus-visible:outline-primary peer-disabled:cursor-not-allowed peer-disabled:opacity-50 peer-aria-invalid:border-destructive dark:border-[oklch(0.55_0.008_158)]">
             <ImagePlus className="size-5" aria-hidden="true" />{draft.photos.length >= limits.maxPhotos ? `Đã chọn đủ ${limits.maxPhotos} ảnh` : draft.photos.length ? 'Thêm ảnh' : 'Chọn hoặc chụp ảnh'}
           </label>
           <small id="incident-photo-message" className={errors.photos ? 'text-xs font-medium text-destructive' : 'text-xs font-normal text-muted-foreground'}>
@@ -357,7 +357,7 @@ function ReportFormView({ token, form, order, onGone, onExpired, onReported }: {
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <label htmlFor={consentId} className="flex cursor-pointer gap-3 rounded-xl border border-[oklch(0.62_0.03_133)] bg-card px-4 py-3 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-solid has-focus-visible:outline-primary dark:border-[oklch(0.55_0.02_133)]">
+        <label htmlFor={consentId} className="flex cursor-pointer gap-3 rounded-xl border border-[oklch(0.62_0.012_158)] bg-card px-4 py-3 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-solid has-focus-visible:outline-primary dark:border-[oklch(0.55_0.008_158)]">
           <input ref={register('consent')} id={consentId} type="checkbox" checked={draft.consent} disabled={pending} onChange={event => update('consent', event.target.checked)}
             aria-invalid={errors.consent ? true : undefined} aria-describedby="incident-consent-message" className="mt-1 size-5 shrink-0 accent-primary outline-none" />
           <span className="text-[15px] leading-snug">{byOrder

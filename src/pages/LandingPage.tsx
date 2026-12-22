@@ -33,7 +33,7 @@ const questions = [
 ] as const
 
 /** Approved landing tokens that index.css does not have: divider line and the deep green band (process strip, footer). */
-const ROOT = 'landing scheme-light bg-(--surface) text-(--ink) [--landing-dark:oklch(0.313_0.081_138)] [--landing-line:oklch(0.913_0.011_90)]'
+const ROOT = 'landing scheme-light bg-(--surface) text-(--ink) [--landing-dark:oklch(0.313_0.081_148)] [--landing-line:oklch(0.913_0.004_158)]'
 const DISPLAY = 'font-extrabold tracking-[-0.03em]'
 const H2 = `${DISPLAY} text-[clamp(27px,2.7vw,40px)] leading-[1.22]`
 const H3 = 'text-[21px] leading-[1.35] font-bold tracking-[-0.02em]'
@@ -84,7 +84,7 @@ export default function LandingPage() {
 
   return <div className={ROOT}>
     <a className="fixed top-2 left-4 z-30 -translate-y-[150%] bg-(--ink) p-3.5 text-white outline-none focus:translate-y-0 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-(--brand)" href="#noi-dung">Đến nội dung chính</a>
-    <header className="sticky top-0 z-20 border-b border-[oklch(0.95_0.008_135)] bg-(--surface)" ref={headerRef}>
+    <header className="sticky top-0 z-20 border-b border-[oklch(0.95_0.003_158)] bg-(--surface)" ref={headerRef}>
       <div className="mx-auto flex min-h-[72px] w-[calc(100%-32px)] items-center justify-between gap-2 max-[359px]:w-[calc(100%-24px)] min-[641px]:min-h-[76px] min-[641px]:w-[calc(100%-48px)] min-[641px]:gap-6 min-[961px]:min-h-[88px] min-[961px]:justify-start min-[1181px]:w-[min(1320px,calc(100%-80px))] min-[1181px]:gap-10">
         <Brand iconClassName="text-(--brand)" />
         <nav className="ml-auto hidden gap-[18px] min-[961px]:flex min-[1181px]:gap-7" aria-label="Điều hướng chính">
@@ -129,16 +129,16 @@ export default function LandingPage() {
         <div className={SECTION}>
           <div className="text-left min-[641px]:text-center">
             <h2 id="purchase-title" className={H2}>Từ lựa chọn<br className="min-[641px]:hidden" /> đến nhận hàng.</h2>
-            <p className={cn('pt-4 text-[15px] text-[oklch(0.86_0.023_135)] min-[641px]:text-base', TEXT)}>Một trải nghiệm mua hàng được thiết kế để thật đơn giản.</p>
+            <p className={cn('pt-4 text-[15px] text-[oklch(0.86_0.009_158)] min-[641px]:text-base', TEXT)}>Một trải nghiệm mua hàng được thiết kế để thật đơn giản.</p>
           </div>
           <ol className="mt-8 flex list-none flex-col gap-7 p-0 min-[641px]:mt-11 min-[641px]:flex-row min-[641px]:gap-6 min-[961px]:gap-16">
-            {steps.map((step, index) => <li key={step.title} className="relative grid grid-cols-[70px_1fr] gap-x-[18px] text-left min-[641px]:block min-[641px]:flex-1 min-[641px]:text-center min-[641px]:not-last:after:absolute min-[641px]:not-last:after:top-8 min-[641px]:not-last:after:left-[calc(50%+80px)] min-[641px]:not-last:after:h-px min-[641px]:not-last:after:w-[calc(100%-115px)] min-[641px]:not-last:after:bg-[oklch(0.7_0.07_135/0.5)] min-[641px]:not-last:after:content-[''] min-[961px]:not-last:after:w-[calc(100%-90px)]">
+            {steps.map((step, index) => <li key={step.title} className="relative grid grid-cols-[70px_1fr] gap-x-[18px] text-left min-[641px]:block min-[641px]:flex-1 min-[641px]:text-center min-[641px]:not-last:after:absolute min-[641px]:not-last:after:top-8 min-[641px]:not-last:after:left-[calc(50%+80px)] min-[641px]:not-last:after:h-px min-[641px]:not-last:after:w-[calc(100%-115px)] min-[641px]:not-last:after:bg-[oklch(0.7_0.07_148/0.5)] min-[641px]:not-last:after:content-[''] min-[961px]:not-last:after:w-[calc(100%-90px)]">
               <div className="row-span-2 flex flex-col-reverse justify-end gap-2 min-[641px]:mb-[22px] min-[641px]:flex-row min-[641px]:items-center min-[641px]:justify-center min-[641px]:gap-[18px]">
-                <span className="text-caption text-[oklch(0.83_0.075_135)] tabular-nums min-[641px]:text-[13px]">0{index + 1}</span>
+                <span className="text-caption text-[oklch(0.83_0.075_148)] tabular-nums min-[641px]:text-[13px]">0{index + 1}</span>
                 <span className="grid size-14 place-items-center rounded-full bg-(--identity) text-(--ink) min-[641px]:size-16"><step.icon className="size-7" strokeWidth={1.6} aria-hidden="true" /></span>
               </div>
               <h3 className={cn(DISPLAY, 'pt-1 text-xl leading-[1.35] font-bold tracking-[-0.02em] min-[641px]:pt-0 min-[641px]:text-[21px]')}>{step.title}</h3>
-              <p className={cn('max-w-[32ch] pt-2 text-[15px] text-[oklch(0.9_0.013_135)] min-[641px]:mx-auto! min-[641px]:max-w-[29ch] min-[641px]:pt-3 min-[641px]:text-sm min-[961px]:text-[15px]', TEXT)}>{step.text}</p>
+              <p className={cn('max-w-[32ch] pt-2 text-[15px] text-[oklch(0.9_0.005_158)] min-[641px]:mx-auto! min-[641px]:max-w-[29ch] min-[641px]:pt-3 min-[641px]:text-sm min-[961px]:text-[15px]', TEXT)}>{step.text}</p>
             </li>)}
           </ol>
         </div>
@@ -174,7 +174,7 @@ export default function LandingPage() {
             <p className={cn('max-w-[40ch] pt-6 pb-7 text-base text-(--muted) min-[641px]:text-[17px]', TEXT)}>Bạn có một không gian phù hợp? Cùng trao đổi về ý tưởng đặt máy tại nơi làm việc, khu dân cư hoặc khuôn viên của bạn.</p>
             <Button asChild className={CTA}><a href="#lien-he">Trao đổi hợp tác <ArrowRight className={CTA_ARROW} strokeWidth={1.6} aria-hidden="true" /></a></Button>
             <ul className="mt-8 flex list-none flex-wrap gap-2 p-0" aria-label="Không gian có thể đề xuất">
-              {['Văn phòng', 'Khu dân cư', 'Trường học'].map(place => <li key={place} className="rounded-[20px] border border-[oklch(0.8_0.03_135)] px-3 py-[7px] text-xs text-(--muted)">{place}</li>)}
+              {['Văn phòng', 'Khu dân cư', 'Trường học'].map(place => <li key={place} className="rounded-[20px] border border-[oklch(0.8_0.012_158)] px-3 py-[7px] text-xs text-(--muted)">{place}</li>)}
             </ul>
           </div>
           <figure className="relative min-w-0">
@@ -221,16 +221,16 @@ export default function LandingPage() {
     <footer className="bg-(--landing-dark) text-(--surface)">
       <div className={cn(SECTION, 'flex flex-col items-start gap-7 py-12 min-[641px]:flex-row min-[641px]:items-center min-[641px]:justify-between min-[641px]:gap-12')}>
         <div>
-          <Brand className={ON_DARK} iconClassName="text-[oklch(0.85_0.06_135)]" />
-          <p className={cn('pt-3.5 text-sm text-[oklch(0.87_0.02_135)]', TEXT)}>Trái cây tươi. Gần bạn hơn.</p>
+          <Brand className={ON_DARK} iconClassName="text-[oklch(0.85_0.06_148)]" />
+          <p className={cn('pt-3.5 text-sm text-[oklch(0.87_0.008_158)]', TEXT)}>Trái cây tươi. Gần bạn hơn.</p>
         </div>
         <nav className="flex flex-col gap-1 min-[641px]:flex-row min-[641px]:gap-5 min-[961px]:gap-8" aria-label="Điều hướng cuối trang">
-          {[['#giai-phap', 'Giải pháp'], ['#hop-tac', 'Hợp tác đặt máy'], [PURCHASE_HREF, PURCHASE_LABEL], ['/login', 'Đăng nhập quản lý']].map(([href, label]) => <a key={href} className={cn('inline-flex min-h-11 items-center gap-3 text-sm transition-colors duration-180 ease-out hover:text-[oklch(0.85_0.06_135)] motion-reduce:transition-none', FOCUS, ON_DARK)} href={href}>
+          {[['#giai-phap', 'Giải pháp'], ['#hop-tac', 'Hợp tác đặt máy'], [PURCHASE_HREF, PURCHASE_LABEL], ['/login', 'Đăng nhập quản lý']].map(([href, label]) => <a key={href} className={cn('inline-flex min-h-11 items-center gap-3 text-sm transition-colors duration-180 ease-out hover:text-[oklch(0.85_0.06_148)] motion-reduce:transition-none', FOCUS, ON_DARK)} href={href}>
             {label}{href.startsWith('/') && <ArrowRight className="size-[18px]" strokeWidth={1.6} aria-hidden="true" />}
           </a>)}
         </nav>
       </div>
-      <div className={cn(SECTION, 'flex flex-col gap-2 border-t border-[oklch(0.45_0.045_135)] py-[22px] text-xs text-[oklch(0.83_0.025_135)] min-[641px]:flex-row min-[641px]:justify-between min-[641px]:gap-5')}>
+      <div className={cn(SECTION, 'flex flex-col gap-2 border-t border-[oklch(0.45_0.045_148)] py-[22px] text-xs text-[oklch(0.83_0.01_158)] min-[641px]:flex-row min-[641px]:justify-between min-[641px]:gap-5')}>
         <span>© {new Date().getFullYear()} Fruit Vending</span><span>Hệ thống máy bán trái cây tự động</span>
       </div>
     </footer>
