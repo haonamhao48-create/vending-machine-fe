@@ -1,5 +1,5 @@
-// I1 Lô hàng: list (server paging, sort, product filter in the URL) with, for each batch, how many boxes were loaded
-// from it against the declared quantity; create a batch in a Sheet where the expiry is checked against the
+// I1 Lô hàng: list (server paging, sort, product filter in the URL) with, for each batch, how many boxes can
+// still be loaded from it; create a batch in a Sheet where the expiry is checked against the
 // manufacture time as it is typed. Batches are immutable: no edit and no delete anywhere.
 // ADMIN and STAFF: view (BATCH_READ, route guard) and create (BATCH_CREATE). The loaded figure needs INVENTORY_READ.
 // Đợt 3 (ĐX-7): a batch stopped by "Kiểm tra lô" or by 2 spoiled-fruit reports in 24 h shows "Tạm ngừng bán" (the kiosk
@@ -13,11 +13,10 @@ import { Button } from '../../components/ui/button.tsx'
 import { FilterBar } from '../../components/ui/filter-bar.tsx'
 import { FormField } from '../../components/ui/form-field.tsx'
 import { Textarea } from '../../components/ui/input.tsx'
-import { cn } from '../../lib/cn.ts'
 import { expiryState, formatDateTime } from '../../lib/format.ts'
 import { useQueryParams } from '../../lib/router.ts'
 import { activeFilterCount, clearFiltersPatch, sortParam } from '../../lib/table-query.ts'
-import { BATCH_FILTER_KEYS, BATCH_SORT, batchListQuery, countLoaded, loadedView, readBatchFilters } from '../batches.ts'
+import { BATCH_FILTER_KEYS, BATCH_SORT, batchListQuery, countLoaded, readBatchFilters, remainingText } from '../batches.ts'
 import type { LoadedCount } from '../batches.ts'
 import { Badge, DataTable, FormDialog, PAGE_SIZE, PageHead, Pagination, SelectFilter, useDialog, useForm } from '../kit.tsx'
 import type { Column } from '../kit.tsx'
@@ -66,7 +65,7 @@ function BatchesPage() {
     { head: 'Hạn dùng', sortKey: 'expiresAt', cell: batch => <span className="grid justify-items-start gap-1">
       <span className="whitespace-nowrap">{formatDateTime(batch.expiresAt)}</span><Badge value={expiryState(batch.expiresAt)} />
     </span> },
-    { head: 'Đã nạp / khai báo', cell: batch => <LoadedCell batch={batch} canSeeStock={canSeeStock} counts={loaded.data} loading={loaded.loading} failed={loaded.error} retry={loaded.reload} /> },
+    { head: 'Còn nạp được', cell: batch => <LoadedCell batch={batch} canSeeStock={canSeeStock} counts={loaded.data} loading={loaded.loading} failed={loaded.error} retry={loaded.reload} /> },
     { head: 'Tạo lúc', secondary: true, nowrap: true, cell: batch => formatDateTime(batch.createdAt) },
   ]
 
@@ -115,7 +114,7 @@ function UnblockDialog({ batch, close, done }: { batch: Batch; close: () => void
   </FormDialog>
 }
 
-/** "8 / 20 hộp", a bar and what it means; or why the figure is missing. */
+/** Boxes left to load, "12 hộp"; or why the figure is missing. */
 function LoadedCell({ batch, canSeeStock, counts, loading, failed, retry }: {
   batch: Batch; canSeeStock: boolean; counts?: Record<string, LoadedCount>; loading: boolean; failed?: unknown; retry: () => void
 }) {
@@ -130,14 +129,7 @@ function LoadedCell({ batch, canSeeStock, counts, loading, failed, retry }: {
     return <span className="grid gap-0.5" aria-busy="true"><span>{declaredText}</span><span className="text-xs text-muted-foreground">Đang đếm số đã nạp…</span></span>
   }
   if (!count.ok) return <MissingCount batchCode={batch.batchCode} declaredText={declaredText} error={count.error} retry={retry} />
-  const expired = expiryState(batch.expiresAt) === 'expired'
-  const view = loadedView(count.loaded, declared)
-  return <span className="grid min-w-36 gap-1">
-    <span className="font-medium tabular-nums whitespace-nowrap">{view.text}</span>
-    <span aria-hidden="true" className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-      <span className={cn('block h-full rounded-full', expired || view.state === 'full' ? 'bg-muted-foreground' : 'bg-primary')} style={{ width: `${view.percent}%` }} />
-    </span>
-  </span>
+  return <span className="font-medium tabular-nums whitespace-nowrap">{remainingText(count.loaded, declared, expiryState(batch.expiresAt) === 'expired' || !!batch.saleBlocked)}</span>
 }
 
 function MissingCount({ batchCode, declaredText, error, retry }: { batchCode?: string; declaredText: string; error: unknown; retry: () => void }) {

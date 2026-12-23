@@ -1,6 +1,6 @@
 // Rules of the Batches screen (I1) that do not need React: URL filter and sort limited to what GET /product-batches
 // accepts, the create form (dates checked as they are typed, request body limited to the contract fields), the
-// "loaded / declared" figure of each batch and Vietnamese wording of backend errors. Unit-tested.
+// "boxes left to load" figure of each batch and Vietnamese wording of backend errors. Unit-tested.
 // Contract: api-contract/api.yaml (listProductBatches, createProductBatch, listInventory); rules:
 // docs/product-batch-management.md, docs/inventory-management.md.
 //
@@ -128,7 +128,7 @@ export function expiryHint(manufacturedAt: string, now: number): string {
     : 'Giờ Việt Nam. Phải sau thời điểm sản xuất và sau hiện tại.'
 }
 
-// ---- loaded / declared
+// ---- boxes left to load
 
 export type LoadedCount = { ok: true; loaded: number } | { ok: false; error: unknown }
 
@@ -144,20 +144,14 @@ export async function countLoaded(batchIds: readonly string[], signal?: AbortSig
   }))
 }
 
-export type LoadState = 'none' | 'partial' | 'full'
-export interface LoadedView { text: string; state: LoadState; percent: number }
-
 const count = new Intl.NumberFormat('vi-VN')
 
 /**
- * "8 / 20 hộp" with what it means for the next load. An expired batch cannot be loaded any more (the backend refuses
- * it), so it never says how many boxes are left to load.
+ * Boxes that can still be loaded from the batch, "12 hộp" (ko 24/12/2026: only the rest, not "8 / 20"). None when the
+ * backend refuses the batch (expired, or taken off sale).
  */
-export function loadedView(loaded: number, declared: number): LoadedView {
-  const remaining = Math.max(declared - loaded, 0)
-  const state: LoadState = loaded <= 0 ? 'none' : remaining === 0 ? 'full' : 'partial'
-  const percent = declared > 0 ? Math.min(100, Math.round((loaded / declared) * 100)) : 0
-  return { text: `${count.format(loaded)} / ${count.format(declared)} hộp`, state, percent }
+export function remainingText(loaded: number, declared: number, refused: boolean): string {
+  return `${count.format(refused ? 0 : Math.max(declared - loaded, 0))} hộp`
 }
 
 // ---- save errors
