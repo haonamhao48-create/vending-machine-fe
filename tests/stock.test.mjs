@@ -4,7 +4,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ApiError, configureClient } from '../src/api/client.ts'
-import { alertsApi, authApi, inventorySettingsApi, restockApi, slotsApi, workOrdersApi } from '../src/api/resources.ts'
+import { alertsApi, authApi, inventorySettingsApi, optionsApi, restockApi, slotsApi, workOrdersApi } from '../src/api/resources.ts'
 import { createMockFetcher, parseSelection } from '../src/api/mock/fetcher.ts'
 import { MOCK_ACCOUNTS, MOCK_PASSWORDS } from '../src/api/mock/seed.ts'
 import { DEFAULT_LOW_STOCK_THRESHOLD } from '../src/api/mock/stock.ts'
@@ -12,7 +12,7 @@ import { ValidationError } from '../src/admin/form-error.ts'
 import { parseStockField, stockFieldText, updateSlotBody, validateSlot } from '../src/admin/machine-detail.ts'
 import { buildColumns, columnSaleText, isLowStock, loadMachineMap, lowStockText, mapColumns, summaryOfStock } from '../src/admin/inventory-map.ts'
 import { parseThreshold, thresholdText } from '../src/admin/stock-settings.ts'
-import { NEW_TICKET, newRestockPath, readNewTicket } from '../src/admin/tickets.ts'
+import { NEW_TICKET, machineBlock, newRestockPath, readNewTicket } from '../src/admin/tickets.ts'
 import { focusCandidate, readRefundFilters } from '../src/admin/refunds.ts'
 
 const id = (prefix, n) => `${prefix}-0000-0000-0000-${String(n).padStart(12, '0')}`
@@ -56,6 +56,23 @@ test('default threshold: text and input', () => {
   assert.equal(parseThreshold('').ok, false)
   assert.equal(parseThreshold('-1').ok, false)
   assert.equal(parseThreshold('1001').ok, false)
+})
+
+test('a machine that is INACTIVE takes no work order; one that never connected takes no restock', async () => {
+  const seen = '2026-12-04T02:00:00Z'
+  assert.equal(machineBlock(undefined, 'RESTOCK'), '')
+  for (const status of ['ACTIVE', 'MAINTENANCE']) {
+    assert.equal(machineBlock({ status, lastSeenAt: seen }, 'RESTOCK'), '', 'silent for hours is still fine: the job can be planned')
+    assert.match(machineBlock({ status, lastSeenAt: null }, 'RESTOCK'), /chưa từng kết nối.*kết nối trước\.$/)
+    assert.equal(machineBlock({ status, lastSeenAt: null }, 'MAINTENANCE'), '')
+  }
+  assert.match(machineBlock({ status: 'INACTIVE', lastSeenAt: null }, 'RESTOCK'), /chưa từng kết nối.*Bảo trì hoặc Hoạt động/)
+  for (const type of ['RESTOCK', 'MAINTENANCE', 'INCIDENT']) assert.match(machineBlock({ status: 'INACTIVE', lastSeenAt: seen }, type), /Ngừng hoạt động/)
+
+  const state = setup()
+  await signIn(state, 'admin')
+  assert.deepEqual((await optionsApi.machines({})).map(row => row.code).sort(), ['DEV-MACHINE-01', 'DEV-MACHINE-02'], 'the picker leaves the INACTIVE machine out')
+  await assert.rejects(workOrdersApi.create({ type: 'RESTOCK', machineId: id('20000000', 3), title: 'Nạp', priority: 'NORMAL' }), status(409))
 })
 
 test('deep links: the restock sheet filled in, the refund candidate brought forward', () => {

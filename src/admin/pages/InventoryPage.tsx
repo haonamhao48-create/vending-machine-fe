@@ -33,7 +33,7 @@ import { CONNECTION_POLL_MS } from '../connection.ts'
 import type { Connectivity } from '../connection.ts'
 import { useApi } from '../useApi.ts'
 import { useLiveLastSeen } from '../useConnection.ts'
-import { isRestock, newRestockPath, ticketPath } from '../tickets.ts'
+import { isRestock, machineBlock, newRestockPath, ticketPath } from '../tickets.ts'
 import { restockPath } from '../restock.ts'
 import { ON_SITE_NO_MACHINE, ON_SITE_OTHER_MACHINE, ON_SITE_STOCK_NOTE, useMachineWork, useOnSiteMachines } from '../machine-work.ts'
 import { worksOnSite } from '../permissions.ts'
@@ -221,7 +221,7 @@ function MapBody({ state, data, slotId, canMaintain, workPath, showAll }: {
         </div>
         // Columns of a row stretch to the same height and stack from the bottom, so the heads share one floor line.
         : <ul aria-label="Các ngăn của máy" className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] items-stretch gap-3">
-          {columns.map(column => <li key={column.slot.id} className="flex min-w-0"><Column column={column} canMaintain={canMaintain} workPath={workPath} /></li>)}
+          {columns.map(column => <li key={column.slot.id} className="flex min-w-0"><Column column={column} canMaintain={canMaintain} workPath={workPath} restockBlock={machineBlock(data.machine, 'RESTOCK')} /></li>)}
         </ul>}
   </section>
 }
@@ -266,7 +266,7 @@ const SALE_TONE: Record<SlotColumn['state']['kind'], string> = {
  * load Sheet for this slot when it can take boxes (slot ACTIVE, machine not INACTIVE, free places), with the batch of
  * the newest box suggested when it can still be loaded.
  */
-function Column({ column, canMaintain, workPath }: { column: SlotColumn; canMaintain: boolean; workPath?: string }) {
+function Column({ column, canMaintain, workPath, restockBlock }: { column: SlotColumn; canMaintain: boolean; workPath?: string; restockBlock: string }) {
   const titleId = useId()
   const { slot, summary } = column
   const inactive = slot.status !== 'ACTIVE'
@@ -296,7 +296,8 @@ function Column({ column, canMaintain, workPath }: { column: SlotColumn; canMain
       </p>
       {low && <div className="grid gap-1.5 rounded-md border border-dashed border-status-warning-foreground/50 p-2 text-[13px] font-medium text-status-warning-foreground">
         <p className="flex items-start gap-1.5"><TriangleAlert aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />{low}</p>
-        {canTicket && <Button asChild size="sm" variant="outline" className="w-fit max-sm:h-11"><a href={newRestockPath(slot.machineId)} onClick={linkHandler(newRestockPath(slot.machineId))}>Tạo việc nạp hàng</a></Button>}
+        {canTicket && restockBlock && <p>{restockBlock}</p>}
+        {canTicket && !restockBlock && <Button asChild size="sm" variant="outline" className="w-fit max-sm:h-11"><a href={newRestockPath(slot.machineId)} onClick={linkHandler(newRestockPath(slot.machineId))}>Tạo việc nạp hàng</a></Button>}
       </div>}
       {summary && <p className="text-xs text-muted-foreground">Bán được {summary.sellableCount ?? 0}{summary.expiredCount ? ` · hết hạn ${summary.expiredCount}` : ''}{summary.reservedCount ? ` · đang giữ ${summary.reservedCount}` : ''}</p>}
       {column.summaryFailed && <p className="text-xs text-muted-foreground">Không tải được số liệu tóm tắt của ngăn; các hộp bên dưới vẫn đúng theo danh sách.</p>}
