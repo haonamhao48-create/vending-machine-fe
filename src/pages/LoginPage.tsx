@@ -122,8 +122,8 @@ function LoginPage() {
       </div>
 
       <section aria-label={BRAND_NAME} className={`relative hidden flex-col overflow-hidden px-8 pt-14 min-[761px]:flex min-[1101px]:px-14 min-[1600px]:px-20 ${IDENTITY_BG} dark:bg-accent`}>
-        <BrandLogo className="h-12 self-start" />
-        <div className="relative z-1 mt-[79px] min-[1101px]:mt-[89px] min-[1600px]:mt-[109px]">
+        <BrandLogo className="h-[76px] self-start" />
+        <div className="relative z-1 mt-[51px] min-[1101px]:mt-[61px] min-[1600px]:mt-[81px]">
           <h2 className="text-[42px] leading-[1.18] font-extrabold tracking-[-2px] text-balance min-[1101px]:text-[52px]">Vận hành<br />gọn gàng.</h2>
           <p className="max-w-[38ch] pt-6 text-[17px] leading-[1.6] text-muted-foreground min-[1101px]:text-[19px]">
             Quản lý máy, hàng hóa và giao dịch<br className="hidden min-[1101px]:inline" /> trong một không gian.
@@ -137,13 +137,12 @@ function LoginPage() {
 
       <section aria-labelledby="login-title" className="px-6 pt-4 pb-10 min-[761px]:flex min-[761px]:items-center min-[761px]:justify-center min-[761px]:px-8 min-[761px]:py-16 min-[1101px]:px-12">
         <header className="mx-auto mb-10 flex min-h-20 w-full max-w-[440px] items-center justify-between gap-4 min-[761px]:hidden">
-          <BrandLogo className="h-12 min-[371px]:h-14" />
-          <FruitPicture className="h-[76px] w-auto min-[371px]:h-[90px]" />
+          <BrandLogo className="h-[54px] min-[371px]:h-16 min-[480px]:h-[76px]" />
+          <FruitPicture className="h-16 w-auto min-[371px]:h-20 min-[480px]:h-[90px]" />
         </header>
         <div className="mx-auto w-full max-w-[440px] min-[761px]:max-w-[400px]">
           <div className="mb-[34px] min-[761px]:mb-[38px]">
             <h1 id="login-title" className="text-[30px] leading-[1.25] font-extrabold tracking-[-1px] min-[761px]:text-[34px]">Đăng nhập</h1>
-            <p className="pt-2.5 text-[17px] leading-normal text-muted-foreground min-[761px]:text-lg">Dành cho quản trị viên và nhân viên</p>
           </div>
 
           {returnTo && <div className="mb-6 flex gap-3 rounded-lg bg-status-info px-4 py-3 text-sm leading-normal text-status-info-foreground">
@@ -169,10 +168,9 @@ function LoginPage() {
             <label htmlFor="login-remember" className="-mt-1 flex min-h-11 cursor-pointer items-center gap-3 text-sm">
               <input id="login-remember" type="checkbox" checked={remember} disabled={pending}
                 className="size-[18px] shrink-0 cursor-pointer accent-primary"
-                aria-describedby="login-remember-hint" onChange={event => setRemember(event.target.checked)} />
+                onChange={event => setRemember(event.target.checked)} />
               <span>Ghi nhớ đăng nhập</span>
             </label>
-            <p id="login-remember-hint" className="-mt-4 text-xs leading-normal text-muted-foreground">Bỏ chọn nếu dùng máy chung: phiên sẽ kết thúc khi đóng tab.</p>
             <a href="/forgot-password" onClick={event => { event.preventDefault(); navigate('/forgot-password') }}
               className="-mt-2 self-start rounded-sm text-sm font-bold text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-primary">Quên mật khẩu?</a>
 
@@ -191,7 +189,6 @@ function LoginPage() {
             </Button>
             <span className="sr-only" role="status">{pending ? 'Đang xác thực tài khoản. Vui lòng chờ.' : ''}</span>
           </form>
-          <p className="pt-6 text-[13px] leading-[1.6] text-muted-foreground">Sử dụng tài khoản được cấp để truy cập hệ thống.</p>
         </div>
       </section>
     </main>
