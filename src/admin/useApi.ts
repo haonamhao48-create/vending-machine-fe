@@ -22,11 +22,9 @@ export interface ApiOptions {
   pollMs?: number
   /** Extra errors that end polling for good (besides 401/403), e.g. an endpoint the backend has not shipped yet (404). */
   stopOn?: (error: unknown) => boolean
-  /** Reads the backend does not announce (users, products, schedules…): read again quietly every 30 s. */
-  slowRefresh?: boolean
 }
 
-/** Quiet reload of what is not announced, and of everything while the realtime channel is down. */
+/** Quiet reload of what the server announces, while the realtime channel is down. */
 export const SLOW_REFRESH_MS = 30_000
 
 type LoadState<T> = Omit<ApiState<T>, 'reload'>
@@ -59,7 +57,6 @@ export function useApi<T>(loader: (signal: AbortSignal) => Promise<T>, key: stri
   const loaderRef = useRef({ loader, stopOn: options.stopOn })
   loaderRef.current = { loader, stopOn: options.stopOn }
   const pollMs = normalizeInterval(options.pollMs)
-  const slowRefresh = !!options.slowRefresh
   const [state, setState] = useState<LoadState<T>>({ loading: true, refreshing: false })
   const [tick, setTick] = useState(0)
   useEffect(() => {
@@ -103,10 +100,10 @@ export function useApi<T>(loader: (signal: AbortSignal) => Promise<T>, key: stri
       if (signal.type === 'resync' ? announced() : concerns(signal.change, reads())) trigger.poke()
     })
     const slow = setInterval(() => {
-      if (slowRefresh || (!pollMs && liveStatus() === 'connecting' && announced())) trigger.poke()
+      if (!pollMs && liveStatus() === 'connecting' && announced()) trigger.poke()
     }, SLOW_REFRESH_MS)
     return () => { stopListening(); clearInterval(slow); trigger.dispose(); poller.dispose(); controller?.abort() }
-  }, [key, tick, pollMs, slowRefresh])
+  }, [key, tick, pollMs])
   const reload = useCallback(() => setTick(value => value + 1), [])
   return { ...state, reload }
 }
