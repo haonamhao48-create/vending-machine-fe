@@ -24,7 +24,7 @@ import { toast } from 'sonner'
 import { ApiError } from '../../api/client.ts'
 import { isStale, staleError } from '../form-error.ts'
 import { kioskCredentialsApi, machinesApi, slotsApi, withVersion } from '../../api/resources.ts'
-import type { KioskCredential, Machine, Slot } from '../../api/resources.ts'
+import type { InventorySummary, KioskCredential, Machine, Slot } from '../../api/resources.ts'
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from '../../components/ui/alert-dialog.tsx'
 import { Button } from '../../components/ui/button.tsx'
 import { FilterBar } from '../../components/ui/filter-bar.tsx'
@@ -51,7 +51,7 @@ import type { MachineStatus } from '../machines.ts'
 import {
   MACHINE_STATUS_ACTIONS, SLOT_FILTER_KEYS, SLOT_SORT, SLOT_STATUSES, SLOT_STATUS_HELP, SLOT_UNSUPPORTED, TAB_LABELS,
   KEY_NOT_RETURNED, describeKeyError, keyLeaveQuestion, describeSlotError, describeSlotStatusError, describeStatusError, hasActiveKey, issuedKey, issuePrompt, maskedKey, missingForSale,
-  readDetailTab, readSlotFilters, readiness, slotListQuery, statusTargets, stockFieldText, tabSearch, updateSlotBody, validateSlot, visibleTabs,
+  readDetailTab, readSlotFilters, readiness, slotListQuery, slotState, statusTargets, stockFieldText, tabSearch, updateSlotBody, validateSlot, visibleTabs,
 } from '../machine-detail.ts'
 import type { DetailTab, ReadinessItem, SlotStatus, SlotValues } from '../machine-detail.ts'
 import { MachineSheet } from './MachinesPage.tsx'
@@ -310,13 +310,17 @@ function SlotsTab({ machine, canWrite, canKeys, canInventory, canInventoryScreen
   const pastEnd = !!data && data.content.length === 0 && data.totalElements > 0
   const clearFilters = () => update(clearFiltersPatch(SLOT_FILTER_KEYS))
 
+  // Read once per slot by the "Tồn kho" cell, used by the "Trạng thái" cell too. Null: could not be read.
+  const [summaries, setSummaries] = useState<Record<string, InventorySummary | null>>({})
+  const onSummary = (slotId: string, summary: InventorySummary | null) => setSummaries(previous => ({ ...previous, [slotId]: summary }))
+
   const columns: Column<Slot>[] = [
     { head: 'Mã ngăn', sortKey: 'slotCode', nowrap: true, cell: slot => <span className="font-mono text-[13px] font-medium">{slot.slotCode}</span> },
     { head: 'Sức chứa', sortKey: 'capacity', nowrap: true, cell: slot => <span className="grid gap-0.5 tabular-nums">{slot.capacity} hộp
       <span className="text-xs text-muted-foreground">Ngưỡng {stockFieldText(slot.lowStockThreshold) || 'mặc định'} · nạp tới {stockFieldText(slot.refillTarget) || 'đầy'}</span></span> },
     // The inventory summary is an inventory endpoint (INVENTORY_READ), not a machine one.
-    ...(canInventory ? [{ head: 'Tồn kho', cell: (slot: Slot) => <SlotSummary machineId={machineId} slot={slot} /> }] : []),
-    { head: 'Trạng thái', sortKey: 'status', cell: slot => <span className="grid justify-items-start gap-1"><StatusBadge domain="slot" value={slot.status} />
+    ...(canInventory ? [{ head: 'Tồn kho', cell: (slot: Slot) => <SlotSummary machineId={machineId} slot={slot} onSummary={onSummary} /> }] : []),
+    { head: 'Trạng thái', sortKey: 'status', cell: slot => <span className="grid justify-items-start gap-1"><SlotStateBadge slot={slot} machine={machine} summary={canInventory ? summaries[slot.id] : null} />
       {/* #118: a column with an open gate does not sell until every gate is closed. */}
       {(slot.lowerOpen || slot.upperOpen) && <span className="text-xs font-medium text-status-warning-foreground">{gateStateText(gatesOf(slot))}</span>}
       {slot.supported === false && <span className="text-xs text-muted-foreground">Máy chưa hỗ trợ ngăn này</span>}</span> },
@@ -339,7 +343,7 @@ function SlotsTab({ machine, canWrite, canKeys, canInventory, canInventoryScreen
   return <section aria-labelledby="slots-title">
     <h2 id="slots-title" tabIndex={-1} data-focus-key="slots-title" className="mb-4 text-base font-semibold">Ngăn của máy</h2>
     {!forbidden && <FilterBar activeCount={filterCount} onClear={clearFilters}>
-      <SelectFilter label="Trạng thái ngăn" value={filters.status} onChange={value => update({ slotStatus: value || undefined })} options={enumOptions('slot')} />
+      <SelectFilter label="Trạng thái ngăn" value={filters.status} onChange={value => update({ slotStatus: value || undefined })} options={enumOptions('slot').map(option => option.value === 'ACTIVE' ? { ...option, label: 'Đang bật' } : option)} />
     </FilterBar>}
     {/* The machine has slots but does not sell yet: say what comes next, with a way there. */}
     {canWrite && machine.status !== 'ACTIVE' && !!data?.totalElements && <div role="note" className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-primary/25 bg-primary/8 px-3.5 py-2.5 text-[13px]">
@@ -357,8 +361,21 @@ function SlotsTab({ machine, canWrite, canKeys, canInventory, canInventoryScreen
   </section>
 }
 
-function SlotSummary({ machineId, slot }: { machineId: string; slot: Slot }) {
-  const summary = useApi(signal => slotsApi.summary(machineId, slot.id, signal), `${machineId}|${slot.id}|${slot.updatedAt}`)
+/** What the slot does now, with the reason under it; `summary` undefined while its boxes are being read. */
+function SlotStateBadge({ slot, machine, summary }: { slot: Slot; machine: Machine; summary: InventorySummary | null | undefined }) {
+  const state = slotState(slot, machine, summary ?? null)
+  if (!state) return <StatusBadge domain="slot" value={slot.status} />
+  if (summary === undefined && state.value === 'SELLING') return <span className="text-[13px] text-muted-foreground">Đang tải…</span>
+  return <>
+    <StatusBadge domain="slotState" value={state.value} describe={!state.detail} />
+    {state.detail && <span className="text-xs text-muted-foreground">{state.detail}</span>}
+  </>
+}
+
+function SlotSummary({ machineId, slot, onSummary }: { machineId: string; slot: Slot; onSummary: (slotId: string, summary: InventorySummary | null) => void }) {
+  const summary = useApi(signal => slotsApi.summary(machineId, slot.id, signal).then(
+    data => { onSummary(slot.id, data); return data },
+    error => { if (!signal.aborted) onSummary(slot.id, null); throw error }), `${machineId}|${slot.id}|${slot.updatedAt}`)
   if (summary.error) return <span className="text-[13px] text-muted-foreground">Không tải được tồn kho</span>
   const data = summary.data
   if (!data) return <span className="text-[13px] text-muted-foreground">Đang tải…</span>
