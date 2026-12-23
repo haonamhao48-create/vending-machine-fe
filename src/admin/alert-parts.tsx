@@ -21,7 +21,7 @@ import {
   resolveBody, validateAlertWorkOrder, workOrderDefaults, workOrderError, workOrderPath,
 } from './alerts.ts'
 import { ConfirmDialog, FormSheet, OpenButton, useDialog, useForm } from './kit.tsx'
-import { useStaffOptions } from './options.ts'
+import { useMachineBlock, useStaffOptions } from './options.ts'
 import { StaffCombobox } from './staff-combobox.tsx'
 import { useSession } from './useSession.ts'
 
@@ -115,7 +115,10 @@ function AlertWorkOrderSheet({ alert, close, created, changed }: { alert: Alert;
   const { values, errors } = form
   const [now] = useState(() => Date.now())
   const defaults = workOrderDefaults(alert)
-  return <FormSheet title="Mở phiếu công việc từ cảnh báo" submitLabel="Mở phiếu" close={close} onFieldErrors={form.setErrors}
+  const type = values.type || defaults.type
+  const machine = useMachineBlock(alert.machineId, type)
+  const block = type === 'RESTOCK' ? machine.block : ''
+  return <FormSheet title="Mở phiếu công việc từ cảnh báo" submitLabel="Mở phiếu" close={close} onFieldErrors={form.setErrors} submitDisabled={!!block}
     successMessage="Đã mở phiếu công việc" successDescription={summary(alert)}
     onSubmit={async () => {
       const problems = validateAlertWorkOrder(values, Date.now())
@@ -134,6 +137,7 @@ function AlertWorkOrderSheet({ alert, close, created, changed }: { alert: Alert;
     <p className="mb-4! rounded-lg border bg-muted/40 px-3.5 py-2.5 text-[13px]">
       <span className="text-muted-foreground">Cảnh báo: </span>{summary(alert)}{alert.slotCode ? `, ngăn ${alert.slotCode}` : ''}{alertDetailText(alert) ? `: ${alertDetailText(alert)}` : ''}
     </p>
+    {block && <p role="alert" className="mb-4! rounded-lg border border-status-warning-foreground/30 bg-status-warning px-3.5 py-2.5 text-[13px] text-status-warning-foreground">{block}</p>}
     <div className="grid grid-cols-2 gap-x-3 max-[480px]:grid-cols-1">
       <FormField label="Loại phiếu" error={errors.type} className="mb-4">
         <NativeSelect value={values.type} className="max-sm:h-11 max-sm:text-base" onChange={event => form.set('type')(event.target.value)}>
@@ -167,6 +171,8 @@ function AlertWorkOrderSheet({ alert, close, created, changed }: { alert: Alert;
 
 /** "Tự làm": POST /alerts/{id}/work-orders with selfAssign: true; type, title and priority come from the alert. */
 function SelfAssignDialog({ alert, close, created, changed }: { alert: Alert; close: () => void; created: (workOrder: WorkOrder) => void; changed?: () => void }) {
+  const restock = workOrderDefaults(alert).type === 'RESTOCK'
+  const machine = useMachineBlock(alert.machineId, 'RESTOCK')
   return <ConfirmDialog title="Tự nhận xử lý cảnh báo này?" confirmLabel="Tự làm" close={close}
     successMessage="Đã mở phiếu và nhận việc" successDescription={`${summary(alert)}. Tới máy thì check-in kèm ảnh.`}
     message={<>
@@ -174,6 +180,7 @@ function SelfAssignDialog({ alert, close, created, changed }: { alert: Alert; cl
       <p className="mt-2!">Hệ thống mở phiếu theo cảnh báo (loại, tiêu đề, mức ưu tiên) và giao cho chính bạn ở trạng thái Đã nhận việc. Tới máy thì check-in kèm ảnh, xong thì check-out kèm ảnh và ghi chú.</p>
     </>}
     onConfirm={async () => {
+      if (restock && machine.block) throw new Error(machine.block)
       let workOrder: WorkOrder
       try { workOrder = await alertsApi.createWorkOrder(alert.id, { selfAssign: true, ...(alertDefaultType(alert) ? { type: alertDefaultType(alert) } : {}) }) } catch (error) {
         const shown = workOrderError(error)

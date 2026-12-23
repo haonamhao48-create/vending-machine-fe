@@ -16,9 +16,9 @@ import { Input, NativeSelect, Textarea } from '../components/ui/input.tsx'
 import { cn } from '../lib/cn.ts'
 import { formatDateTime } from '../lib/format.ts'
 import { navigate } from '../lib/router.ts'
-import { ConfirmDialog, FormSheet, Link, useForm } from './kit.tsx'
+import { ConfirmDialog, FormSheet, Link, OpenButton, useForm } from './kit.tsx'
 import { alertHeadline } from './alerts.ts'
-import { useMachineOptions, useProductOptions, useStaffOptions } from './options.ts'
+import { optionLabel, useMachineBlock, useMachineOptions, useProductOptions, useStaffOptions } from './options.ts'
 import { StaffCombobox } from './staff-combobox.tsx'
 import { parseBoxCount } from './inventory-load.ts'
 import { LineSupply } from './line-supply.tsx'
@@ -379,17 +379,20 @@ export function CreateTicketSheet({ initial = NEW_TICKET, alertId, close, create
   /** LOW_STOCK alert this job answers: linked to the new work order (best effort, the work order stands either way). */
   initial?: TicketValues; alertId?: string; close: () => void; created: (ticket: WorkOrder) => void
 }) {
-  const machines = useMachineOptions()
+  const options = useMachineOptions()
   const { can } = useSession()
   const canUsers = can('USER_READ'), canPlan = can('RESTOCK_PLAN')
   const staff = useStaffOptions(canUsers)
   const form = useForm<TicketValues>({ ...initial })
   const { values, errors } = form
+  const { machine, block, checking } = useMachineBlock(values.machineId, values.type)
+  // A link may name a machine the options leave out (INACTIVE, or past the first 20): it is shown, not an empty box.
+  const machines = machine && !options.some(option => option.value === machine.id) ? [...options, { value: machine.id, label: optionLabel(machine) }] : options
   const [now] = useState(() => Date.now())
   // A RESTOCK by someone who plans restocks: from the suggestions, or by hand (an empty slot has no known product, so
   // the suggestions skip it; the lines then go in POST /work-orders).
   const [planMode, setPlanMode] = useState<'suggest' | 'manual'>('suggest')
-  const planning = values.type === 'RESTOCK' && canPlan
+  const planning = values.type === 'RESTOCK' && canPlan && !block
   const fromSuggestions = planning && planMode === 'suggest'
   const [lines, setLines] = useState<LineValues[]>([])
   const [machineSlots, setMachineSlots] = useState<Slot[]>([])
@@ -397,7 +400,7 @@ export function CreateTicketSheet({ initial = NEW_TICKET, alertId, close, create
   const [tasks, setTasks] = useState<WorkOrderTaskInput[]>([])
   // ko 19/12/2026: the checklist is written with the work order (PUT .../checklist right after POST /work-orders).
   const [checklist, setChecklist] = useState<ChecklistDraftItem[]>([])
-  return <FormSheet title="Tạo phiếu công việc" submitLabel="Tạo phiếu" close={close} onFieldErrors={form.setErrors}
+  return <FormSheet title="Tạo phiếu công việc" submitLabel="Tạo phiếu" close={close} onFieldErrors={form.setErrors} submitDisabled={!!block || checking}
     successMessage="Đã tạo phiếu công việc" successDescription={values.title.trim() || null}
     onSubmit={async () => {
       const problems = { ...validateTicket(values, Date.now(), fromSuggestions), ...validateChecklist(checklist) }
@@ -432,6 +435,10 @@ export function CreateTicketSheet({ initial = NEW_TICKET, alertId, close, create
         </NativeSelect>
       </FormField>
     </div>
+    {block && <div role="alert" className="mb-4 grid justify-items-start gap-2 rounded-lg border border-status-warning-foreground/30 bg-status-warning px-3.5 py-2.5 text-[13px] text-status-warning-foreground">
+      <p>{block}</p>
+      <OpenButton to={`/admin/machines/${values.machineId}`}>Mở trang máy</OpenButton>
+    </div>}
     {planning && <fieldset className="mb-4 grid gap-1.5">
       <legend className="mb-1.5 text-[13px] font-medium">Kế hoạch nạp</legend>
       {([['suggest', 'Theo gợi ý của hệ thống', 'Hệ thống điền sẵn một dòng cho mỗi ngăn sắp hết hoặc cần xả (và việc rút hộp hết hạn); bạn giữ nguyên hoặc sửa lại.'],
@@ -445,7 +452,7 @@ export function CreateTicketSheet({ initial = NEW_TICKET, alertId, close, create
     {planning && (values.machineId
       ? <RestockRows machineId={values.machineId} lines={lines} setLines={setLines} onSlots={setMachineSlots} />
       : <p className="mb-4 text-[13px] text-muted-foreground">Chọn máy để lập các dòng nạp.</p>)}
-    {values.type === 'RESTOCK' && !canPlan && <p className="mb-4 rounded-lg border bg-muted/40 px-3.5 py-2.5 text-[13px]">Tài khoản này không lập được kế hoạch nạp (thiếu quyền Lập kế hoạch nạp hàng): phiếu được tạo chưa có dòng nạp và chưa bắt đầu được cho tới khi quản trị viên thêm dòng.</p>}
+    {values.type === 'RESTOCK' && !canPlan && !block && <p className="mb-4 rounded-lg border bg-muted/40 px-3.5 py-2.5 text-[13px]">Tài khoản này không lập được kế hoạch nạp (thiếu quyền Lập kế hoạch nạp hàng): phiếu được tạo chưa có dòng nạp và chưa bắt đầu được cho tới khi quản trị viên thêm dòng.</p>}
     <FormField label={fromSuggestions ? 'Tiêu đề (không bắt buộc)' : 'Tiêu đề'} required={!fromSuggestions} error={errors.title} className="mb-4">
       <Input value={values.title} maxLength={TICKET_LIMITS.title} className="max-sm:h-11 max-sm:text-base" onChange={event => form.set('title')(event.target.value)} />
     </FormField>
@@ -468,7 +475,7 @@ export function CreateTicketSheet({ initial = NEW_TICKET, alertId, close, create
     <ChecklistEditor items={checklist} errors={errors as Record<string, string>} legend="Danh sách kiểm tra"
       help="Không bắt buộc. Các mục nhân viên phải làm và đánh dấu tại máy. Mục “Bắt buộc” phải được đánh dấu và mục “Cần ảnh” phải có ảnh trước khi check-out. Để trống nếu không cần."
       onChange={(items, row) => { setChecklist(items); if (row) form.setErrors(previous => ({ ...previous, [row]: '' })) }} />
-    {values.machineId && <TaskRows machineId={values.machineId} tasks={tasks} setTasks={setTasks} workOrderType={values.type} />}
+    {values.machineId && !block && <TaskRows machineId={values.machineId} tasks={tasks} setTasks={setTasks} workOrderType={values.type} />}
   </FormSheet>
 }
 

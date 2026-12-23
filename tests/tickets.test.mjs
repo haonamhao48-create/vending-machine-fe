@@ -319,7 +319,10 @@ test('mock: admin assigns, unassigns, edits and cancels with the version; a stal
 test('mock: check-in checks: INACTIVE machine, RESTOCK without lines; an INCIDENT keeps the machine selling unless stopMachine', async () => {
   const { state } = setup()
   await signIn(state, 'admin')
-  const inactive = await workOrdersApi.create({ type: 'MAINTENANCE', machineId: MACHINE_3, title: 'Lắp đặt', selfAssign: true })
+  await rejects(workOrdersApi.create({ type: 'MAINTENANCE', machineId: MACHINE_3, title: 'Lắp đặt', selfAssign: true }), 409, error => error.message.startsWith('MACHINE_INACTIVE'))
+  // Made while the machine was in use, then the machine was switched off.
+  const inactive = await workOrdersApi.create({ type: 'MAINTENANCE', machineId: MACHINE_2, title: 'Lắp đặt', selfAssign: true })
+  await machinesApi.setStatus(MACHINE_2, 'INACTIVE')
   await rejects(checkInWork(inactive.id), 409, error => error.message.startsWith('MACHINE_INACTIVE'))
   const empty = await workOrdersApi.create({ type: 'RESTOCK', machineId: MACHINE_1, title: 'Nạp', selfAssign: true })
   await rejects(checkInWork(empty.id), 409, error => error.message.startsWith('RESTOCK_WITHOUT_LINES'))

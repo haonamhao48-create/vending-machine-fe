@@ -307,7 +307,7 @@ function optionRows<T>(rows: readonly T[], query: URLSearchParams, view: (row: T
   return ok(rows.map(view).filter(row => !q || fold(`${row.code ?? ''} ${row.name}`).includes(q)).sort((a, b) => a.name.localeCompare(b.name, 'vi')).slice(0, 20))
 }
 const OPTION_ROUTES: Route[] = [
-  route('GET', '/machines/options', 'any', ctx => optionRows(ctx.store.machines, ctx.query, machine => ({ id: machine.id!, code: machine.code, name: machine.name ?? machine.code ?? '' }))),
+  route('GET', '/machines/options', 'any', ctx => optionRows(ctx.store.machines.filter(machine => ctx.query.get('includeInactive') === 'true' || machine.status !== 'INACTIVE'), ctx.query, machine => ({ id: machine.id!, code: machine.code, name: machine.name ?? machine.code ?? '' }))),
   route('GET', '/products/options', 'any', ctx => optionRows(ctx.store.products.filter(product => ctx.query.get('includeInactive') === 'true' || product.status === 'ACTIVE'), ctx.query,
     product => ({ id: product.id!, code: product.sku, name: product.name ?? '' }))),
   route('GET', '/product-batches/options', 'any', ctx => {

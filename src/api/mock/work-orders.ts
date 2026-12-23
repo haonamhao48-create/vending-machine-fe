@@ -1355,6 +1355,7 @@ export const workOrderRoutes: Route[] = [
     form.done()
     const machine = store.machines.find(candidate => candidate.id === machineId)
     if (!machine) throw notFound('Machine not found')
+    if (machine.status === 'INACTIVE') throw conflict('MACHINE_INACTIVE: work orders need an ACTIVE or MAINTENANCE machine')
     if (Array.isArray(lines) && lines.length && !has(ctx, 'RESTOCK_PLAN')) throw new MockHttpError(403, 'Access denied')
     const draft = { id: newId(), machineId }
     const planned: MockRestockLine[] = []
