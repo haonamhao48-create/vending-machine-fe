@@ -68,7 +68,7 @@ test('kiosk pairing code badges match the statuses KioskPairingService computes 
 })
 
 test('the catalog covers exactly the agreed domains', () => {
-  assert.deepEqual(Object.keys(STATUS_CATALOG).sort(), [...Object.keys(JAVA_SOURCES), 'connection', 'ticket', 'kioskPairingCode'].sort())
+  assert.deepEqual(Object.keys(STATUS_CATALOG).sort(), [...Object.keys(JAVA_SOURCES), 'connection', 'ticket', 'kioskPairingCode', 'slotState'].sort())
 })
 
 test('every status has a Vietnamese label, a mapped icon and a full explanation', () => {

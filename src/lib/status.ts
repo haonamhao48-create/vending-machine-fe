@@ -75,6 +75,13 @@ export const STATUS_CATALOG = {
     INACTIVE: { label: 'Ngừng hoạt động', tone: 'neutral', icon: 'pause', description: 'Ngăn không được dùng để bán. Quản trị viên bật lại khi cần.' },
     ERROR: { label: 'Lỗi', tone: 'danger', icon: 'failed', description: 'Ngăn đang báo lỗi và không bán được. Kiểm tra ngăn tại máy.' },
   },
+  /** What a switched-on slot can really do now, worked out by slotState (src/admin/machine-detail.ts); not a backend enum. */
+  slotState: {
+    SELLING: { label: 'Hoạt động', tone: 'success', icon: 'active', description: 'Ngăn có hộp và đang bán được.' },
+    NOT_READY: { label: 'Chưa sẵn sàng', tone: 'neutral', icon: 'dashed', description: 'Máy chưa từng kết nối nên ngăn chưa dùng được.' },
+    NOT_SELLING: { label: 'Chưa bán', tone: 'warning', icon: 'pause', description: 'Ngăn đang bật nhưng chưa bán được.' },
+    EMPTY: { label: 'Hết hàng', tone: 'warning', icon: 'alert', description: 'Ngăn không còn hộp nào. Cần nạp hộp.' },
+  },
   product: {
     ACTIVE: { label: 'Đang bán', tone: 'success', icon: 'active', description: 'Sản phẩm được phép bán trên kiosk.' },
     INACTIVE: { label: 'Ngừng bán', tone: 'neutral', icon: 'pause', description: 'Sản phẩm không hiện trên kiosk; hộp đã nạp vẫn còn trong ngăn.' },

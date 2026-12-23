@@ -182,6 +182,25 @@ export const SLOT_STATUS_HELP: Record<SlotStatus, string> = {
   ERROR: 'Ngăn hỏng hoặc kẹt: kiosk không bán từ ngăn này cho tới khi chuyển lại Hoạt động.',
 }
 
+export interface SlotState { value: 'SELLING' | 'NOT_READY' | 'NOT_SELLING' | 'EMPTY'; detail: string }
+
+/**
+ * What a slot really does now (ko 23/12/2026): its ACTIVE status only means nobody switched it off, so the machine and
+ * the boxes decide whether it sells. Null: the slot is INACTIVE or ERROR, which its own status already says.
+ * `summary` null: the boxes could not be read, so only the machine is judged.
+ */
+export function slotState(
+  slot: { status: SlotStatus }, machine: { status: MachineStatus; lastSeenAt?: string | null }, summary: { occupiedCount?: number; sellableCount?: number } | null,
+): SlotState | null {
+  if (slot.status !== 'ACTIVE') return null
+  if (!machine.lastSeenAt) return { value: 'NOT_READY', detail: 'Máy chưa kết nối' }
+  if (machine.status === 'INACTIVE') return { value: 'NOT_SELLING', detail: 'Máy đang ngừng hoạt động' }
+  if (machine.status === 'MAINTENANCE') return { value: 'NOT_SELLING', detail: 'Máy đang bảo trì' }
+  if (summary && !summary.occupiedCount) return { value: 'EMPTY', detail: 'Cần nạp hộp' }
+  if (summary && !summary.sellableCount) return { value: 'NOT_SELLING', detail: 'Không có hộp bán được' }
+  return { value: 'SELLING', detail: '' }
+}
+
 // ---- switching the machine status
 
 export interface ReadinessItem { key: 'slots' | 'key'; done: boolean | undefined; label: string; detail: string; tab: DetailTab }

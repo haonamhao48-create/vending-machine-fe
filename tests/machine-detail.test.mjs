@@ -9,12 +9,26 @@ import { UNKNOWN_FIELD } from '../src/admin/machines.ts'
 import {
   KEY_CHANGED, KEY_GONE, KEY_NOT_RETURNED, KEY_RACE, MACHINE_GONE, MACHINE_STATUS_ACTIONS, MALFORMED, PREFIX_RETRY, SLOT_CONFLICT, SLOT_GONE, SLOT_SORT, SLOT_UNSUPPORTED,
   STATUS_CONFLICT, describeKeyError, describeSlotError, describeSlotStatusError, describeStatusError, hasActiveKey, issuePrompt, issuedKey, keyLeaveQuestion, maskedKey,
-  missingForSale, parseCapacity, readDetailTab, readSlotFilters, readiness, slotListQuery, statusTargets, tabSearch, updateSlotBody, validateSlot,
+  missingForSale, parseCapacity, readDetailTab, readSlotFilters, readiness, slotListQuery, slotState, statusTargets, tabSearch, updateSlotBody, validateSlot,
   visibleTabs,
 } from '../src/admin/machine-detail.ts'
 import { MQTT_CODE_UNUSABLE, MQTT_EXISTS, MQTT_MISSING, MQTT_UNSURE, describeMqttError, mqttStateText, passwordLeaveQuestion } from '../src/admin/mqtt-account.ts'
 
 const slot = (patch = {}) => ({ capacity: ' 6 ', ...patch })
+
+test('slot state: the machine and the boxes decide, not the switch of the slot', () => {
+  const on = { status: 'ACTIVE' }, seen = '2026-12-23T10:00:00Z', full = { occupiedCount: 5, sellableCount: 5 }
+  const of = (machine, summary = full, slot = on) => { const state = slotState(slot, { lastSeenAt: seen, status: 'ACTIVE', ...machine }, summary); return state && [state.value, state.detail] }
+  assert.deepEqual(of({ lastSeenAt: null, status: 'INACTIVE' }), ['NOT_READY', 'Máy chưa kết nối'])
+  assert.deepEqual(of({ lastSeenAt: null }), ['NOT_READY', 'Máy chưa kết nối'], 'switched on before it ever connected')
+  assert.deepEqual(of({ status: 'INACTIVE' }), ['NOT_SELLING', 'Máy đang ngừng hoạt động'])
+  assert.deepEqual(of({ status: 'MAINTENANCE' }), ['NOT_SELLING', 'Máy đang bảo trì'])
+  assert.deepEqual(of({}, { occupiedCount: 0, sellableCount: 0 }), ['EMPTY', 'Cần nạp hộp'])
+  assert.deepEqual(of({}, { occupiedCount: 3, sellableCount: 0 }), ['NOT_SELLING', 'Không có hộp bán được'])
+  assert.deepEqual(of({}), ['SELLING', ''])
+  assert.deepEqual(of({}, null), ['SELLING', ''], 'the boxes could not be read')
+  for (const status of ['INACTIVE', 'ERROR']) assert.equal(of({ lastSeenAt: null }, full, { status }), null)
+})
 
 test('tabs in the URL: unknown or not-allowed tab opens the overview; STAFF never gets the kiosk keys tab', () => {
   // FE 6.4 added "Cảm biến & Sự kiện" (MACHINE_READ, so STAFF too) right after the overview.
