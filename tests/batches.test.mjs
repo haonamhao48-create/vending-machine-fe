@@ -7,7 +7,7 @@ import { createMockFetcher, parseSelection } from '../src/api/mock/fetcher.ts'
 import { MOCK_ACCOUNTS, MOCK_PASSWORDS } from '../src/api/mock/seed.ts'
 import {
   BATCH_SORT, CODE_TAKEN, NOT_FOUND_OTHER, EXPIRY_TEXT, MANUFACTURED_REQUIRED, NEW_BATCH, PRODUCT_GONE, PRODUCT_INACTIVE, QUANTITY_TEXT, batchListQuery,
-  countLoaded, createBatchBody, describeSaveError, expiryHint, expiryMin, expiryProblem, instantToLocalDateTime, loadedView,
+  countLoaded, createBatchBody, describeSaveError, expiryHint, expiryMin, expiryProblem, instantToLocalDateTime, remainingText,
   parseQuantity, readBatchFilters, translateFieldError, validateBatch,
 } from '../src/admin/batches.ts'
 
@@ -80,13 +80,13 @@ test('URL filters: only a UUID productId and an approved sort reach the API', ()
   assert.deepEqual(BATCH_SORT.fields, ['id', 'batchCode', 'manufacturedAt', 'expiresAt', 'quantity', 'createdAt'])
 })
 
-test('loaded / declared: text, state and next step', () => {
-  assert.deepEqual(loadedView(0, 20), { text: '0 / 20 hộp', state: 'none', percent: 0 })
-  assert.deepEqual(loadedView(8, 20), { text: '8 / 20 hộp', state: 'partial', percent: 40 })
-  assert.equal(loadedView(20, 20).state, 'full')
-  assert.equal(loadedView(1000, 1500).text, '1.000 / 1.500 hộp')
-  assert.equal(loadedView(2, 5).text, '2 / 5 hộp')
-  assert.equal(loadedView(25, 20).percent, 100, 'legacy data above the declared quantity does not overflow the bar')
+test('boxes left to load', () => {
+  assert.equal(remainingText(0, 20, false), '20 hộp')
+  assert.equal(remainingText(8, 20, false), '12 hộp')
+  assert.equal(remainingText(20, 20, false), '0 hộp')
+  assert.equal(remainingText(0, 1500, false), '1.500 hộp')
+  assert.equal(remainingText(2, 5, true), '0 hộp', 'an expired or stopped batch cannot be loaded')
+  assert.equal(remainingText(25, 20, false), '0 hộp', 'legacy data above the declared quantity')
 })
 
 test('save errors: a taken code is a form-level message, inactive or missing product under Sản phẩm, date rules under Hạn dùng', () => {
@@ -154,7 +154,7 @@ test('mock: loaded count is totalElements of /inventory?batchId (all statuses), 
   token = (await authApi.login({ email: MOCK_ACCOUNTS.admin, password: MOCK_PASSWORDS.admin })).accessToken
   await inventoryApi.load({ batchId: created.id, slotId: '30000000-0000-0000-0000-000000000002', quantity: 2 })
   assert.deepEqual((await countLoaded([created.id]))[created.id], { ok: true, loaded: 2 })
-  assert.equal(loadedView(2, created.quantity).text, '2 / 3 hộp')
+  assert.equal(remainingText(2, created.quantity, false), '1 hộp')
 
   // One batch failing does not hide the other: the request for batch 2 answers 500, batch 1 still gets its figure.
   configureClient({ fetcher: async (input, init) => String(input).includes(`batchId=${batchId(2)}`)
