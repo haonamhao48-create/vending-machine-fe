@@ -7,9 +7,9 @@ import { createMockFetcher, parseSelection } from '../src/api/mock/fetcher.ts'
 import { MOCK_ACCOUNTS, MOCK_PASSWORDS } from '../src/api/mock/seed.ts'
 import { UNKNOWN_FIELD } from '../src/admin/machines.ts'
 import {
-  KEY_CHANGED, KEY_GONE, KEY_NOT_RETURNED, KEY_RACE, MACHINE_GONE, MACHINE_STATUS_ACTIONS, MALFORMED, PREFIX_RETRY, SLOT_CODE_TAKEN, SLOT_CONFLICT, SLOT_GONE, SLOT_SORT,
-  STATUS_CONFLICT, createSlotBody, describeKeyError, describeSlotError, describeSlotStatusError, describeStatusError, hasActiveKey, issuePrompt, issuedKey, keyLeaveQuestion, maskedKey,
-  missingForSale, nextSlotCode, parseCapacity, readDetailTab, readSlotFilters, readiness, slotListQuery, statusTargets, tabSearch, updateSlotBody, validateSlot,
+  KEY_CHANGED, KEY_GONE, KEY_NOT_RETURNED, KEY_RACE, MACHINE_GONE, MACHINE_STATUS_ACTIONS, MALFORMED, PREFIX_RETRY, SLOT_CONFLICT, SLOT_GONE, SLOT_SORT,
+  STATUS_CONFLICT, describeKeyError, describeSlotError, describeSlotStatusError, describeStatusError, hasActiveKey, issuePrompt, issuedKey, keyLeaveQuestion, maskedKey,
+  missingForSale, parseCapacity, readDetailTab, readSlotFilters, readiness, slotListQuery, statusTargets, tabSearch, updateSlotBody, validateSlot,
   visibleTabs,
 } from '../src/admin/machine-detail.ts'
 
@@ -50,31 +50,24 @@ test('capacity: whole positive number of boxes up to 2147483647, never rounded',
   assert.match(parseCapacity('6.5').message, /số nguyên/)
 })
 
-test('slot forms: nobody types a code, a new slot takes the first free column; create sends it + capacity, edit sends capacity only', () => {
-  assert.deepEqual([[], ['A'], ['B'], ['A', 'B']].map(taken => nextSlotCode(taken)), ['A', 'B', 'A', undefined])
+test('slot form: the PUT body has the capacity, never the fixed code', () => {
   assert.deepEqual(validateSlot(slot()), {})
   assert.deepEqual(Object.keys(validateSlot(slot({ capacity: '0' }))), ['capacity'])
-  assert.deepEqual(createSlotBody('A', slot()), { slotCode: 'A', capacity: 6 })
   assert.deepEqual(updateSlotBody(slot({ capacity: '8' })), { capacity: 8 })
-  assert.throws(() => createSlotBody('A', slot({ capacity: '1.5' })), ValidationError)
+  assert.throws(() => updateSlotBody(slot({ capacity: '1.5' })), ValidationError)
 })
 
-test('slot errors: every 409 on create means the column was just added elsewhere; other errors in Vietnamese', () => {
-  for (const message of ['Slot code is already in use for this machine', 'Request conflicts with existing data']) {
-    const described = describeSlotError(new ApiError(409, message), 'create')
-    assert.deepEqual(describeFormFailure(described), { message: SLOT_CODE_TAKEN, fieldErrors: undefined }, message)
-  }
-  assert.equal(describeFormFailure(describeSlotError(new ApiError(409, 'Request conflicts with existing data'), 'edit')).message, SLOT_CONFLICT)
-  assert.equal(describeSlotError(new ApiError(404, 'x'), 'create').message, MACHINE_GONE)
-  assert.equal(describeSlotError(new ApiError(404, 'x'), 'edit').message, SLOT_GONE)
-  assert.equal(describeSlotError(new ApiError(400, 'Unknown request field'), 'create').message, UNKNOWN_FIELD)
-  assert.equal(describeSlotError(new ApiError(400, 'Request body is missing or malformed'), 'edit').message, MALFORMED)
-  const fields = describeSlotError(new ApiError(400, 'Validation Failed', { capacity: 'must be greater than 0' }), 'create')
+test('slot errors in Vietnamese', () => {
+  assert.equal(describeFormFailure(describeSlotError(new ApiError(409, 'Request conflicts with existing data'))).message, SLOT_CONFLICT)
+  assert.equal(describeSlotError(new ApiError(404, 'x')).message, SLOT_GONE)
+  assert.equal(describeSlotError(new ApiError(400, 'Unknown request field')).message, UNKNOWN_FIELD)
+  assert.equal(describeSlotError(new ApiError(400, 'Request body is missing or malformed')).message, MALFORMED)
+  const fields = describeSlotError(new ApiError(400, 'Validation Failed', { capacity: 'must be greater than 0' }))
   assert.deepEqual(fields.fieldErrors, { capacity: 'Sức chứa phải lớn hơn 0.' })
-  const unknown = describeSlotError(new ApiError(400, 'Validation Failed', { status: 'Unknown field' }), 'create')
+  const unknown = describeSlotError(new ApiError(400, 'Validation Failed', { status: 'Unknown field' }))
   assert.match(describeFormFailure(unknown).message, /status: Unknown field/)
   const server = new ApiError(500, 'boom')
-  assert.equal(describeSlotError(server, 'create'), server)
+  assert.equal(describeSlotError(server), server)
   assert.equal(describeSlotStatusError(new ApiError(404, 'x')).message, SLOT_GONE)
   assert.equal(describeSlotStatusError(new ApiError(409, 'Request conflicts with existing data')).message, SLOT_CONFLICT)
 })
@@ -154,15 +147,15 @@ test('mock: product → machine → 2 slots → key (shown once) → ACTIVE, wit
   assert.equal(machine.status, 'INACTIVE')
   assert.equal((await slotsApi.list(machine.id, { status: 'ACTIVE', size: 1 })).totalElements, 0)
 
-  const a1 = await slotsApi.create(machine.id, createSlotBody('A', slot()))
+  const a1 = await slotsApi.create(machine.id, { slotCode: 'A', capacity: 6 })
   assert.deepEqual([a1.slotCode, a1.capacity, a1.status], ['A', 6, 'ACTIVE'])
-  await assert.rejects(slotsApi.create(machine.id, createSlotBody('A', slot())), error => {
+  await assert.rejects(slotsApi.create(machine.id, { slotCode: 'A', capacity: 6 }), error => {
     assert.equal(error.status, 409)
     assert.equal(error.message, 'Slot code is already in use for this machine', 'English, as the backend sends it')
-    return describeSlotError(error, 'create').message === SLOT_CODE_TAKEN
+    return true
   })
   await assert.rejects(slotsApi.create(machine.id, { slotCode: 'B', capacity: 6, status: 'ACTIVE' }), error => error.status === 400)
-  await slotsApi.create(machine.id, createSlotBody('B', slot({ capacity: '4' })))
+  await slotsApi.create(machine.id, { slotCode: 'B', capacity: 4 })
   assert.equal((await slotsApi.list(machine.id, { status: 'ACTIVE', size: 1 })).totalElements, 2)
   const updated = await slotsApi.update(machine.id, a1.id, updateSlotBody(slot({ capacity: '8' })))
   assert.equal(updated.capacity, 8)
