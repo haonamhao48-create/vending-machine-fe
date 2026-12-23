@@ -136,10 +136,10 @@ test('every tone keeps at least 4.5:1 contrast in light and dark themes', () => 
   }
 })
 
-test('box wording: taking a box out is "Rút hộp" everywhere, a failed dispense is taken out by the machine in Bảo trì', () => {
+test('box wording: taking a box out is "Rút hộp" everywhere, a failed dispense is taken out through an incident work order', () => {
   assert.equal(statusMeta('box', 'REMOVED').label, 'Đã rút')
   assert.equal(statusMeta('inventoryTransactionType', 'REMOVE').label, 'Rút hộp')
-  assert.match(statusMeta('box', 'DISPENSE_FAILED').description, /Bảo trì rồi bấm Rút hộp/)
+  assert.match(statusMeta('box', 'DISPENSE_FAILED').description, /Tạo phiếu sự cố có việc “Rút hộp kẹt”/)
   assert.doesNotMatch(statusMeta('box', 'DISPENSE_FAILED').description, /gỡ hộp|rút hộp\./i)
   assert.doesNotMatch(statusMeta('inventoryTransactionType', 'ADJUSTMENT').description, /thủ công/)
   for (const domain of ['box', 'inventoryTransactionType']) {

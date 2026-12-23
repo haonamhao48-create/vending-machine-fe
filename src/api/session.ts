@@ -186,8 +186,10 @@ export function refreshSession(): Promise<string | null> {
       if (!result?.accessToken) return null
       return startSession(result.accessToken, remembered, result).token
     } catch (error) {
-      // A network failure keeps the session (the next call tries again); a refused refresh token ends it.
-      if (error instanceof Error && 'status' in error && (error as { status: number }).status === 0) return session.token
+      // No network, or a backend that is down, restarting (5xx) or busy (429), keeps the session: the next call tries again.
+      // Only a refused refresh token ends it.
+      const status = error instanceof Error && 'status' in error ? (error as { status: number }).status : undefined
+      if (status === 0 || status === 429 || (status !== undefined && status >= 500)) return session.token
       // Refused (used, revoked or expired): never sent again; the session lasts only as long as its access token.
       if (current?.refreshToken === session.refreshToken) { current = { ...current, refreshToken: undefined, refreshExpiresAt: undefined } }
       return null
@@ -201,6 +203,12 @@ function runLocked<T>(work: () => Promise<T>): Promise<T> {
     if (locks?.request) return locks.request('fruit-vending-session-refresh', work)
   } catch { /* no navigator (tests) */ }
   return work()
+}
+
+/** The access token to use now, refreshed first when it is about to expire; null when nobody is signed in. */
+export async function freshAccessToken(): Promise<string | null> {
+  await ensureFresh()
+  return getSession()?.token ?? null
 }
 
 /** Before an authenticated call: refreshes the session when its access token expires within the margin. */
@@ -267,6 +275,8 @@ export function subscribeSession(listener: () => void) {
   listeners.add(listener)
   return () => { listeners.delete(listener) }
 }
+/** When the session ends by itself (ms): with a refresh token at the end of the login session, else with the access token. */
+export function sessionEndsAt(session: Session): number { return session.refreshToken ? session.refreshExpiresAt ?? session.expiresAt : session.expiresAt }
 export function hasRole(session: Session | null, role: Role) { return !!session?.user.roles.includes(role) }
 
 export function loginPathFor(pathname: string, search = ''): string {
@@ -322,6 +332,8 @@ export function expireSession(location: { pathname: string; search: string } = w
 export function isPasswordChangeRequired(): boolean {
   return !!mustChangeToken && mustChangeToken === (current?.token ?? null)
 }
+/** The server refused the current session until its temporary password is changed. */
+export function requirePasswordChange(): void { notePasswordChangeRequired(current?.token ?? null) }
 function notePasswordChangeRequired(token: string | null) {
   if (!token || token !== (current?.token ?? null) || mustChangeToken === token) return
   mustChangeToken = token; emit()

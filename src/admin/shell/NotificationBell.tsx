@@ -14,9 +14,11 @@ import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/pop
 import { StatusBadge } from '../../components/ui/status-badge.tsx'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip.tsx'
 import { cn } from '../../lib/cn.ts'
+import { createLiveTrigger } from '../../lib/live-trigger.ts'
 import { documentVisibility } from '../../lib/poller.ts'
 import { navigate } from '../../lib/router.ts'
 import { onAlertsChanged } from '../alert-bell.ts'
+import { LIVE_GAP_MS, concerns, onLive } from '../live.ts'
 import { createNotificationBell } from '../notification-bell.ts'
 import { settleNotifications } from '../notification-settle.ts'
 import type { NotificationBell as Controller, NotificationBellSnapshot } from '../notification-bell.ts'
@@ -29,6 +31,7 @@ import { errorMessage } from '../useApi.ts'
 import { useSession } from '../useSession.ts'
 
 const ANNOUNCE_DELAY_MS = 120
+const BELL_READS = [{ path: '/notifications/me' }]
 const settle = (signal: AbortSignal) => settleNotifications({ mine: notificationsApi.mine, read: notificationsApi.read, alert: alertsApi.get }, markBackground(signal))
 /** The unread count once the notifications of finished work are out of it. */
 async function loadUnread(signal: AbortSignal): Promise<{ unread: number }> {
@@ -72,19 +75,28 @@ export function NotificationBell() {
     return () => clearTimeout(timer)
   }, [announcement, announcementSeq])
 
-  const load = useCallback(async (page: number, onlyUnread: boolean, append: boolean) => {
-    setList(previous => ({ ...(append ? previous : EMPTY_LIST), loading: true, error: undefined }))
+  const load = useCallback(async (page: number, onlyUnread: boolean, keep: boolean, replace = !keep) => {
+    setList(previous => ({ ...(keep ? previous : EMPTY_LIST), loading: true, error: undefined }))
     try {
       const signal = new AbortController().signal
       if (page === 0 && onlyUnread) await settle(signal)
       const result = await notificationsApi.mine(notificationQuery(onlyUnread, page), markBackground(signal))
-      setList(previous => ({ rows: append ? [...previous.rows, ...result.content] : result.content, page: result.page, totalPages: result.totalPages, loading: false }))
+      setList(previous => ({ rows: replace ? result.content : [...previous.rows, ...result.content], page: result.page, totalPages: result.totalPages, loading: false }))
       setNow(Date.now())
     } catch (error) {
       setList(previous => ({ ...previous, loading: false, error }))
     }
   }, [])
   useEffect(() => { if (open) void load(0, unreadOnly, false) }, [open, unreadOnly, load])
+  // A notification arrived or was read elsewhere: count at once, and read the open list again (its first page).
+  useEffect(() => {
+    const trigger = createLiveTrigger({
+      run: async () => { controller.current?.refresh(); if (open) await load(0, unreadOnly, true, true); return true },
+      gapMs: () => LIVE_GAP_MS,
+    })
+    const stop = onLive(signal => { if (signal.type === 'resync' || concerns(signal.change, BELL_READS)) trigger.poke() })
+    return () => { stop(); trigger.dispose() }
+  }, [open, unreadOnly, load])
 
   if (snapshot.status === 'off') return null
   const unread = snapshot.unread
@@ -147,8 +159,8 @@ export function NotificationBell() {
               const workOrder = notificationWorkOrderLine(notification)
               return <li key={notification.id}>
                 <button type="button" onClick={() => void go(notification)} disabled={!target && notification.read}
-                  className={cn('grid w-full gap-0.5 rounded-lg px-2.5 py-2 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-default disabled:hover:bg-transparent', !notification.read && 'bg-primary/5')}
-                  aria-label={`${notification.read ? '' : 'Chưa đọc. '}${notificationTypeLabel(notification)}: ${notification.title}.${hint ? ` ${hint}.` : ''}`}>
+                  className={cn('relative grid w-full gap-0.5 rounded-lg px-2.5 py-2 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-default disabled:hover:bg-transparent', !notification.read && 'bg-primary/5')}>
+                  {!notification.read && <span className="sr-only">Chưa đọc. </span>}
                   <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                     {!notification.read && <span aria-hidden="true" className="size-2 rounded-full bg-primary" />}
                     <span className="font-medium text-foreground">{notificationTypeLabel(notification)}</span>
@@ -158,7 +170,7 @@ export function NotificationBell() {
                   <span className={cn('break-words', !notification.read && 'font-medium')}>{notification.title}</span>
                   {notification.message && <span className="line-clamp-2 text-xs text-muted-foreground">{notification.message}</span>}
                   {workOrder && <span className="text-xs text-muted-foreground">{workOrder}</span>}
-                  {hint && target && <span className="text-xs text-primary">{hint} →</span>}
+                  {hint && target && <span className="text-xs text-primary">{hint} <span aria-hidden="true">→</span></span>}
                 </button>
               </li>
             })}

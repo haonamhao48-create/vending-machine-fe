@@ -115,6 +115,7 @@ Copy-Item .env.example .env.local
 | Biến | Mục đích |
 | --- | --- |
 | `VITE_API_BASE_URL` | Địa chỉ backend (không kèm `/api/v1`). Để trống để gọi cùng origin |
+| `VITE_REALTIME_URL` | Địa chỉ backend cho kênh WebSocket `/ws/v1/realtime` (không kèm đường dẫn). Để trống thì dùng `VITE_API_BASE_URL`, còn khi `npm run dev` thì đi qua proxy. Backend phải khai báo đúng origin của web trong `REALTIME_ALLOWED_ORIGINS`; nếu không nối được, các màn tự tải lại mỗi 30 giây. Bản Vercel đặt biến này trong `vercel.json` |
 | `DEV_API_PROXY_TARGET` | Chỉ cho `npm run dev`: Vite proxy `/api` tới backend, mặc định `http://localhost:8080` |
 | `VITE_KIOSK_API_KEY` | Chỉ là khóa dự phòng cho dev (`npm run dev`), dùng khi tablet chưa ghép; không bao giờ được đọc trong bản build production. Kiosk thật ghép bằng mã một lần, khóa lưu trong localStorage của tablet |
 | `VITE_KIOSK_PAYMENT_IDLE_SECONDS` | Số giây không chạm màn hình thanh toán trước khi tự hủy đơn (mặc định 120) |

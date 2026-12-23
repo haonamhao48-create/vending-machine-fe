@@ -149,7 +149,7 @@ function SidebarBody({ nav, route, collapsed }: { nav: NavItem[]; route: RouteMa
             {nav.filter(item => item.group === group).map(item => {
               const current = !!route && item.match.includes(route.page)
               const Icon = NAV_ICONS[item.to]
-              const link = <a href={publicPath(item.to)} onClick={linkHandler(item.to)} aria-current={current ? 'page' : undefined}
+              const link = <a href={publicPath(item.to)} onClick={linkHandler(item.to)} aria-current={current ? 'page' : undefined} aria-label={collapsed ? item.label : undefined}
                 className={cn('group/nav relative flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm font-semibold transition-colors duration-200',
                   collapsed && 'justify-center px-0',
                   current ? 'bg-sidebar-active text-sidebar-active-foreground' : 'text-sidebar-foreground hover:bg-sidebar-accent hover:text-foreground')}>

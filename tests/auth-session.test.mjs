@@ -101,6 +101,27 @@ test('a refused refresh token (reused or expired) ends the session; calls runnin
   endSession()
 })
 
+test('a backend that is restarting or busy (5xx, 429, no network) does not sign the user out; the next call refreshes', async () => {
+  const { fetcher, seen } = backend()
+  let down = 502, tries = 0
+  configure(async (url, init) => {
+    if (!down || !String(url).endsWith('/auth/refresh')) return fetcher(url, init)
+    tries += 1
+    if (down === 'offline') throw new TypeError('Failed to fetch')
+    return jsonResponse(down, { status: down })
+  })
+  const first = pair(10)
+  startSession(first.accessToken, true, first)
+  for (down of [502, 503, 429, 'offline']) assert.equal(await refreshSession(), first.accessToken, String(down))
+  assert.equal(tries, 4)
+  assert.equal(getSession().refreshToken, 'refresh-1')
+  down = 0
+  assert.equal(await request('GET', '/orders'), 'ok')
+  assert.equal(seen.refreshes.length, 1)
+  assert.equal(getSession().refreshToken, 'refresh-2')
+  endSession()
+})
+
 test('login keeps the refresh pair; signing out sends the refresh token to /auth/logout and drops the session at once', async () => {
   const { fetcher, seen } = backend()
   configureClient({ baseUrl: '', fetcher: async (url, init) => (String(url).endsWith('/auth/login') ? jsonResponse(200, { data: pair(900, 7) }) : fetcher(url, init)) })

@@ -30,10 +30,10 @@ export const ALERT_TYPE_HINTS: Readonly<Record<AlertType, string>> = {
   HIGH_TEMPERATURE: 'Kiểm tra cửa máy và hệ thống làm lạnh. Hộp nằm ngoài ngưỡng nhiệt lâu có thể phải rút khỏi ngăn.',
   LOW_TEMPERATURE: 'Kiểm tra cài đặt làm lạnh của máy; trái cây có thể bị đông lạnh.',
   MACHINE_OFFLINE: 'Kiểm tra nguồn điện và mạng của máy. Máy mất kết nối không nhận được lệnh nhả hàng.',
-  PRODUCT_EXPIRED: 'Rút hộp hết hạn khỏi ngăn trên màn Tồn kho; hộp hết hạn ở đáy ngăn chặn cả ngăn.',
+  PRODUCT_EXPIRED: 'Mở phiếu nạp hàng có việc “Rút hộp hết hạn” để nhân viên lấy hộp ra tại máy; hộp hết hạn ở đáy ngăn chặn cả ngăn.',
   PRODUCT_EXPIRING: 'Ưu tiên bán hoặc lên kế hoạch rút hộp trước khi hết hạn.',
   DISPENSE_FAILED: 'Kiểm tra ngăn tại máy (mã lỗi bên dưới cho biết lý do), rồi đối soát đơn và hoàn tiền cho khách nếu cần.',
-  LOW_STOCK: 'Nạp thêm hộp vào ngăn trên màn Tồn kho.',
+  LOW_STOCK: 'Mở phiếu nạp hàng để nhân viên nạp thêm hộp vào ngăn tại máy.',
   HARDWARE_FAULT: 'Xem mã lỗi bên dưới và kiểm tra máy tại chỗ (cửa, cảm biến, dây nối). Máy thường đã chuyển sang bảo trì; chỉ bật bán lại khi đã xử lý xong.',
 }
 export function alertTypeLabel(type: string | undefined): string {
