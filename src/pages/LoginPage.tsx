@@ -12,8 +12,8 @@ import { Button } from '../components/ui/button'
 import { FormField } from '../components/ui/form-field'
 import { Input } from '../components/ui/input'
 import { PasswordInput } from '../components/ui/password-input'
-import fruitStillLife from '../assets/fruit-still-life.webp'
-import orangeMark from '../assets/orange-mark.webp'
+import fruitDark from '../assets/login-fruit-dark.webp'
+import fruitLight from '../assets/login-fruit-light.webp'
 
 // Shared --ui-* tokens, plus the pale leaf identity panel in light mode. Breakpoints follow DESIGN.md (one column at 760px and below).
 // index.css resets margins on h1/h2/p outside any layer, so spacing on those elements uses padding.
@@ -21,6 +21,12 @@ const INK = 'text-foreground'
 const IDENTITY_BG = 'bg-[oklch(0.971_0.007_158)]'
 const FIELD = 'gap-2.5 [&>label]:text-[15px] [&>label]:font-semibold'
 const CONTROL = 'h-[54px] rounded-xl px-4 text-base border-[oklch(0.62_0.012_158)] dark:border-[oklch(0.55_0.008_158)] hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-primary'
+
+/** The fruit tiles, one picture per theme; only the one in use is downloaded. */
+function FruitPicture({ className }: { className: string }) {
+  const { resolved } = useTheme()
+  return <img src={resolved === 'dark' ? fruitDark : fruitLight} width="1400" height="1042" alt="" className={className} fetchPriority="high" />
+}
 
 function ThemeToggle() {
   const { resolved, setTheme } = useTheme()
@@ -123,19 +129,16 @@ function LoginPage() {
             Quản lý máy, hàng hóa và giao dịch<br className="hidden min-[1101px]:inline" /> trong một không gian.
           </p>
         </div>
-        {/* The illustration has a white background: multiply blends it into its own pale plate (isolated), which is
-            the panel colour in light mode and a rounded card in dark mode. */}
-        <div className={`isolate mt-auto w-[calc(100%+80px)] max-w-[620px] self-center pt-6 min-[1600px]:max-w-[700px] ${IDENTITY_BG} dark:mb-10 dark:w-full dark:rounded-2xl dark:px-4 dark:pb-4`}>
-          <img className="block aspect-[1.28] h-auto w-full object-contain mix-blend-multiply" src={fruitStillLife} alt="" fetchPriority="high" />
+        {/* Takes the height left under the text, so the picture scales down on short screens. */}
+        <div className="relative mt-8 mb-8 min-h-[240px] flex-1">
+          <FruitPicture className="absolute inset-0 size-full object-contain" />
         </div>
       </section>
 
       <section aria-labelledby="login-title" className="px-6 pt-4 pb-10 min-[761px]:flex min-[761px]:items-center min-[761px]:justify-center min-[761px]:px-8 min-[761px]:py-16 min-[1101px]:px-12">
         <header className="mx-auto mb-10 flex min-h-20 w-full max-w-[440px] items-center justify-between gap-4 min-[761px]:hidden">
           <BrandLogo className="h-12 min-[371px]:h-14" />
-          <span className="isolate shrink-0 rounded-2xl dark:bg-[oklch(0.964_0.005_158)] dark:p-1.5">
-            <img src={orangeMark} width="100" height="90" alt="" className="block h-[76px] w-[76px] object-contain mix-blend-multiply min-[371px]:h-[90px] min-[371px]:w-[100px]" />
-          </span>
+          <FruitPicture className="h-[76px] w-auto min-[371px]:h-[90px]" />
         </header>
         <div className="mx-auto w-full max-w-[440px] min-[761px]:max-w-[400px]">
           <div className="mb-[34px] min-[761px]:mb-[38px]">
