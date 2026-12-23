@@ -343,7 +343,8 @@ function createError(error: unknown): unknown {
   if (code === 'MACHINE_INACTIVE') return new ApiError(409, 'Máy đang Ngừng hoạt động nên không tạo phiếu được. Bật máy (Hoạt động hoặc Bảo trì) trước.')
   if (code === 'ASSIGNEE_CANNOT_OPERATE' || code === 'TASK_DUPLICATE') return new ApiError(error instanceof ApiError ? error.status : 400, taskErrorText(code))
   if (code === 'NOTHING_TO_RESTOCK') return new ApiError(409, 'Máy không có ngăn nào cần nạp theo gợi ý (các ngăn còn đủ hàng hoặc chưa biết sản phẩm). Không có phiếu nào được tạo. Chọn “Tự chọn ngăn và sản phẩm” để lập kế hoạch nạp cho ngăn trống.')
-  if (planConflictText(code)) return new ApiError(error instanceof ApiError ? error.status : 409, planConflictText(code)!)
+  const planText = planConflictText(code, error instanceof ApiError ? error.params : undefined)
+  if (planText) return new ApiError(error instanceof ApiError ? error.status : 409, planText)
   if (error instanceof ApiError && error.status === 400 && !Object.keys(error.fieldErrors).length && /assignee/i.test(error.message)) {
     return new ApiError(400, 'Người được chọn không nhận phiếu được (không hoạt động hoặc thiếu quyền thực hiện phiếu). Chọn người khác.')
   }
