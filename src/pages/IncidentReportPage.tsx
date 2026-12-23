@@ -362,8 +362,8 @@ function ReportFormView({ token, form, order, onGone, onExpired, onReported }: {
           <input ref={register('consent')} id={consentId} type="checkbox" checked={draft.consent} disabled={pending} onChange={event => update('consent', event.target.checked)}
             aria-invalid={errors.consent ? true : undefined} aria-describedby="incident-consent-message" className="mt-1 size-5 shrink-0 accent-primary outline-none" />
           <span className="text-[15px] leading-snug">{byOrder
-            ? 'Tôi đồng ý để Fruit Vending dùng thông tin liên hệ, tài khoản ngân hàng và ảnh trong báo cáo này chỉ để xử lý phản ánh và hoàn tiền.'
-            : 'Tôi đồng ý để Fruit Vending dùng thông tin liên hệ và ảnh trong báo cáo này chỉ để xử lý phản ánh.'}<span aria-hidden="true" className="text-destructive"> *</span></span>
+            ? 'Tôi đồng ý để FreshVend dùng thông tin liên hệ, tài khoản ngân hàng và ảnh trong báo cáo này chỉ để xử lý phản ánh và hoàn tiền.'
+            : 'Tôi đồng ý để FreshVend dùng thông tin liên hệ và ảnh trong báo cáo này chỉ để xử lý phản ánh.'}<span aria-hidden="true" className="text-destructive"> *</span></span>
         </label>
         <small id="incident-consent-message" className={errors.consent ? 'text-xs font-medium text-destructive' : 'text-xs text-muted-foreground'}>
           {errors.consent ?? (byOrder
@@ -392,7 +392,7 @@ function ReportFormView({ token, form, order, onGone, onExpired, onReported }: {
       </Button>
       <span className="sr-only" role="status">{pending ? 'Đang gửi báo cáo. Vui lòng chờ.' : ''}</span>
     </form>
-    <p className="flex gap-2 pt-6 text-[13px] leading-[1.6] text-muted-foreground"><Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />Báo cáo được gửi tới nhân viên vận hành Fruit Vending. Ảnh được lưu lại không kèm thông tin vị trí.</p>
+    <p className="flex gap-2 pt-6 text-[13px] leading-[1.6] text-muted-foreground"><Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />Báo cáo được gửi tới nhân viên vận hành FreshVend. Ảnh được lưu lại không kèm thông tin vị trí.</p>
   </>
 }
 

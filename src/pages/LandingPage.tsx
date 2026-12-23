@@ -12,10 +12,9 @@ import type { LucideIcon } from 'lucide-react'
 import { BRAND_NAME, BrandLogo } from '../components/BrandLogo'
 import { Button } from '../components/ui/button'
 import { cn } from '../lib/cn'
-import { getContactLinks } from '../features/landing/contact'
+import { getContactLinks, PARTNERSHIP_CONTACT } from '../features/landing/contact'
 import heroImage from '../assets/landing-hero.webp'
 import spaceImage from '../assets/partnership-space.webp'
-import orangeImage from '../assets/orange-mark.webp'
 
 const sections = [['#giai-phap', 'Giải pháp'], ['#cach-hoat-dong', 'Cách hoạt động'], ['#hop-tac', 'Hợp tác']] as const
 /** The kiosk purchase screen (`/buy`, PurchasePage): linked from the hero, both navigations and the footer. */
@@ -28,7 +27,7 @@ const steps: readonly { icon: LucideIcon; title: string; text: string }[] = [
   { icon: ShoppingBag, title: 'Nhận sản phẩm', text: 'Chờ máy nhả hàng, nhận sản phẩm tại khay bên dưới.' },
 ]
 const questions = [
-  ['Fruit Vending là gì?', 'Fruit Vending là dự án hệ thống máy bán trái cây tự động, kết hợp màn hình chọn hàng, thanh toán QR và công cụ quản lý tập trung. Giải pháp đang trong quá trình phát triển.'],
+  ['FreshVend là gì?', 'FreshVend là dự án hệ thống máy bán trái cây tự động, kết hợp màn hình chọn hàng, thanh toán QR và công cụ quản lý tập trung. Giải pháp đang trong quá trình phát triển.'],
   ['Tôi có thể trao đổi về việc đặt máy ở đâu?', 'Bạn có thể đề xuất không gian như văn phòng, khu dân cư hoặc khuôn viên trường học. Vị trí và điều kiện lắp đặt cần được trao đổi cụ thể cho từng địa điểm.'],
   ['Ai sử dụng trang quản lý?', 'Trang quản lý dành cho admin và staff có tài khoản được cấp. Bạn có thể truy cập qua nút “Đăng nhập quản lý” trên đầu trang.'],
 ] as const
@@ -63,7 +62,7 @@ export default function LandingPage() {
   const [menuOpen, setMenuOpen] = useState(false)
   const menuButton = useRef<HTMLButtonElement>(null)
   const headerRef = useRef<HTMLElement>(null)
-  const contact = getContactLinks(import.meta.env.VITE_PARTNERSHIP_EMAIL, import.meta.env.VITE_PARTNERSHIP_PHONE)
+  const contact = getContactLinks(import.meta.env.VITE_PARTNERSHIP_EMAIL, PARTNERSHIP_CONTACT.phone)
   useEffect(() => {
     function closeOnEscape(event: KeyboardEvent) {
       if (event.key === 'Escape' && menuOpen) { setMenuOpen(false); menuButton.current?.focus() }
@@ -121,7 +120,7 @@ export default function LandingPage() {
           <p className={cn(DISPLAY, 'hidden pt-7 text-base font-normal tracking-normal text-(--muted) italic min-[641px]:block min-[961px]:pt-12 min-[961px]:text-lg', TEXT)}>Một khoảng nghỉ nhỏ.<br />Một chút tươi mới cho ngày dài.</p>
         </div>
         <figure className={cn('mt-3 w-[min(420px,100%)] self-center min-[641px]:mt-0 min-[641px]:-mr-4 min-[641px]:w-auto min-[641px]:self-auto min-[961px]:-mr-3 min-[961px]:-ml-3 min-[1181px]:-mr-6', ARRIVE, 'motion-safe:slide-in-from-bottom-3 motion-safe:duration-[650ms]')}>
-          <img className="block h-auto max-h-[390px] w-full object-contain min-[641px]:max-h-none" src={heroImage} width="1254" height="1254" alt="Minh họa ý tưởng máy Fruit Vending bên cạnh đu đủ, dưa hấu, cam và kiwi." fetchPriority="high" />
+          <img className="block h-auto max-h-[390px] w-full object-contain min-[641px]:max-h-none" src={heroImage} width="1254" height="1254" alt="Minh họa ý tưởng máy FreshVend bên cạnh đu đủ, dưa hấu, cam và kiwi." fetchPriority="high" />
           <figcaption className="text-center text-caption text-(--muted) min-[641px]:text-right min-[641px]:text-caption min-[961px]:pr-5 min-[961px]:text-caption">Hình ảnh minh họa ý tưởng sản phẩm</figcaption>
         </figure>
       </section>
@@ -147,7 +146,7 @@ export default function LandingPage() {
 
       <section className={cn(SECTION, SECTION_SPACE, TWO_COLUMNS, ANCHOR)} id="giai-phap" aria-labelledby="solution-title">
         <div>
-          <span className="mb-[22px] block text-sm font-semibold text-(--brand)">Giải pháp Fruit Vending</span>
+          <span className="mb-[22px] block text-sm font-semibold text-(--brand)">Giải pháp FreshVend</span>
           <h2 id="solution-title" className={H2}>Tiện cho người mua.<br />Gọn cho người quản lý.</h2>
           <p className={cn('max-w-[42ch] pt-6 text-base text-(--muted) min-[641px]:text-[17px]', TEXT)}>Từ thao tác tại máy đến công việc vận hành, mọi phần được thiết kế để kết nối trong cùng một hệ thống.</p>
           <span className="mt-7 inline-block rounded-[20px] border border-(--landing-line) px-3 py-1.5 text-xs text-(--muted)">Giải pháp đang được phát triển</span>
@@ -191,18 +190,10 @@ export default function LandingPage() {
           <p className={cn('max-w-[40ch] pt-5 text-base text-(--muted) min-[641px]:text-[17px]', TEXT)}>Chia sẻ địa điểm dự kiến và nhu cầu của bạn để cùng tìm hướng hợp tác phù hợp.</p>
         </div>
         <div className="border-t border-(--landing-line) pt-6 min-[641px]:border-t-0 min-[641px]:border-l min-[641px]:py-7 min-[641px]:pl-10">
-          {contact.email || contact.phone
-            ? <>
-              <h3 className={H3}>Liên hệ hợp tác</h3>
-              {contact.email && <a className={cn('mt-[18px] flex min-h-[54px] items-center gap-3.5 border-b border-(--landing-line) py-3.5', LINK, FOCUS)} href={contact.email.href}><Mail className="size-5 shrink-0" strokeWidth={1.6} aria-hidden="true" /><span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{contact.email.label}</span><ArrowRight className="size-5 shrink-0" strokeWidth={1.6} aria-hidden="true" /></a>}
-              {contact.phone && <a className={cn('flex min-h-[54px] items-center gap-3.5 border-b border-(--landing-line) py-3.5', !contact.email && 'mt-[18px]', LINK, FOCUS)} href={contact.phone.href}><Phone className="size-5 shrink-0" strokeWidth={1.6} aria-hidden="true" /><span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{contact.phone.label}</span><ArrowRight className="size-5 shrink-0" strokeWidth={1.6} aria-hidden="true" /></a>}
-              <p className={cn('pt-4 text-[15px] text-(--muted)', TEXT)}>Vui lòng cho biết tên liên hệ, địa điểm và cách liên lạc thuận tiện với bạn.</p>
-            </>
-            : <>
-              <img className="mb-4 block object-contain" src={orangeImage} width="88" height="66" alt="" loading="lazy" />
-              <h3 className={H3}>Hẹn gặp bạn tại đây.</h3>
-              <p className={cn('pt-2 text-[15px] text-(--muted)', TEXT)}>Kênh liên hệ hợp tác đang được cập nhật. Thông tin sẽ được công bố ngay tại mục này.</p>
-            </>}
+          <h3 className={H3}>Liên hệ hợp tác</h3>
+          {contact.email && <a className={cn('mt-[18px] flex min-h-[54px] items-center gap-3.5 border-b border-(--landing-line) py-3.5', LINK, FOCUS)} href={contact.email.href}><Mail className="size-5 shrink-0" strokeWidth={1.6} aria-hidden="true" /><span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{contact.email.label}</span><ArrowRight className="size-5 shrink-0" strokeWidth={1.6} aria-hidden="true" /></a>}
+          {contact.phone && <a className={cn('flex min-h-[54px] items-center gap-3.5 border-b border-(--landing-line) py-3.5', !contact.email && 'mt-[18px]', LINK, FOCUS)} href={contact.phone.href}><Phone className="size-5 shrink-0" strokeWidth={1.6} aria-hidden="true" /><span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{contact.phone.label}<span className="block text-sm font-normal text-(--muted)">Gặp {PARTNERSHIP_CONTACT.name}</span></span><ArrowRight className="size-5 shrink-0" strokeWidth={1.6} aria-hidden="true" /></a>}
+          <p className={cn('pt-4 text-[15px] text-(--muted)', TEXT)}>Vui lòng cho biết tên liên hệ, địa điểm và cách liên lạc thuận tiện với bạn.</p>
         </div>
       </section>
 
@@ -232,7 +223,7 @@ export default function LandingPage() {
         </nav>
       </div>
       <div className={cn(SECTION, 'flex flex-col gap-2 border-t border-[oklch(0.45_0.045_148)] py-[22px] text-xs text-[oklch(0.83_0.01_158)] min-[641px]:flex-row min-[641px]:justify-between min-[641px]:gap-5')}>
-        <span>© {new Date().getFullYear()} Fruit Vending</span><span>Hệ thống máy bán trái cây tự động</span>
+        <span>© {new Date().getFullYear()} FreshVend</span><span>Hệ thống máy bán trái cây tự động</span>
       </div>
     </footer>
   </div>
