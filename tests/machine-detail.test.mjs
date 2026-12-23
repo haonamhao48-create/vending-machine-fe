@@ -9,11 +9,11 @@ import { NEW_MACHINE, UNKNOWN_FIELD, createMachineBody } from '../src/admin/mach
 import {
   KEY_CHANGED, KEY_GONE, KEY_NOT_RETURNED, KEY_RACE, MACHINE_GONE, MACHINE_STATUS_ACTIONS, MALFORMED, PREFIX_RETRY, SLOT_CODE_TAKEN, SLOT_CONFLICT, SLOT_GONE, SLOT_SORT,
   STATUS_CONFLICT, createSlotBody, describeKeyError, describeSlotError, describeSlotStatusError, describeStatusError, hasActiveKey, issuePrompt, issuedKey, keyLeaveQuestion, maskedKey,
-  missingForSale, parseCapacity, readDetailTab, readSlotFilters, readiness, slotListQuery, statusTargets, tabSearch, updateSlotBody, validateSlot,
+  missingForSale, nextSlotCode, parseCapacity, readDetailTab, readSlotFilters, readiness, slotListQuery, statusTargets, tabSearch, updateSlotBody, validateSlot,
   visibleTabs,
 } from '../src/admin/machine-detail.ts'
 
-const slot = (patch = {}) => ({ slotCode: ' a ', capacity: ' 6 ', ...patch })
+const slot = (patch = {}) => ({ capacity: ' 6 ', ...patch })
 
 test('tabs in the URL: unknown or not-allowed tab opens the overview; STAFF never gets the kiosk keys tab', () => {
   // FE 6.4 added "Cảm biến & Sự kiện" (MACHINE_READ, so STAFF too) right after the overview.
@@ -50,29 +50,27 @@ test('capacity: whole positive number of boxes up to 2147483647, never rounded',
   assert.match(parseCapacity('6.5').message, /số nguyên/)
 })
 
-test('slot forms: create sends slotCode (uppercased) + capacity, edit sends capacity only', () => {
-  assert.deepEqual(validateSlot(slot(), 'create'), {})
-  assert.deepEqual(Object.keys(validateSlot(slot({ slotCode: ' ', capacity: '0' }), 'create')).sort(), ['capacity', 'slotCode'])
-  assert.ok(validateSlot(slot({ slotCode: 'A1' }), 'create').slotCode, 'only the two columns A and B')
-  assert.ok(validateSlot(slot({ slotCode: 'x'.repeat(33) }), 'create').slotCode)
-  assert.deepEqual(validateSlot(slot({ slotCode: '' }), 'edit'), {}, 'the fixed code is not checked when editing')
-  assert.deepEqual(createSlotBody(slot()), { slotCode: 'A', capacity: 6 })
+test('slot forms: nobody types a code, a new slot takes the first free column; create sends it + capacity, edit sends capacity only', () => {
+  assert.deepEqual([[], ['A'], ['B'], ['A', 'B']].map(taken => nextSlotCode(taken)), ['A', 'B', 'A', undefined])
+  assert.deepEqual(validateSlot(slot()), {})
+  assert.deepEqual(Object.keys(validateSlot(slot({ capacity: '0' }))), ['capacity'])
+  assert.deepEqual(createSlotBody('A', slot()), { slotCode: 'A', capacity: 6 })
   assert.deepEqual(updateSlotBody(slot({ capacity: '8' })), { capacity: 8 })
-  assert.throws(() => createSlotBody(slot({ capacity: '1.5' })), ValidationError)
+  assert.throws(() => createSlotBody('A', slot({ capacity: '1.5' })), ValidationError)
 })
 
-test('slot errors: every 409 on create is the taken code under the slot code field; other errors in Vietnamese', () => {
+test('slot errors: every 409 on create means the column was just added elsewhere; other errors in Vietnamese', () => {
   for (const message of ['Slot code is already in use for this machine', 'Request conflicts with existing data']) {
     const described = describeSlotError(new ApiError(409, message), 'create')
-    assert.deepEqual(describeFormFailure(described), { message: CHECK_FIELDS, fieldErrors: { slotCode: SLOT_CODE_TAKEN } }, message)
+    assert.deepEqual(describeFormFailure(described), { message: SLOT_CODE_TAKEN, fieldErrors: undefined }, message)
   }
   assert.equal(describeFormFailure(describeSlotError(new ApiError(409, 'Request conflicts with existing data'), 'edit')).message, SLOT_CONFLICT)
   assert.equal(describeSlotError(new ApiError(404, 'x'), 'create').message, MACHINE_GONE)
   assert.equal(describeSlotError(new ApiError(404, 'x'), 'edit').message, SLOT_GONE)
   assert.equal(describeSlotError(new ApiError(400, 'Unknown request field'), 'create').message, UNKNOWN_FIELD)
   assert.equal(describeSlotError(new ApiError(400, 'Request body is missing or malformed'), 'edit').message, MALFORMED)
-  const fields = describeSlotError(new ApiError(400, 'Validation Failed', { slotCode: 'size must be between 1 and 32', capacity: 'must be greater than 0' }), 'create')
-  assert.deepEqual(fields.fieldErrors, { slotCode: 'Tối đa 32 ký tự.', capacity: 'Sức chứa phải lớn hơn 0.' })
+  const fields = describeSlotError(new ApiError(400, 'Validation Failed', { capacity: 'must be greater than 0' }), 'create')
+  assert.deepEqual(fields.fieldErrors, { capacity: 'Sức chứa phải lớn hơn 0.' })
   const unknown = describeSlotError(new ApiError(400, 'Validation Failed', { status: 'Unknown field' }), 'create')
   assert.match(describeFormFailure(unknown).message, /status: Unknown field/)
   const server = new ApiError(500, 'boom')
@@ -156,15 +154,15 @@ test('mock: product → machine → 2 slots → key (shown once) → ACTIVE, wit
   assert.equal(machine.status, 'INACTIVE')
   assert.equal((await slotsApi.list(machine.id, { status: 'ACTIVE', size: 1 })).totalElements, 0)
 
-  const a1 = await slotsApi.create(machine.id, createSlotBody(slot()))
+  const a1 = await slotsApi.create(machine.id, createSlotBody('A', slot()))
   assert.deepEqual([a1.slotCode, a1.capacity, a1.status], ['A', 6, 'ACTIVE'])
-  await assert.rejects(slotsApi.create(machine.id, createSlotBody(slot({ slotCode: 'A ' }))), error => {
+  await assert.rejects(slotsApi.create(machine.id, createSlotBody('A', slot())), error => {
     assert.equal(error.status, 409)
     assert.equal(error.message, 'Slot code is already in use for this machine', 'English, as the backend sends it')
-    return describeSlotError(error, 'create').fieldErrors.slotCode === SLOT_CODE_TAKEN
+    return describeSlotError(error, 'create').message === SLOT_CODE_TAKEN
   })
   await assert.rejects(slotsApi.create(machine.id, { slotCode: 'B', capacity: 6, status: 'ACTIVE' }), error => error.status === 400)
-  await slotsApi.create(machine.id, createSlotBody(slot({ slotCode: 'b', capacity: '4' })))
+  await slotsApi.create(machine.id, createSlotBody('B', slot({ capacity: '4' })))
   assert.equal((await slotsApi.list(machine.id, { status: 'ACTIVE', size: 1 })).totalElements, 2)
   const updated = await slotsApi.update(machine.id, a1.id, updateSlotBody(slot({ capacity: '8' })))
   assert.equal(updated.capacity, 8)

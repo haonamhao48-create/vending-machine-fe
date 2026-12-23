@@ -48,11 +48,11 @@ import { focusByKey, focusLost, useReturnFocus } from '../return-focus.ts'
 import { saleState } from '../machines.ts'
 import type { MachineStatus } from '../machines.ts'
 import {
-  MACHINE_STATUS_ACTIONS, SLOT_FILTER_KEYS, SLOT_LIMITS, SLOT_SORT, SLOT_STATUSES, SLOT_STATUS_HELP, TAB_LABELS, createSlotBody,
-  KEY_NOT_RETURNED, describeKeyError, keyLeaveQuestion, describeSlotError, describeSlotStatusError, describeStatusError, hasActiveKey, issuedKey, issuePrompt, maskedKey, missingForSale,
+  MACHINE_STATUS_ACTIONS, SLOT_FILTER_KEYS, SLOT_SORT, SLOT_STATUSES, SLOT_STATUS_HELP, TAB_LABELS, createSlotBody,
+  KEY_NOT_RETURNED, describeKeyError, keyLeaveQuestion, describeSlotError, describeSlotStatusError, describeStatusError, hasActiveKey, issuedKey, issuePrompt, maskedKey, missingForSale, nextSlotCode,
   readDetailTab, readSlotFilters, readiness, slotListQuery, statusTargets, stockFieldText, tabSearch, updateSlotBody, validateSlot, visibleTabs,
 } from '../machine-detail.ts'
-import type { DetailTab, ReadinessItem, SlotStatus, SlotValues } from '../machine-detail.ts'
+import type { DetailTab, ReadinessItem, SlotCode, SlotStatus, SlotValues } from '../machine-detail.ts'
 import { MachineSheet } from './MachinesPage.tsx'
 import MachineSensorsTab from './MachineSensorsTab.tsx'
 import MachineMaintenanceTab from './MachineMaintenanceTab.tsx'
@@ -300,6 +300,18 @@ function SlotsTab({ machine, canWrite, canKeys, canInventory, canInventoryScreen
   const filters = readSlotFilters(params)
   const query = slotListQuery(filters, PAGE_SIZE)
   const state = useApi(signal => slotsApi.list(machineId, query, signal), `${machineId}|${query.status}|${query.sort}|${query.page}`)
+  // Every column of the machine, whatever the filter and page of the table: which code a new slot gets.
+  const all = useApi(signal => (canWrite ? slotsApi.list(machineId, { page: 0, size: 100, sort: 'slotCode,asc' }, signal) : Promise.resolve(undefined)), `${machineId}|all-slots|${canWrite}`)
+  const nextCode = all.data && nextSlotCode(all.data.content.map(slot => slot.slotCode))
+  const full = !!all.data && !nextCode
+  const reload = () => { state.reload(); all.reload() }
+  // "Thêm ngăn" goes with the last free column: the focus it held moves to the title, not to <body>.
+  const added = useRef(false)
+  const title = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    if (full && added.current && focusLost(document)) title.current?.focus()
+    if (full) added.current = false
+  }, [full])
   const dialog = useDialog<SlotTarget>()
   const target = dialog.value
   const data = state.data
@@ -332,15 +344,16 @@ function SlotsTab({ machine, canWrite, canKeys, canInventory, canInventoryScreen
     : filterCount
       ? <>Không có ngăn nào ở trạng thái này. <Button type="button" variant="link" className="h-auto p-0" onClick={clearFilters}>Xóa bộ lọc</Button></>
       : canWrite
-        ? <>Máy chưa có ngăn nào. Bấm “Thêm ngăn” để khai báo cột chứa hộp: A hoặc B (máy có tối đa hai ngăn).</>
+        ? <>Máy chưa có ngăn nào. Bấm “Thêm ngăn” và nhập sức chứa: ngăn đầu là A, ngăn sau là B (máy có tối đa hai ngăn).</>
         : 'Máy chưa có ngăn nào. Quản trị viên sẽ thêm ngăn.'
 
   return <section aria-labelledby="slots-title">
     <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h2 id="slots-title" className="text-base font-semibold">Ngăn của máy</h2>
+        {/* The button goes once the machine has every column: focus sent to it lands on the title instead. */}
+        <h2 ref={title} id="slots-title" className="text-base font-semibold" {...(full ? { tabIndex: -1, 'data-focus-key': 'slot-create' } : {})}>Ngăn của máy</h2>
       </div>
-      {canWrite && !forbidden && <Button type="button" data-focus-key="slot-create" onClick={() => dialog.open({ kind: 'create' })}><Plus aria-hidden="true" />Thêm ngăn</Button>}
+      {canWrite && !forbidden && !full && <Button type="button" data-focus-key="slot-create" onClick={() => dialog.open({ kind: 'create' })}><Plus aria-hidden="true" />Thêm ngăn</Button>}
     </div>
     {!forbidden && <FilterBar activeCount={filterCount} onClear={clearFilters}>
       <SelectFilter label="Trạng thái ngăn" value={filters.status} onChange={value => update({ slotStatus: value || undefined })} options={enumOptions('slot')} />
@@ -356,7 +369,7 @@ function SlotsTab({ machine, canWrite, canKeys, canInventory, canInventoryScreen
     <DataTable state={state} rows={data?.content} rowKey={slot => slot.id} columns={columns} caption="Danh sách ngăn" empty={empty}
       sort={filters.sort} onSort={next => update({ sort: sortParam(next, SLOT_SORT) })} />
     {data && <Pagination page={data.page} totalPages={data.totalPages} totalElements={data.totalElements} onPage={next => update({ page: next ? String(next) : undefined })} />}
-    {target?.kind === 'create' && <SlotSheet machineId={machineId} close={dialog.close} done={state.reload} />}
+    {target?.kind === 'create' && <SlotSheet machineId={machineId} code={nextCode} close={dialog.close} done={() => { added.current = true; reload() }} />}
     {target?.kind === 'capacity' && <SlotSheet machineId={machineId} slot={target.slot} close={dialog.close} done={state.reload} />}
     {target?.kind === 'status' && <SlotStatusSheet machineId={machineId} slot={target.slot} close={dialog.close} done={state.reload} />}
   </section>
@@ -373,34 +386,37 @@ function SlotSummary({ machineId, slot }: { machineId: string; slot: Slot }) {
   </span>
 }
 
-/** Add a slot (code + capacity, starts ACTIVE) or change the capacity of one (the code is fixed). */
-function SlotSheet({ machineId, slot, close, done }: { machineId: string; slot?: Slot; close: () => void; done: () => void }) {
+/** Add a slot (capacity only: `code` is the next free column, starts ACTIVE) or change the capacity of one (the code is fixed). */
+function SlotSheet({ machineId, slot, code, close, done }: { machineId: string; slot?: Slot; code?: SlotCode; close: () => void; done: () => void }) {
   const editing = !!slot
   const form = useForm<SlotValues>(slot
-    ? { slotCode: slot.slotCode ?? '', capacity: String(slot.capacity), lowStockThreshold: stockFieldText(slot.lowStockThreshold), refillTarget: stockFieldText(slot.refillTarget) }
-    : { slotCode: '', capacity: '' })
+    ? { capacity: String(slot.capacity), lowStockThreshold: stockFieldText(slot.lowStockThreshold), refillTarget: stockFieldText(slot.refillTarget) }
+    : { capacity: '' })
   const { values, errors } = form
-  return <FormSheet title={editing ? `Sức chứa và ngưỡng ngăn ${slot.slotCode}` : 'Thêm ngăn'} submitLabel={editing ? 'Lưu' : 'Thêm ngăn'}
+  // Kept from the submit: the list reloads right after and `code` moves on to the next letter.
+  const [created, setCreated] = useState('')
+  return <FormSheet title={editing ? `Sức chứa và ngưỡng ngăn ${slot.slotCode}` : code ? `Thêm ngăn ${code}` : 'Thêm ngăn'} submitLabel={editing ? 'Lưu' : 'Thêm ngăn'}
     successMessage={editing ? 'Đã lưu ngăn' : 'Đã thêm ngăn'} close={close} onFieldErrors={form.setErrors}
-    successDescription={`Ngăn ${editing ? slot.slotCode : values.slotCode.trim().toUpperCase()}: sức chứa ${values.capacity.trim()} hộp.`}
+    successDescription={`Ngăn ${editing ? slot.slotCode : created || code}: sức chứa ${values.capacity.trim()} hộp.`}
     onSubmit={async () => {
       const mode = editing ? 'edit' : 'create'
-      const problems = validateSlot(values, mode)
+      const problems = validateSlot(values)
       if (Object.keys(problems).length) form.fail(problems)
       try {
         if (slot) await slotsApi.update(machineId, slot.id, withVersion(updateSlotBody(values), slot.version))
-        else await slotsApi.create(machineId, createSlotBody(values))
+        else {
+          if (!code) { done(); throw new ApiError(409, 'Chưa tải được danh sách ngăn nên chưa biết ngăn kế tiếp. Đang tải lại; thử lại sau giây lát.') }
+          await slotsApi.create(machineId, createSlotBody(code, values))
+          setCreated(code)
+        }
       } catch (error) {
-        if (error instanceof ApiError && error.status === 404) done()
+        if (error instanceof ApiError && (error.status === 404 || (!slot && error.status === 409))) done()
         if (isStale(error)) { done(); throw staleError(error) }
         throw describeSlotError(error, mode)
       }
       done()
     }}>
-    {editing
-      ? <FormField label="Mã ngăn" className="mb-4"><Input value={slot.slotCode} readOnly className="font-mono" /></FormField>
-      : <FormField label="Mã ngăn" required error={errors.slotCode} className="mb-4">
-        <Input value={values.slotCode} maxLength={SLOT_LIMITS.slotCode} autoComplete="off" spellCheck={false} autoCapitalize="characters" className="font-mono" onChange={event => form.set('slotCode')(event.target.value)} /></FormField>}
+    {editing && <FormField label="Mã ngăn" className="mb-4"><Input value={slot.slotCode} readOnly className="font-mono" /></FormField>}
     <FormField label="Sức chứa (số hộp)" required error={errors.capacity} className="mb-4">
       <Input value={values.capacity} inputMode="numeric" autoComplete="off" onChange={event => form.set('capacity')(event.target.value)} /></FormField>
     {editing && <div className="grid grid-cols-2 gap-x-3 max-[480px]:grid-cols-1">
