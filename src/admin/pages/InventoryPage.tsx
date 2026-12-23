@@ -171,7 +171,7 @@ function MachinePicker({ choose }: { choose: (machineId: string) => void }) {
         </ul>
         <Pagination page={state.data.page} totalPages={state.data.totalPages} totalElements={state.data.totalElements} onPage={setPage} />
       </>
-      : <p className="mt-1! text-[13px] text-muted-foreground">Chưa có máy nào. Quản trị viên đăng ký máy và thêm ngăn ở mục Máy bán hàng trước khi nạp hộp.</p>}
+      : <p className="mt-1! text-[13px] text-muted-foreground">Chưa có máy nào. Quản trị viên đăng ký máy ở mục Máy bán hàng trước khi nạp hộp.</p>}
   </section>
 }
 

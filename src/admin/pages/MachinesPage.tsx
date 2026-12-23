@@ -88,7 +88,8 @@ export function MachineSheet({ machine, close, done }: { machine?: Machine; clos
   const form = useForm<MachineValues>(machine ? machineValues(machine) : { ...NEW_MACHINE })
   const { values, errors } = form
   return <FormSheet title={editing ? 'Sửa cấu hình máy' : 'Đăng ký máy'} submitLabel={editing ? 'Lưu thay đổi' : 'Đăng ký máy'}
-    successMessage={editing ? 'Đã lưu cấu hình máy' : 'Đã đăng ký máy'} close={close} onFieldErrors={form.setErrors}
+    successMessage={editing ? 'Đã lưu cấu hình máy' : 'Đã đăng ký máy'} close={close}
+    successDescription={editing ? undefined : `Máy ${values.code.trim().toUpperCase()} có sẵn ngăn A và B, mỗi ngăn ${values.slotCapacity.trim()} hộp.`} onFieldErrors={form.setErrors}
     onSubmit={async () => {
       const mode = editing ? 'edit' : 'create'
       const problems = validateMachine(values, mode)
@@ -113,6 +114,8 @@ export function MachineSheet({ machine, close, done }: { machine?: Machine; clos
       <Input value={values.name} maxLength={LIMITS.name} autoComplete="off" onChange={event => form.set('name')(event.target.value)} /></FormField>
     <FormField label="Vị trí đặt máy" required error={errors.location} className="mb-4">
       <Input value={values.location} maxLength={LIMITS.location} autoComplete="off" onChange={event => form.set('location')(event.target.value)} /></FormField>
+    {!editing && <FormField label="Sức chứa mỗi ngăn A và B (số hộp)" required error={errors.slotCapacity} className="mb-4">
+      <Input value={values.slotCapacity} inputMode="numeric" autoComplete="off" onChange={event => form.set('slotCapacity')(event.target.value)} /></FormField>}
     <fieldset className="mb-2 rounded-lg border px-3.5 pt-2.5 pb-3.5">
       <legend className="px-1 text-[13px] font-medium">Ngưỡng môi trường</legend>
       <div className="grid grid-cols-2 gap-3 max-[420px]:grid-cols-1">

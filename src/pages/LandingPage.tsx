@@ -7,8 +7,9 @@
 // index.css resets margins on h1/h2/p outside any layer, so spacing on those elements uses padding (or `!`).
 // Breakpoints follow the previous CSS: ≤640 phone (base), 641–960 tablet, 961–1180 small desktop, ≥1181 wide.
 import { useEffect, useRef, useState } from 'react'
-import { Apple, ArrowRight, ArrowUpRight, Leaf, Mail, Menu, Phone, Plus, QrCode, ShoppingBag, X } from 'lucide-react'
+import { Apple, ArrowRight, ArrowUpRight, Mail, Menu, Phone, Plus, QrCode, ShoppingBag, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
+import { BRAND_NAME, BrandLogo } from '../components/BrandLogo'
 import { Button } from '../components/ui/button'
 import { cn } from '../lib/cn'
 import { getContactLinks } from '../features/landing/contact'
@@ -52,9 +53,9 @@ const CTA = 'group h-auto min-h-[52px] gap-2.5 rounded-full border border-(--bra
 const CTA_ARROW = 'size-5 transition-transform duration-200 group-hover:translate-x-[3px] motion-reduce:transition-none'
 const ARRIVE = 'motion-safe:animate-in motion-safe:ease-out'
 
-function Brand({ className, iconClassName }: { className?: string; iconClassName?: string }) {
-  return <a className={cn('inline-flex shrink-0 items-center gap-1 text-[21px] font-extrabold tracking-[-1px] whitespace-nowrap max-[359px]:text-[19px] min-[641px]:gap-2 min-[641px]:text-[25px]', FOCUS, className)} href="/" aria-label="Fruit Vending — Trang chủ">
-    <Leaf className={cn('size-[25px] max-[359px]:size-[22px] min-[641px]:size-[30px]', iconClassName)} strokeWidth={1.6} aria-hidden="true" /><span>Fruit Vending</span>
+function Brand({ onDark }: { onDark?: boolean }) {
+  return <a className={cn('inline-flex min-h-11 shrink-0 items-center', FOCUS, onDark && ON_DARK)} href="/" aria-label={`${BRAND_NAME}, trang chủ`}>
+    <BrandLogo on={onDark ? 'dark' : 'light'} className={onDark ? 'h-12 min-[641px]:h-14' : 'h-10 max-[359px]:h-9 min-[641px]:h-12'} />
   </a>
 }
 
@@ -86,7 +87,7 @@ export default function LandingPage() {
     <a className="fixed top-2 left-4 z-30 -translate-y-[150%] bg-(--ink) p-3.5 text-white outline-none focus:translate-y-0 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-(--brand)" href="#noi-dung">Đến nội dung chính</a>
     <header className="sticky top-0 z-20 border-b border-[oklch(0.95_0.003_158)] bg-(--surface)" ref={headerRef}>
       <div className="mx-auto flex min-h-[72px] w-[calc(100%-32px)] items-center justify-between gap-2 max-[359px]:w-[calc(100%-24px)] min-[641px]:min-h-[76px] min-[641px]:w-[calc(100%-48px)] min-[641px]:gap-6 min-[961px]:min-h-[88px] min-[961px]:justify-start min-[1181px]:w-[min(1320px,calc(100%-80px))] min-[1181px]:gap-10">
-        <Brand iconClassName="text-(--brand)" />
+        <Brand />
         <nav className="ml-auto hidden gap-[18px] min-[961px]:flex min-[1181px]:gap-7" aria-label="Điều hướng chính">
           {navigation.map(([href, label]) => <a key={href} className={cn('inline-flex min-h-11 items-center text-sm font-semibold', LINK, FOCUS)} href={href}>{label}</a>)}
         </nav>
@@ -221,7 +222,7 @@ export default function LandingPage() {
     <footer className="bg-(--landing-dark) text-(--surface)">
       <div className={cn(SECTION, 'flex flex-col items-start gap-7 py-12 min-[641px]:flex-row min-[641px]:items-center min-[641px]:justify-between min-[641px]:gap-12')}>
         <div>
-          <Brand className={ON_DARK} iconClassName="text-[oklch(0.85_0.06_148)]" />
+          <Brand onDark />
           <p className={cn('pt-3.5 text-sm text-[oklch(0.87_0.008_158)]', TEXT)}>Trái cây tươi. Gần bạn hơn.</p>
         </div>
         <nav className="flex flex-col gap-1 min-[641px]:flex-row min-[641px]:gap-5 min-[961px]:gap-8" aria-label="Điều hướng cuối trang">

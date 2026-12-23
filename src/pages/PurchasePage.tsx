@@ -8,6 +8,7 @@ import QRCode from 'qrcode'
 import { ApiError } from '../api/client'
 import { kioskPairingApi } from '../api/resources'
 import { Icon } from '../components/Icon'
+import { BrandLogo } from '../components/BrandLogo'
 import { configuredRealtimeAddress, createRealtime } from '../api/realtime'
 import { createLiveTrigger } from '../lib/live-trigger'
 import { configuredKioskKey, createKioskApi } from '../kiosk/api'
@@ -579,7 +580,7 @@ export default function PurchasePage() {
       {/* Hidden technician gesture (backend #78 setup): hold the logo 5 s or tap it 5 times. Not a control for customers. */}
       <div className="buy-brand" onContextMenu={event => event.preventDefault()} onPointerUp={stopHold} onPointerLeave={stopHold} onPointerCancel={stopHold}
         onPointerDown={() => { stopHold(); if (tapCounter(Date.now())) { openSettings(); return } holdTimer.current = setTimeout(openSettings, HOLD_TO_OPEN_MS) }}>
-        <Icon name="leaf" /><span>Fruit<span>Vending</span></span>
+        <BrandLogo on="light" className="buy-logo" />
       </div>
       <div className="buy-machine">{machine ? <><strong>Máy {machine.machineCode}</strong><span>{machine.machineName}</span></> : <strong>Fruit Vending</strong>}</div>
       <button className="buy-help" onClick={() => setDialog('help')}>Trợ giúp</button>

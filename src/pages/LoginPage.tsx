@@ -7,12 +7,13 @@ import { getSession } from '../api/session'
 import { landingFor } from '../admin/routes'
 import { navigate } from '../lib/router'
 import { useTheme } from '../lib/theme'
+import { BRAND_NAME, BrandLogo } from '../components/BrandLogo'
 import { Button } from '../components/ui/button'
 import { FormField } from '../components/ui/form-field'
 import { Input } from '../components/ui/input'
 import { PasswordInput } from '../components/ui/password-input'
-import fruitStillLife from '../assets/fruit-still-life.webp'
-import orangeMark from '../assets/orange-mark.webp'
+import fruitDark from '../assets/login-fruit-dark.webp'
+import fruitLight from '../assets/login-fruit-light.webp'
 
 // Shared --ui-* tokens, plus the pale leaf identity panel in light mode. Breakpoints follow DESIGN.md (one column at 760px and below).
 // index.css resets margins on h1/h2/p outside any layer, so spacing on those elements uses padding.
@@ -21,8 +22,10 @@ const IDENTITY_BG = 'bg-[oklch(0.971_0.007_158)]'
 const FIELD = 'gap-2.5 [&>label]:text-[15px] [&>label]:font-semibold'
 const CONTROL = 'h-[54px] rounded-xl px-4 text-base border-[oklch(0.62_0.012_158)] dark:border-[oklch(0.55_0.008_158)] hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-primary'
 
-function Wordmark({ className }: { className?: string }) {
-  return <span className={`font-extrabold tracking-[-1px] whitespace-nowrap ${className ?? ''}`}>Fruit Vending<span className="text-primary" aria-hidden="true">.</span></span>
+/** The fruit tiles, one picture per theme; only the one in use is downloaded. */
+function FruitPicture({ className }: { className: string }) {
+  const { resolved } = useTheme()
+  return <img src={resolved === 'dark' ? fruitDark : fruitLight} width="1400" height="1042" alt="" className={className} fetchPriority="high" />
 }
 
 function ThemeToggle() {
@@ -118,32 +121,28 @@ function LoginPage() {
         <ThemeToggle />
       </div>
 
-      <section aria-label="Fruit Vending" className={`relative hidden flex-col overflow-hidden px-8 pt-14 min-[761px]:flex min-[1101px]:px-14 min-[1600px]:px-20 ${IDENTITY_BG} dark:bg-accent`}>
-        <Wordmark className="text-[25px]" />
-        <div className="relative z-1 mt-[90px] min-[1101px]:mt-[100px] min-[1600px]:mt-[120px]">
+      <section aria-label={BRAND_NAME} className={`relative hidden flex-col overflow-hidden px-8 pt-14 min-[761px]:flex min-[1101px]:px-14 min-[1600px]:px-20 ${IDENTITY_BG} dark:bg-accent`}>
+        <BrandLogo className="h-[76px] self-start" />
+        <div className="relative z-1 mt-[51px] min-[1101px]:mt-[61px] min-[1600px]:mt-[81px]">
           <h2 className="text-[42px] leading-[1.18] font-extrabold tracking-[-2px] text-balance min-[1101px]:text-[52px]">Vận hành<br />gọn gàng.</h2>
           <p className="max-w-[38ch] pt-6 text-[17px] leading-[1.6] text-muted-foreground min-[1101px]:text-[19px]">
             Quản lý máy, hàng hóa và giao dịch<br className="hidden min-[1101px]:inline" /> trong một không gian.
           </p>
         </div>
-        {/* The illustration has a white background: multiply blends it into its own pale plate (isolated), which is
-            the panel colour in light mode and a rounded card in dark mode. */}
-        <div className={`isolate mt-auto w-[calc(100%+80px)] max-w-[620px] self-center pt-6 min-[1600px]:max-w-[700px] ${IDENTITY_BG} dark:mb-10 dark:w-full dark:rounded-2xl dark:px-4 dark:pb-4`}>
-          <img className="block aspect-[1.28] h-auto w-full object-contain mix-blend-multiply" src={fruitStillLife} alt="" fetchPriority="high" />
+        {/* Takes the height left under the text, so the picture scales down on short screens. */}
+        <div className="relative mt-8 mb-8 min-h-[240px] flex-1">
+          <FruitPicture className="absolute inset-0 size-full object-contain" />
         </div>
       </section>
 
       <section aria-labelledby="login-title" className="px-6 pt-4 pb-10 min-[761px]:flex min-[761px]:items-center min-[761px]:justify-center min-[761px]:px-8 min-[761px]:py-16 min-[1101px]:px-12">
         <header className="mx-auto mb-10 flex min-h-20 w-full max-w-[440px] items-center justify-between gap-4 min-[761px]:hidden">
-          <Wordmark className="text-[21px] min-[371px]:text-[23px]" />
-          <span className="isolate shrink-0 rounded-2xl dark:bg-[oklch(0.964_0.005_158)] dark:p-1.5">
-            <img src={orangeMark} width="100" height="90" alt="" className="block h-[76px] w-[76px] object-contain mix-blend-multiply min-[371px]:h-[90px] min-[371px]:w-[100px]" />
-          </span>
+          <BrandLogo className="h-[54px] min-[371px]:h-16 min-[480px]:h-[76px]" />
+          <FruitPicture className="h-16 w-auto min-[371px]:h-20 min-[480px]:h-[90px]" />
         </header>
         <div className="mx-auto w-full max-w-[440px] min-[761px]:max-w-[400px]">
           <div className="mb-[34px] min-[761px]:mb-[38px]">
             <h1 id="login-title" className="text-[30px] leading-[1.25] font-extrabold tracking-[-1px] min-[761px]:text-[34px]">Đăng nhập</h1>
-            <p className="pt-2.5 text-[17px] leading-normal text-muted-foreground min-[761px]:text-lg">Dành cho quản trị viên và nhân viên</p>
           </div>
 
           {returnTo && <div className="mb-6 flex gap-3 rounded-lg bg-status-info px-4 py-3 text-sm leading-normal text-status-info-foreground">
@@ -169,10 +168,9 @@ function LoginPage() {
             <label htmlFor="login-remember" className="-mt-1 flex min-h-11 cursor-pointer items-center gap-3 text-sm">
               <input id="login-remember" type="checkbox" checked={remember} disabled={pending}
                 className="size-[18px] shrink-0 cursor-pointer accent-primary"
-                aria-describedby="login-remember-hint" onChange={event => setRemember(event.target.checked)} />
+                onChange={event => setRemember(event.target.checked)} />
               <span>Ghi nhớ đăng nhập</span>
             </label>
-            <p id="login-remember-hint" className="-mt-4 text-xs leading-normal text-muted-foreground">Bỏ chọn nếu dùng máy chung: phiên sẽ kết thúc khi đóng tab.</p>
             <a href="/forgot-password" onClick={event => { event.preventDefault(); navigate('/forgot-password') }}
               className="-mt-2 self-start rounded-sm text-sm font-bold text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-primary">Quên mật khẩu?</a>
 
@@ -191,7 +189,6 @@ function LoginPage() {
             </Button>
             <span className="sr-only" role="status">{pending ? 'Đang xác thực tài khoản. Vui lòng chờ.' : ''}</span>
           </form>
-          <p className="pt-6 text-[13px] leading-[1.6] text-muted-foreground">Sử dụng tài khoản được cấp để truy cập hệ thống.</p>
         </div>
       </section>
     </main>

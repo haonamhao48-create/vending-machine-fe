@@ -557,14 +557,20 @@ export const routes: Route[] = [
   }),
   route('GET', '/machines/:machineId', 'any', ctx => ok(machineView(ctx.store, findMachine(ctx), ctx.now))),
   route('POST', '/machines', 'admin', ctx => {
-    const { form, values } = machineForm(ctx.body, ['code', ...MACHINE_FIELDS])
+    const { form, values } = machineForm(ctx.body, ['code', 'slotCapacity', ...MACHINE_FIELDS])
     const code = form.text('code', 64).toUpperCase()
+    // #191: optional; the columns A and B come with the machine.
+    const given = (ctx.body as Record<string, unknown> | null)?.slotCapacity
+    const slotCapacity = given === undefined || given === null ? undefined : form.integer('slotCapacity', 1, 2_147_483_647)
     form.done()
     checkThresholdOrder(values)
     if (ctx.store.machines.some(machine => machine.code === code)) throw conflict('Machine code is already in use')
     const at = iso(ctx.now)
     const machine = { id: newId(), code, ...values, status: 'INACTIVE' as const, lastSeenAt: null, connectivity: 'NEVER_SEEN' as const, createdAt: at, updatedAt: at, version: 0 }
     ctx.store.machines.push(machine)
+    if (slotCapacity) for (const slotCode of ['A', 'B'] as const) {
+      ctx.store.slots.push({ id: newId(), machineId: machine.id, slotCode, capacity: slotCapacity, status: 'ACTIVE', refillGateOpen: false, columnOpen: false, createdAt: at, updatedAt: at, version: 0 })
+    }
     return created(machineView(ctx.store, machine, ctx.now))
   }),
   route('PUT', '/machines/:machineId', 'admin', ctx => {

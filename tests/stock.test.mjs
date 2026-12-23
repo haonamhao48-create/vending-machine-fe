@@ -35,14 +35,14 @@ const status = code => error => error instanceof ApiError && error.status === co
 // ---- pure rules
 
 test('slot form: threshold 0..capacity, target 1..capacity, empty means the default', () => {
-  const values = { slotCode: 'A', capacity: '10', lowStockThreshold: '3', refillTarget: '8' }
-  assert.deepEqual(validateSlot(values, 'edit'), {})
+  const values = { capacity: '10', lowStockThreshold: '3', refillTarget: '8' }
+  assert.deepEqual(validateSlot(values), {})
   assert.deepEqual(updateSlotBody(values), { capacity: 10, lowStockThreshold: 3, refillTarget: 8 })
   assert.deepEqual(updateSlotBody({ ...values, lowStockThreshold: ' ', refillTarget: '' }), { capacity: 10, lowStockThreshold: null, refillTarget: null })
-  assert.deepEqual(updateSlotBody({ slotCode: 'A', capacity: '8' }), { capacity: 8 }, 'fields not on the form are not sent')
-  assert.ok(validateSlot({ ...values, lowStockThreshold: '11' }, 'edit').lowStockThreshold, 'not above capacity')
-  assert.ok(validateSlot({ ...values, refillTarget: '0' }, 'edit').refillTarget)
-  assert.ok(validateSlot({ ...values, refillTarget: '2.5' }, 'edit').refillTarget)
+  assert.deepEqual(updateSlotBody({ capacity: '8' }), { capacity: 8 }, 'fields not on the form are not sent')
+  assert.ok(validateSlot({ ...values, lowStockThreshold: '11' }).lowStockThreshold, 'not above capacity')
+  assert.ok(validateSlot({ ...values, refillTarget: '0' }).refillTarget)
+  assert.ok(validateSlot({ ...values, refillTarget: '2.5' }).refillTarget)
   assert.throws(() => updateSlotBody({ ...values, refillTarget: '20' }), ValidationError)
   assert.deepEqual(parseStockField('0', 0, 10, 'x'), { value: 0 })
   assert.equal(stockFieldText(null), '')
