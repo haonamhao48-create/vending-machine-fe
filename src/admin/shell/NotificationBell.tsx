@@ -159,8 +159,8 @@ export function NotificationBell() {
               const workOrder = notificationWorkOrderLine(notification)
               return <li key={notification.id}>
                 <button type="button" onClick={() => void go(notification)} disabled={!target && notification.read}
-                  className={cn('grid w-full gap-0.5 rounded-lg px-2.5 py-2 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-default disabled:hover:bg-transparent', !notification.read && 'bg-primary/5')}
-                  aria-label={`${notification.read ? '' : 'Chưa đọc. '}${notificationTypeLabel(notification)}: ${notification.title}.${hint ? ` ${hint}.` : ''}`}>
+                  className={cn('relative grid w-full gap-0.5 rounded-lg px-2.5 py-2 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-default disabled:hover:bg-transparent', !notification.read && 'bg-primary/5')}>
+                  {!notification.read && <span className="sr-only">Chưa đọc. </span>}
                   <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                     {!notification.read && <span aria-hidden="true" className="size-2 rounded-full bg-primary" />}
                     <span className="font-medium text-foreground">{notificationTypeLabel(notification)}</span>
@@ -170,7 +170,7 @@ export function NotificationBell() {
                   <span className={cn('break-words', !notification.read && 'font-medium')}>{notification.title}</span>
                   {notification.message && <span className="line-clamp-2 text-xs text-muted-foreground">{notification.message}</span>}
                   {workOrder && <span className="text-xs text-muted-foreground">{workOrder}</span>}
-                  {hint && target && <span className="text-xs text-primary">{hint} →</span>}
+                  {hint && target && <span className="text-xs text-primary">{hint} <span aria-hidden="true">→</span></span>}
                 </button>
               </li>
             })}
