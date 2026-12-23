@@ -38,7 +38,7 @@ function UsersPage() {
   const actor: Actor | null = session ? { id: session.user.id, email: session.user.email } : null
   const { params, update } = useQueryParams()
   const filters = readUserFilters(params)
-  const state = useApi(signal => usersApi.list(userListQuery(filters, PAGE_SIZE), signal), `${filters.status}|${filters.role}|${filters.page}`)
+  const state = useApi(signal => usersApi.list(userListQuery(filters, PAGE_SIZE), signal), `${filters.status}|${filters.role}|${filters.page}`, { slowRefresh: true })
   // How many ACTIVE admins exist overall (not just on this page): the lock rule needs the whole count.
   const admins = useApi(signal => canWrite ? usersApi.list(ACTIVE_ADMIN_QUERY, signal).then(page => page.totalElements) : Promise.resolve(undefined), `active-admins|${canWrite}`)
   const activeAdminCount = admins.error ? undefined : admins.data

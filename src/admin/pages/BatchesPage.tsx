@@ -35,7 +35,7 @@ function BatchesPage() {
   const { params, update } = useQueryParams()
   const filters = readBatchFilters(params)
   const query = batchListQuery(filters, PAGE_SIZE)
-  const state = useApi(signal => batchesApi.list(query, signal), `${query.productId}|${query.sort}|${query.page}`)
+  const state = useApi(signal => batchesApi.list(query, signal), `${query.productId}|${query.sort}|${query.page}`, { slowRefresh: true })
   const products = useProductOptions()
   const dialog = useDialog()
   const data = state.data

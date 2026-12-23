@@ -39,7 +39,7 @@ function ProductsPage() {
   const { params, update } = useQueryParams()
   const filters = readProductFilters(params)
   const query = productListQuery(filters, PAGE_SIZE)
-  const state = useApi(signal => productsApi.list(query, signal), `${query.status}|${query.search}|${query.sort}|${query.page}`)
+  const state = useApi(signal => productsApi.list(query, signal), `${query.status}|${query.search}|${query.sort}|${query.page}`, { slowRefresh: true })
   const dialog = useDialog<Target>()
   const target = dialog.value
   const filterCount = activeFilterCount([filters.status, filters.search])

@@ -158,7 +158,20 @@ export function markBackground(signal: AbortSignal): AbortSignal {
   return signal
 }
 
+/** A GET made with a signal: its path and, when it asks about one machine, that machine. */
+export interface ApiRead { path: string; machineId?: string }
+const signalReads = new WeakMap<AbortSignal, ApiRead[]>()
+/** What was read with `signal` so far, so a screen can tell which announced changes concern it (admin/live.ts). */
+export function readsOf(signal: AbortSignal | undefined): readonly ApiRead[] { return (signal && signalReads.get(signal)) ?? [] }
+function noteRead(signal: AbortSignal, path: string, query: RequestOptions['query']) {
+  const reads = signalReads.get(signal) ?? []
+  const machineId = query?.machineId
+  reads.push({ path, ...(typeof machineId === 'string' && machineId ? { machineId } : {}) })
+  signalReads.set(signal, reads)
+}
+
 export async function requestWithMeta<T>(method: string, path: string, options: RequestOptions = {}): Promise<ApiResult<T>> {
+  if (method === 'GET' && options.signal) noteRead(options.signal, path, options.query)
   const done = options.signal && backgroundSignals.has(options.signal) ? () => {} : beginProgress()
   try { return await send<T>(method, path, options) } finally { done() }
 }

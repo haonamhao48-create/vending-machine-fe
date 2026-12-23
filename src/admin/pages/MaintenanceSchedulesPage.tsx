@@ -68,7 +68,7 @@ function MaintenanceSchedulesPage() {
   const canWrite = can('MAINTENANCE_PLAN_MANAGE'), canMachines = can('MACHINE_READ'), canTickets = can('WORK_ORDER_READ_ASSIGNED')
   const machines = useMachineOptions()
   const query = scheduleListQuery(filters, PAGE_SIZE)
-  const state = useApi(signal => maintenancePlansApi.list(query, signal), JSON.stringify(query), { stopOn: isMissing })
+  const state = useApi(signal => maintenancePlansApi.list(query, signal), JSON.stringify(query), { stopOn: isMissing, slowRefresh: true })
   const missing = !state.data && !!state.error && isMissing(state.error)
   const sheet = useDialog<MaintenancePlan | 'new'>()
   const toggle = useDialog<MaintenancePlan>()
