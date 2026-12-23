@@ -28,7 +28,7 @@ const steps: readonly { icon: LucideIcon; title: string; text: string }[] = [
   { icon: ShoppingBag, title: 'Nhận sản phẩm', text: 'Chờ máy nhả hàng, nhận sản phẩm tại khay bên dưới.' },
 ]
 const questions = [
-  ['Fruit Vending là gì?', 'Fruit Vending là dự án hệ thống máy bán trái cây tự động, kết hợp màn hình chọn hàng, thanh toán QR và công cụ quản lý tập trung. Giải pháp đang trong quá trình phát triển.'],
+  ['FreshVend là gì?', 'FreshVend là dự án hệ thống máy bán trái cây tự động, kết hợp màn hình chọn hàng, thanh toán QR và công cụ quản lý tập trung. Giải pháp đang trong quá trình phát triển.'],
   ['Tôi có thể trao đổi về việc đặt máy ở đâu?', 'Bạn có thể đề xuất không gian như văn phòng, khu dân cư hoặc khuôn viên trường học. Vị trí và điều kiện lắp đặt cần được trao đổi cụ thể cho từng địa điểm.'],
   ['Ai sử dụng trang quản lý?', 'Trang quản lý dành cho admin và staff có tài khoản được cấp. Bạn có thể truy cập qua nút “Đăng nhập quản lý” trên đầu trang.'],
 ] as const
@@ -121,7 +121,7 @@ export default function LandingPage() {
           <p className={cn(DISPLAY, 'hidden pt-7 text-base font-normal tracking-normal text-(--muted) italic min-[641px]:block min-[961px]:pt-12 min-[961px]:text-lg', TEXT)}>Một khoảng nghỉ nhỏ.<br />Một chút tươi mới cho ngày dài.</p>
         </div>
         <figure className={cn('mt-3 w-[min(420px,100%)] self-center min-[641px]:mt-0 min-[641px]:-mr-4 min-[641px]:w-auto min-[641px]:self-auto min-[961px]:-mr-3 min-[961px]:-ml-3 min-[1181px]:-mr-6', ARRIVE, 'motion-safe:slide-in-from-bottom-3 motion-safe:duration-[650ms]')}>
-          <img className="block h-auto max-h-[390px] w-full object-contain min-[641px]:max-h-none" src={heroImage} width="1254" height="1254" alt="Minh họa ý tưởng máy Fruit Vending bên cạnh đu đủ, dưa hấu, cam và kiwi." fetchPriority="high" />
+          <img className="block h-auto max-h-[390px] w-full object-contain min-[641px]:max-h-none" src={heroImage} width="1254" height="1254" alt="Minh họa ý tưởng máy FreshVend bên cạnh đu đủ, dưa hấu, cam và kiwi." fetchPriority="high" />
           <figcaption className="text-center text-caption text-(--muted) min-[641px]:text-right min-[641px]:text-caption min-[961px]:pr-5 min-[961px]:text-caption">Hình ảnh minh họa ý tưởng sản phẩm</figcaption>
         </figure>
       </section>
@@ -147,7 +147,7 @@ export default function LandingPage() {
 
       <section className={cn(SECTION, SECTION_SPACE, TWO_COLUMNS, ANCHOR)} id="giai-phap" aria-labelledby="solution-title">
         <div>
-          <span className="mb-[22px] block text-sm font-semibold text-(--brand)">Giải pháp Fruit Vending</span>
+          <span className="mb-[22px] block text-sm font-semibold text-(--brand)">Giải pháp FreshVend</span>
           <h2 id="solution-title" className={H2}>Tiện cho người mua.<br />Gọn cho người quản lý.</h2>
           <p className={cn('max-w-[42ch] pt-6 text-base text-(--muted) min-[641px]:text-[17px]', TEXT)}>Từ thao tác tại máy đến công việc vận hành, mọi phần được thiết kế để kết nối trong cùng một hệ thống.</p>
           <span className="mt-7 inline-block rounded-[20px] border border-(--landing-line) px-3 py-1.5 text-xs text-(--muted)">Giải pháp đang được phát triển</span>
@@ -232,7 +232,7 @@ export default function LandingPage() {
         </nav>
       </div>
       <div className={cn(SECTION, 'flex flex-col gap-2 border-t border-[oklch(0.45_0.045_148)] py-[22px] text-xs text-[oklch(0.83_0.01_158)] min-[641px]:flex-row min-[641px]:justify-between min-[641px]:gap-5')}>
-        <span>© {new Date().getFullYear()} Fruit Vending</span><span>Hệ thống máy bán trái cây tự động</span>
+        <span>© {new Date().getFullYear()} FreshVend</span><span>Hệ thống máy bán trái cây tự động</span>
       </div>
     </footer>
   </div>

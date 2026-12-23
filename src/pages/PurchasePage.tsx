@@ -582,7 +582,7 @@ export default function PurchasePage() {
         onPointerDown={() => { stopHold(); if (tapCounter(Date.now())) { openSettings(); return } holdTimer.current = setTimeout(openSettings, HOLD_TO_OPEN_MS) }}>
         <BrandLogo on="light" className="buy-logo" />
       </div>
-      <div className="buy-machine">{machine ? <><strong>Máy {machine.machineCode}</strong><span>{machine.machineName}</span></> : <strong>Fruit Vending</strong>}</div>
+      {machine && <div className="buy-machine"><strong>Máy {machine.machineCode}</strong><span>{machine.machineName}</span></div>}
       <button className="buy-help" onClick={() => setDialog('help')}>Trợ giúp</button>
     </header>
     <main className="buy-main">
@@ -665,7 +665,7 @@ export default function PurchasePage() {
 
       {screen.kind === 'paid' && <section className="buy-result buy-result-success" aria-labelledby="buy-result-title">
         <div className="buy-result-icon" aria-hidden="true"><Icon name="bag" /></div>
-        <p className="buy-kicker">Cảm ơn bạn đã chọn Fruit Vending</p>
+        <p className="buy-kicker">Cảm ơn bạn đã chọn FreshVend</p>
         <h1 id="buy-result-title" ref={heading} tabIndex={-1}>Mời bạn lấy trái cây</h1>
         <div role="status" className="buy-result-description"><p>Hộp <strong>{screen.product.name?.toLowerCase()}</strong> đã ở khay bên dưới. Chúc bạn ngon miệng!</p></div>
         <OrderCode code={screen.order.orderCode} />

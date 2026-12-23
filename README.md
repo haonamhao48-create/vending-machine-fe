@@ -1,4 +1,4 @@
-# Fruit Vending Machine — Web
+# FreshVend — Web
 
 Ứng dụng frontend cho hệ thống máy bán trái cây, gồm trang giới thiệu công khai, đăng nhập admin/staff, khu quản trị, màn hình nhân viên và màn hình mua hàng tại kiosk.
 
