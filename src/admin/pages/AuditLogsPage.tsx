@@ -28,7 +28,7 @@ function AuditLogsPage() {
   const rangeProblem = auditRangeProblem(filters)
   const { can } = useSession()
   const canUsers = can('USER_READ')
-  const state = useApi(signal => (rangeProblem ? Promise.resolve(undefined) : auditLogsApi.list(auditListQuery(filters, PAGE_SIZE), signal)), `${params.toString()}|${rangeProblem}`, { slowRefresh: true })
+  const state = useApi(signal => (rangeProblem ? Promise.resolve(undefined) : auditLogsApi.list(auditListQuery(filters, PAGE_SIZE), signal)), `${params.toString()}|${rangeProblem}`)
   const [open, setOpen] = useState<AuditLog | null>(null)
   return <>
     <PageHead title="Nhật ký thao tác" />

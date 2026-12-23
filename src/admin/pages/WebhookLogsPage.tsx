@@ -14,7 +14,7 @@ import { useApi } from '../useApi.ts'
 function WebhookLogsPage() {
   const { params, update } = useQueryParams()
   const filters = readWebhookFilters(params)
-  const state = useApi(signal => webhookLogsApi.list(webhookListQuery(filters, PAGE_SIZE), signal), params.toString(), { slowRefresh: true })
+  const state = useApi(signal => webhookLogsApi.list(webhookListQuery(filters, PAGE_SIZE), signal), params.toString())
   return <>
     <PageHead title="Webhook thanh toán" />
     <FilterBar activeCount={activeFilterCount(WEBHOOK_FILTER_KEYS.map(key => filters[key]))} onClear={() => update(clearFiltersPatch(WEBHOOK_FILTER_KEYS))}>

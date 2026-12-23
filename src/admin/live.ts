@@ -30,8 +30,7 @@ const RULES: Rule[] = [
   [/^\/orders\/([^/]+)$/, (_, [, id]) => [{ topic: 'ORDER', id }]],
   [/^\/payments$/, topics('PAYMENT')],
   [/^\/payments\/([^/]+)$/, (_, [, id]) => [{ topic: 'PAYMENT', id }]],
-  // The webhook log has no topic; a webhook that did something changed a payment.
-  [/^\/payment-webhook-logs$/, topics('PAYMENT')],
+  [/^\/payment-webhook-logs$/, topics('WEBHOOK_LOG')],
   [/^\/refunds/, topics('REFUND')],
   [/^\/alerts$/, topics('ALERT')],
   // The alert names its work order and that work order's state.
@@ -40,8 +39,9 @@ const RULES: Rule[] = [
   [/^\/work-orders(\/me)?$/, topics('WORK_ORDER')],
   [/^\/work-orders\/([^/]+)\/restock$/, (_, [, id]) => [{ topic: 'WORK_ORDER', id }, { topic: 'INVENTORY' }]],
   [/^\/work-orders\/([^/]+)/, (_, [, id]) => [{ topic: 'WORK_ORDER', id }]],
-  // A plan shows its latest work order.
-  [/^\/maintenance-plans/, topics('WORK_ORDER')],
+  // A plan shows its current work order.
+  [/^\/maintenance-plans(\/upcoming)?$/, topics('MAINTENANCE_PLAN', 'WORK_ORDER')],
+  [/^\/maintenance-plans\/([^/]+)/, (_, [, id]) => [{ topic: 'MAINTENANCE_PLAN', id }, { topic: 'WORK_ORDER' }]],
   [/^\/maintenance-commands/, ({ machineId }) => [{ topic: 'MAINTENANCE_COMMAND', machineId }]],
   [/^\/customer-reports$/, topics('CUSTOMER_REPORT')],
   [/^\/customer-reports\/([^/]+)$/, (_, [, id]) => [{ topic: 'CUSTOMER_REPORT', id }]],
@@ -51,8 +51,11 @@ const RULES: Rule[] = [
   [/^\/machines\/([^/]+)\/(slots|stock-map)$/, (_, [, id]) => [{ topic: 'MACHINE', id }, { topic: 'INVENTORY', machineId: id }]],
   [/^\/machines\/([^/]+)\/events$/, (_, [, id]) => [{ topic: 'MACHINE', id }, { topic: 'MAINTENANCE_COMMAND', machineId: id }]],
   [/^\/inventory(\/|$)/, ({ machineId }) => [{ topic: 'INVENTORY', machineId }]],
-  // Off sale / back on sale and the number of loaded boxes are announced as stock.
-  [/^\/product-batches$/, topics('INVENTORY')],
+  // A batch shows its product's name and SKU, and how many of its boxes are loaded.
+  [/^\/product-batches$/, topics('BATCH', 'PRODUCT', 'INVENTORY')],
+  [/^\/products$/, topics('PRODUCT')],
+  [/^\/users$/, topics('USER')],
+  [/^\/audit-logs$/, topics('AUDIT_LOG')],
 ]
 
 export function interestsOf(read: ApiRead): Interest[] {

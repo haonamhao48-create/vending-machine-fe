@@ -210,8 +210,16 @@ test('stock of a machine: its own changes, and the message without a place that 
   assert.equal(touches('/machines/m1/stock-map', { topic: 'MACHINE', id: 'm1' }), true)
   assert.equal(touches('/machines/m1/slots/s1/inventory/summary', { topic: 'INVENTORY', id: 's2', machineId: 'm1' }), false)
 })
+test('users, products, batches, plans and the logs follow their own topic', () => {
+  for (const [path, topic, id] of [['/users', 'USER', 'u1'], ['/products', 'PRODUCT', 'p1'], ['/product-batches', 'BATCH', 'b1'], ['/product-batches', 'PRODUCT', 'p1'],
+    ['/product-batches', 'INVENTORY'], ['/maintenance-plans', 'MAINTENANCE_PLAN', 'l1'], ['/maintenance-plans/upcoming', 'MAINTENANCE_PLAN', 'l1'],
+    ['/maintenance-plans', 'WORK_ORDER', 'w1'], ['/audit-logs', 'AUDIT_LOG'], ['/payment-webhook-logs', 'WEBHOOK_LOG']]) assert.equal(touches(path, { topic, id }), true, `${path} ${topic}`)
+  assert.equal(touches('/maintenance-plans/l1/work-orders', { topic: 'MAINTENANCE_PLAN', id: 'l1' }), true)
+  assert.equal(touches('/maintenance-plans/l1', { topic: 'MAINTENANCE_PLAN', id: 'l2' }), false)
+  assert.equal(touches('/users', { topic: 'AUDIT_LOG' }), false)
+})
 test('the choices of a form are never reloaded; dashboards are, at most every 10 s', () => {
-  for (const path of ['/machines/options', '/products/options', '/machines/m1/restock-suggestions', '/users', '/inventory-settings']) assert.deepEqual(interestsOf({ path }), [], path)
+  for (const path of ['/machines/options', '/products/options', '/machines/m1/restock-suggestions', '/users/options', '/inventory-settings']) assert.deepEqual(interestsOf({ path }), [], path)
   assert.equal(touches('/dashboard/overview', { topic: 'ORDER', id: 'o1' }), true)
   assert.equal(touches('/reports/sales/summary', { topic: 'REFUND', id: 'o1' }), true)
   assert.equal(gapFor([{ path: '/orders' }, { path: '/reports/sales/summary' }]), HEAVY_GAP_MS)
