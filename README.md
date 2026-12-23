@@ -121,7 +121,6 @@ Copy-Item .env.example .env.local
 | `VITE_KIOSK_PAYMENT_IDLE_SECONDS` | Số giây không chạm màn hình thanh toán trước khi tự hủy đơn (mặc định 120) |
 | `VITE_API_MOCK` | `all` hoặc danh sách nhóm API dùng mock; để trống thì gọi API thật. Xem mục mock ở trên |
 | `VITE_PARTNERSHIP_EMAIL` | Email liên hệ hợp tác công khai |
-| `VITE_PARTNERSHIP_PHONE` | Số điện thoại liên hệ hợp tác công khai |
 
 Khởi động lại Vite sau khi thay đổi cấu hình. Các biến `VITE_*` được đưa vào mã phía trình duyệt; không đặt secret trong các biến này. Backend chưa bật CORS nên khi phát triển hãy để `VITE_API_BASE_URL` trống và dùng proxy.
 

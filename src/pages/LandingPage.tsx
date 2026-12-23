@@ -12,10 +12,9 @@ import type { LucideIcon } from 'lucide-react'
 import { BRAND_NAME, BrandLogo } from '../components/BrandLogo'
 import { Button } from '../components/ui/button'
 import { cn } from '../lib/cn'
-import { getContactLinks } from '../features/landing/contact'
+import { getContactLinks, PARTNERSHIP_CONTACT } from '../features/landing/contact'
 import heroImage from '../assets/landing-hero.webp'
 import spaceImage from '../assets/partnership-space.webp'
-import orangeImage from '../assets/orange-mark.webp'
 
 const sections = [['#giai-phap', 'Giải pháp'], ['#cach-hoat-dong', 'Cách hoạt động'], ['#hop-tac', 'Hợp tác']] as const
 /** The kiosk purchase screen (`/buy`, PurchasePage): linked from the hero, both navigations and the footer. */
@@ -63,7 +62,7 @@ export default function LandingPage() {
   const [menuOpen, setMenuOpen] = useState(false)
   const menuButton = useRef<HTMLButtonElement>(null)
   const headerRef = useRef<HTMLElement>(null)
-  const contact = getContactLinks(import.meta.env.VITE_PARTNERSHIP_EMAIL, import.meta.env.VITE_PARTNERSHIP_PHONE)
+  const contact = getContactLinks(import.meta.env.VITE_PARTNERSHIP_EMAIL, PARTNERSHIP_CONTACT.phone)
   useEffect(() => {
     function closeOnEscape(event: KeyboardEvent) {
       if (event.key === 'Escape' && menuOpen) { setMenuOpen(false); menuButton.current?.focus() }
@@ -191,18 +190,10 @@ export default function LandingPage() {
           <p className={cn('max-w-[40ch] pt-5 text-base text-(--muted) min-[641px]:text-[17px]', TEXT)}>Chia sẻ địa điểm dự kiến và nhu cầu của bạn để cùng tìm hướng hợp tác phù hợp.</p>
         </div>
         <div className="border-t border-(--landing-line) pt-6 min-[641px]:border-t-0 min-[641px]:border-l min-[641px]:py-7 min-[641px]:pl-10">
-          {contact.email || contact.phone
-            ? <>
-              <h3 className={H3}>Liên hệ hợp tác</h3>
-              {contact.email && <a className={cn('mt-[18px] flex min-h-[54px] items-center gap-3.5 border-b border-(--landing-line) py-3.5', LINK, FOCUS)} href={contact.email.href}><Mail className="size-5 shrink-0" strokeWidth={1.6} aria-hidden="true" /><span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{contact.email.label}</span><ArrowRight className="size-5 shrink-0" strokeWidth={1.6} aria-hidden="true" /></a>}
-              {contact.phone && <a className={cn('flex min-h-[54px] items-center gap-3.5 border-b border-(--landing-line) py-3.5', !contact.email && 'mt-[18px]', LINK, FOCUS)} href={contact.phone.href}><Phone className="size-5 shrink-0" strokeWidth={1.6} aria-hidden="true" /><span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{contact.phone.label}</span><ArrowRight className="size-5 shrink-0" strokeWidth={1.6} aria-hidden="true" /></a>}
-              <p className={cn('pt-4 text-[15px] text-(--muted)', TEXT)}>Vui lòng cho biết tên liên hệ, địa điểm và cách liên lạc thuận tiện với bạn.</p>
-            </>
-            : <>
-              <img className="mb-4 block object-contain" src={orangeImage} width="88" height="66" alt="" loading="lazy" />
-              <h3 className={H3}>Hẹn gặp bạn tại đây.</h3>
-              <p className={cn('pt-2 text-[15px] text-(--muted)', TEXT)}>Kênh liên hệ hợp tác đang được cập nhật. Thông tin sẽ được công bố ngay tại mục này.</p>
-            </>}
+          <h3 className={H3}>Liên hệ hợp tác</h3>
+          {contact.email && <a className={cn('mt-[18px] flex min-h-[54px] items-center gap-3.5 border-b border-(--landing-line) py-3.5', LINK, FOCUS)} href={contact.email.href}><Mail className="size-5 shrink-0" strokeWidth={1.6} aria-hidden="true" /><span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{contact.email.label}</span><ArrowRight className="size-5 shrink-0" strokeWidth={1.6} aria-hidden="true" /></a>}
+          {contact.phone && <a className={cn('flex min-h-[54px] items-center gap-3.5 border-b border-(--landing-line) py-3.5', !contact.email && 'mt-[18px]', LINK, FOCUS)} href={contact.phone.href}><Phone className="size-5 shrink-0" strokeWidth={1.6} aria-hidden="true" /><span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{contact.phone.label}<span className="block text-sm font-normal text-(--muted)">Gặp {PARTNERSHIP_CONTACT.name}</span></span><ArrowRight className="size-5 shrink-0" strokeWidth={1.6} aria-hidden="true" /></a>}
+          <p className={cn('pt-4 text-[15px] text-(--muted)', TEXT)}>Vui lòng cho biết tên liên hệ, địa điểm và cách liên lạc thuận tiện với bạn.</p>
         </div>
       </section>
 

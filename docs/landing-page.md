@@ -10,12 +10,10 @@ Trang công khai `/` dùng mẫu A đã duyệt, gồm hero minh họa trái câ
 
 ## Liên hệ hợp tác
 
-Cấu hình trong `.env.local` từ `.env.example`:
+- Số điện thoại và tên người nhận: `PARTNERSHIP_CONTACT` trong `src/features/landing/contact.ts`.
+- `VITE_PARTNERSHIP_EMAIL` (`.env.local`, tùy chọn): email nhận liên hệ, để trống thì không hiện.
 
-- `VITE_PARTNERSHIP_EMAIL`: email nhận liên hệ.
-- `VITE_PARTNERSHIP_PHONE`: số điện thoại liên hệ.
-
-Để trống khi chưa xác nhận. Giao diện sẽ ghi kênh liên hệ đang cập nhật; không hiển thị địa chỉ giả hoặc form gửi không có đích. Khi có email, liên kết mở bản nháp trong ứng dụng email của khách; khi có số điện thoại, liên kết mở ứng dụng gọi điện. Trang không tự gửi thông tin.
+Số điện thoại mở ứng dụng gọi điện, email mở bản nháp trong ứng dụng email của khách. Trang không tự gửi thông tin.
 
 Khởi động lại Vite hoặc build lại sau khi đổi biến môi trường. Các giá trị này là thông tin công khai, không chứa secret.
 
