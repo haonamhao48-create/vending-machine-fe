@@ -131,6 +131,8 @@ export function updateSlotBody(values: SlotValues): UpdateSlotWithStock {
 export const stockFieldText = (value: number | null | undefined) => (value === null || value === undefined ? '' : String(value))
 
 export const SLOT_CONFLICT = 'Máy chủ từ chối vì ngăn vừa bị thay đổi ở nơi khác. Hãy tải lại danh sách ngăn rồi thử lại.'
+/** The machine runs fewer columns than it has slots (BE #195): the others cannot be switched on yet. */
+export const SLOT_UNSUPPORTED = 'Máy chưa hỗ trợ ngăn này nên chưa bật được. Ngăn bật được khi máy báo có đủ số ngăn.'
 export const SLOT_GONE = 'Không tìm thấy ngăn này trong máy (có thể đường dẫn đã cũ). Danh sách ngăn đã được tải lại.'
 export const MACHINE_GONE = MACHINE_NOT_FOUND
 export const MALFORMED = 'Dữ liệu gửi lên không đúng định dạng (sức chứa phải là số nguyên). Hãy kiểm tra rồi thử lại.'
@@ -153,6 +155,10 @@ export function translateSlotFieldError(field: string, message: string): string 
  */
 export function describeSlotError(error: unknown): unknown {
   if (!(error instanceof ApiError)) return error
+  if (error.status === 409 && errorCode(error) === 'CAPACITY_BELOW_STOCK') {
+    const physical = error.params?.physical
+    return new ValidationError({ capacity: typeof physical === 'number' ? `Trong ngăn đang có ${physical} hộp; sức chứa không được nhỏ hơn.` : 'Sức chứa nhỏ hơn số hộp đang có trong ngăn.' })
+  }
   if (error.status === 409) return new ApiError(409, SLOT_CONFLICT)
   if (error.status === 404) return new ApiError(404, SLOT_GONE)
   if (error.status !== 400) return error
@@ -241,6 +247,7 @@ export function describeStatusError(error: unknown): unknown {
 export function describeSlotStatusError(error: unknown): unknown {
   if (!(error instanceof ApiError)) return error
   if (error.status === 409 && errorCode(error) === 'COLUMN_OPEN') return new ApiError(409, 'Một cột của máy còn mở cổng nên chưa bật ngăn được. Đóng cổng bằng nút “Đóng tất cả” ở việc theo cột của phiếu đang làm tại máy rồi thử lại.')
+  if (error.status === 409 && errorCode(error) === 'COLUMN_NOT_SUPPORTED') return new ApiError(409, SLOT_UNSUPPORTED)
   if (error.status === 409 && errorCode(error) === 'REFILL_GATE_OPEN') return new ApiError(409, 'Cổng trên của ngăn đang mở nên chưa bật ngăn được. Bấm “Đóng ngăn trên” ở việc theo cột của phiếu đang làm tại máy rồi thử lại.')
   if (error.status === 409) return new ApiError(409, SLOT_CONFLICT)
   if (error.status === 404) return new ApiError(404, SLOT_GONE)

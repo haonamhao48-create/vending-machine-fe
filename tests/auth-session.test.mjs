@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { configureClient, request } from '../src/api/client.ts'
-import { endSession, getSession, logout, refreshSession, setLoginRedirect, startSession } from '../src/api/session.ts'
+import { endSession, expireSession, getSession, logout, refreshSession, setLoginRedirect, startSession, wasReplaced } from '../src/api/session.ts'
 import { login } from '../src/features/auth/auth.ts'
 import { makeToken, jsonResponse } from './helpers.mjs'
 
@@ -134,4 +134,36 @@ test('login keeps the refresh pair; signing out sends the refresh token to /auth
   await new Promise(resolve => setTimeout(resolve, 0))
   assert.deepEqual(seen.logouts, [{ refreshToken: 'refresh-7' }])
   setLoginRedirect(null)
+})
+
+test('BE #200: SESSION_REPLACED is not refreshed; the login page is told the account signed in elsewhere', async t => {
+  const before = globalThis.window
+  globalThis.window = { location: { pathname: '/admin/orders', search: '' } }
+  t.after(() => { globalThis.window = before; setLoginRedirect(null); endSession() })
+  const targets = []
+  setLoginRedirect(to => targets.push(to))
+  const replaced = () => jsonResponse(401, { status: 401, code: 'SESSION_REPLACED', message: 'SESSION_REPLACED: signed in elsewhere' })
+  const expire = token => expireSession(globalThis.window.location, token)
+
+  const { fetcher, seen } = backend(replaced)
+  configure(fetcher, expire)
+  startSession(pair().accessToken, true, pair())
+  const results = await Promise.allSettled([request('GET', '/orders'), request('GET', '/machines')])
+  assert.ok(results.every(result => result.status === 'rejected'))
+  assert.equal(seen.refreshes.length, 0)
+  assert.equal(getSession(), null)
+  assert.deepEqual(targets, ['/login?next=%2Fadmin%2Forders&reason=replaced'])
+  assert.ok(wasReplaced('?next=%2Fadmin%2Forders&reason=replaced') && !wasReplaced('?next=%2Fadmin'))
+
+  // Refused at the refresh itself, before the call.
+  configure(async (url, init) => (String(url).endsWith('/auth/refresh') ? replaced() : jsonResponse(401, { status: 401, code: 'UNAUTHORIZED' })), expire)
+  startSession(pair(10).accessToken, true, pair(10))
+  await assert.rejects(request('GET', '/orders'))
+  assert.equal(targets.at(-1), '/login?next=%2Fadmin%2Forders&reason=replaced')
+
+  // The next session that ends for another reason does not repeat it.
+  configure(async () => jsonResponse(401, { status: 401, code: 'UNAUTHORIZED' }), expire)
+  startSession(makeToken({ roles: ['ROLE_ADMIN'] }, 900))
+  await assert.rejects(request('GET', '/orders'))
+  assert.equal(targets.at(-1), '/login?next=%2Fadmin%2Forders')
 })

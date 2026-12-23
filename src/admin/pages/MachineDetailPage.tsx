@@ -9,11 +9,12 @@
 //   with FAULT codes; draft API waiting for BE 3.4/3.5.
 // - Bảo trì (FE 7.4, ./MachineMaintenanceTab.tsx): maintenance commands (refill door, take bowls out, reset) with their
 //   history; locked with the reason while the machine is not in MAINTENANCE or OFFLINE; draft API waiting for BE 4.2.
-// - Ngăn: slots with server paging/sort/status filter in the URL; add a slot, change its capacity or status.
+// - Ngăn: slots with server paging/sort/status filter in the URL; change the capacity or status of a slot.
 // - Khóa kiosk (ADMIN): with KIOSK_PAIRING_MANAGE, pairing codes (backend #78, ./MachineKioskPairing.tsx: create a one-time
 //   code, history, cancel); with KIOSK_CREDENTIAL_MANAGE, key history by prefix (how it was issued, device, last use); issue a key (shown once, with a copy button, and
 //   never stored anywhere), revoke with a confirmation. With MACHINE_REPORT_LINK_MANAGE also "Đổi mã QR báo sự cố"
-//   (POST /machines/{id}/report-token/rotate, backend #74) after a confirmation: the old QR stops working at once.
+//   (POST /machines/{id}/report-token/rotate, backend #74) after a confirmation: the old QR stops working at once. With
+//   MACHINE_WRITE also the machine's MQTT account (./MachineMqttAccount.tsx).
 // No delete anywhere. STAFF (MACHINE_READ) sees the overview and the slots, read only.
 // The overview also holds the machine photo (backend #80): ADMIN (MACHINE_WRITE) uploads, replaces or removes it.
 import { useEffect, useId, useRef, useState } from 'react'
@@ -48,7 +49,7 @@ import { focusByKey, focusLost, useReturnFocus } from '../return-focus.ts'
 import { saleState } from '../machines.ts'
 import type { MachineStatus } from '../machines.ts'
 import {
-  MACHINE_STATUS_ACTIONS, SLOT_FILTER_KEYS, SLOT_SORT, SLOT_STATUSES, SLOT_STATUS_HELP, TAB_LABELS,
+  MACHINE_STATUS_ACTIONS, SLOT_FILTER_KEYS, SLOT_SORT, SLOT_STATUSES, SLOT_STATUS_HELP, SLOT_UNSUPPORTED, TAB_LABELS,
   KEY_NOT_RETURNED, describeKeyError, keyLeaveQuestion, describeSlotError, describeSlotStatusError, describeStatusError, hasActiveKey, issuedKey, issuePrompt, maskedKey, missingForSale,
   readDetailTab, readSlotFilters, readiness, slotListQuery, statusTargets, stockFieldText, tabSearch, updateSlotBody, validateSlot, visibleTabs,
 } from '../machine-detail.ts'
@@ -58,6 +59,7 @@ import MachineSensorsTab from './MachineSensorsTab.tsx'
 import MachineMaintenanceTab from './MachineMaintenanceTab.tsx'
 import MachineSalesTab from './MachineSalesTab.tsx'
 import { PairingPanel } from './MachineKioskPairing.tsx'
+import { MqttAccountPanel } from './MachineMqttAccount.tsx'
 import { issuedViaLabel } from '../kiosk-pairing.ts'
 import { ImagePanel } from '../media-parts.tsx'
 
@@ -156,7 +158,7 @@ function MachineDetailPage({ machineId }: { machineId: string }) {
       <TabsContent value="maintenance"><MachineMaintenanceTab machine={data} connection={machine} reloadMachine={machine.reload}
         openStatusChange={canWrite && data.status !== 'MAINTENANCE' ? () => jumpTo('overview', 'machine-status-MAINTENANCE') : undefined} /></TabsContent>
       <TabsContent value="slots"><SlotsTab machine={data} canWrite={canWrite} canKeys={canKeys} canInventory={canInventory} canInventoryScreen={canInventoryScreen} jumpTo={jumpTo} /></TabsContent>
-      {canKioskTab && <TabsContent value="kiosk"><KioskTab machine={data} canKeys={canKeys} canPairing={canPairing} />{canReportLink && <ReportLinkPanel machine={data} />}</TabsContent>}
+      {canKioskTab && <TabsContent value="kiosk"><KioskTab machine={data} canKeys={canKeys} canPairing={canPairing} />{canWrite && <MqttAccountPanel machine={data} />}{canReportLink && <ReportLinkPanel machine={data} />}</TabsContent>}
     </Tabs>
     {editing && <MachineSheet machine={data} close={() => setEditing(false)} done={machine.reload} />}
   </>
@@ -316,7 +318,8 @@ function SlotsTab({ machine, canWrite, canKeys, canInventory, canInventoryScreen
     ...(canInventory ? [{ head: 'Tồn kho', cell: (slot: Slot) => <SlotSummary machineId={machineId} slot={slot} /> }] : []),
     { head: 'Trạng thái', sortKey: 'status', cell: slot => <span className="grid justify-items-start gap-1"><StatusBadge domain="slot" value={slot.status} />
       {/* #118: a column with an open gate does not sell until every gate is closed. */}
-      {(slot.lowerOpen || slot.upperOpen) && <span className="text-xs font-medium text-status-warning-foreground">{gateStateText(gatesOf(slot))}</span>}</span> },
+      {(slot.lowerOpen || slot.upperOpen) && <span className="text-xs font-medium text-status-warning-foreground">{gateStateText(gatesOf(slot))}</span>}
+      {slot.supported === false && <span className="text-xs text-muted-foreground">Máy chưa hỗ trợ ngăn này</span>}</span> },
     { head: 'Cập nhật', secondary: true, nowrap: true, cell: slot => formatDateTime(slot.updatedAt) },
     ...(canWrite || canInventoryScreen ? [{ head: 'Thao tác', cell: (slot: Slot) => <RowActionStack>
       {canWrite && <>
@@ -397,7 +400,9 @@ function SlotSheet({ machineId, slot, close, done }: { machineId: string; slot: 
 function SlotStatusSheet({ machineId, slot, close, done }: { machineId: string; slot: Slot; close: () => void; done: () => void }) {
   const [status, setStatus] = useState<SlotStatus>(SLOT_STATUSES.find(value => value !== slot.status) ?? 'ACTIVE')
   const name = useId()
-  return <FormSheet title={`Trạng thái ngăn ${slot.slotCode}`} submitLabel="Đổi trạng thái" successMessage="Đã đổi trạng thái ngăn" close={close}
+  // An older backend does not send `supported`: only an explicit false blocks.
+  const blocked = slot.supported === false && status === 'ACTIVE'
+  return <FormSheet submitDisabled={blocked} title={`Trạng thái ngăn ${slot.slotCode}`} submitLabel="Đổi trạng thái" successMessage="Đã đổi trạng thái ngăn" close={close}
     successDescription={`Ngăn ${slot.slotCode} chuyển sang ${statusMeta('slot', status).label}.`}
     description={<>Hiện tại: {statusMeta('slot', slot.status).label}. Không xóa ngăn; lịch sử hộp và đơn hàng được giữ nguyên.</>}
     onSubmit={async () => {
@@ -417,7 +422,7 @@ function SlotStatusSheet({ machineId, slot, close, done }: { machineId: string; 
           <input id={id} type="radio" name={name} value={value} checked={status === value} disabled={current} onChange={() => setStatus(value)} className="mt-1 size-4 accent-primary" />
           <span className="grid gap-0.5">
             <span className="text-sm font-medium">{statusMeta('slot', value).label}{current ? ' (hiện tại)' : ''}</span>
-            <span className="text-[13px] text-muted-foreground">{SLOT_STATUS_HELP[value]}</span>
+            <span className="text-[13px] text-muted-foreground">{value === 'ACTIVE' && slot.supported === false ? SLOT_UNSUPPORTED : SLOT_STATUS_HELP[value]}</span>
           </span>
         </label>
       })}

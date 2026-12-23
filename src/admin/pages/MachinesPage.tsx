@@ -26,7 +26,7 @@ import { useSession } from '../useSession.ts'
 import { Thumb } from '../media-parts.tsx'
 import {
   LIMITS, MACHINE_FILTER_KEYS, MACHINE_SORT, NEW_MACHINE, THRESHOLDS, createMachineBody, describeSaveError,
-  machineListQuery, machineValues, readMachineFilters, updateMachineBody, validateMachine,
+  machineListQuery, machineValues, readMachineFilters, registeredText, slotCountHint, updateMachineBody, validateMachine,
 } from '../machines.ts'
 import type { MachineValues } from '../machines.ts'
 
@@ -79,7 +79,7 @@ function MachinesPage() {
 }
 
 /**
- * Register a machine (no `machine`: the seven contract fields; the server sets status INACTIVE and lastSeenAt null) or
+ * Register a machine (no `machine`: the server generates the code, creates the columns and sets status INACTIVE; the code is shown once saved) or
  * edit its configuration (name, location, thresholds; the code is fixed and the status has its own endpoint). Used by
  * the list (register) and by the detail page (edit).
  */
@@ -88,15 +88,15 @@ export function MachineSheet({ machine, close, done }: { machine?: Machine; clos
   const form = useForm<MachineValues>(machine ? machineValues(machine) : { ...NEW_MACHINE })
   const { values, errors } = form
   return <FormSheet title={editing ? 'Sửa cấu hình máy' : 'Đăng ký máy'} submitLabel={editing ? 'Lưu thay đổi' : 'Đăng ký máy'}
-    successMessage={editing ? 'Đã lưu cấu hình máy' : 'Đã đăng ký máy'} close={close}
-    successDescription={editing ? undefined : `Máy ${values.code.trim().toUpperCase()} có sẵn ngăn A và B, mỗi ngăn ${values.slotCapacity.trim()} hộp.`} onFieldErrors={form.setErrors}
+    successMessage={editing ? 'Đã lưu cấu hình máy' : 'Đã đăng ký máy'} close={close} onFieldErrors={form.setErrors}
     onSubmit={async () => {
       const mode = editing ? 'edit' : 'create'
       const problems = validateMachine(values, mode)
       if (Object.keys(problems).length) form.fail(problems)
+      let registered: string | undefined
       try {
         if (machine) await machinesApi.update(machine.id, withVersion(updateMachineBody(values), machine.version))
-        else await machinesApi.create(createMachineBody(values))
+        else registered = registeredText((await machinesApi.create(createMachineBody(values))).code, values)
       } catch (error) {
         // Editing a machine that is gone (404) or changed meanwhile (409): reload behind the sheet, as for slots and status.
         if (editing && error instanceof ApiError && (error.status === 404 || error.status === 409)) done()
@@ -104,18 +104,19 @@ export function MachineSheet({ machine, close, done }: { machine?: Machine; clos
         throw describeSaveError(error, mode)
       }
       done()
+      return registered
     }}>
-    {editing
-      ? <FormField label="Mã máy" className="mb-4">
-        <Input value={machine.code} readOnly className="font-mono" /></FormField>
-      : <FormField label="Mã máy" required error={errors.code} className="mb-4">
-        <Input value={values.code} maxLength={LIMITS.code} autoComplete="off" spellCheck={false} autoCapitalize="characters" className="font-mono" onChange={event => form.set('code')(event.target.value)} /></FormField>}
+    {machine && <FormField label="Mã máy" className="mb-4"><Input value={machine.code} readOnly className="font-mono" /></FormField>}
     <FormField label="Tên máy" required error={errors.name} className="mb-4">
       <Input value={values.name} maxLength={LIMITS.name} autoComplete="off" onChange={event => form.set('name')(event.target.value)} /></FormField>
     <FormField label="Vị trí đặt máy" required error={errors.location} className="mb-4">
       <Input value={values.location} maxLength={LIMITS.location} autoComplete="off" onChange={event => form.set('location')(event.target.value)} /></FormField>
-    {!editing && <FormField label="Sức chứa mỗi ngăn A và B (số hộp)" required error={errors.slotCapacity} className="mb-4">
-      <Input value={values.slotCapacity} inputMode="numeric" autoComplete="off" onChange={event => form.set('slotCapacity')(event.target.value)} /></FormField>}
+    {!editing && <div className="grid grid-cols-2 gap-x-3 max-[420px]:grid-cols-1">
+      <FormField label="Số ngăn" required hint={slotCountHint(values.slotCount)} error={errors.slotCount} className="mb-4">
+        <Input value={values.slotCount} inputMode="numeric" maxLength={2} autoComplete="off" onChange={event => form.set('slotCount')(event.target.value)} /></FormField>
+      <FormField label="Sức chứa mỗi ngăn (số hộp)" required error={errors.slotCapacity} className="mb-4">
+        <Input value={values.slotCapacity} inputMode="numeric" autoComplete="off" onChange={event => form.set('slotCapacity')(event.target.value)} /></FormField>
+    </div>}
     <fieldset className="mb-2 rounded-lg border px-3.5 pt-2.5 pb-3.5">
       <legend className="px-1 text-[13px] font-medium">Ngưỡng môi trường</legend>
       <div className="grid grid-cols-2 gap-3 max-[420px]:grid-cols-1">

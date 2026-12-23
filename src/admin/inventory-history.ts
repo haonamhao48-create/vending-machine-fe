@@ -5,7 +5,7 @@
 // referenceId, type; no sort, the order is createdAt,desc). Rules: docs/inventory-management.md (LOAD rows of one load
 // share referenceId = operationId), backend InventoryService.remove (each REMOVE gets its own random referenceId, an
 // operation id shared with no other row, so it is shown but not offered as a filter), docs/order-management.md
-// (RESERVE / RETURN reference the order), backend DispenseService (SALE and the ADJUSTMENT RESERVED → DISPENSE_FAILED
+// (RESERVE and the RETURN of a hold reference the order; the RETURN JAM_CLEARED references the maintenance command), backend DispenseService (SALE and the ADJUSTMENT RESERVED → DISPENSE_FAILED
 // reference the order).
 import { ApiError } from '../api/client.ts'
 import { slotsApi } from '../api/resources.ts'
@@ -13,16 +13,16 @@ import type { InventoryTransaction } from '../api/resources.ts'
 import { oneOf, uuidParam } from '../lib/table-query.ts'
 
 /**
- * Types shown (filter and rows). RESERVE (a box held while the kiosk waits for payment) and RETURN (the hold released)
- * change no stock and only crowd the list, so the history leaves them out (BE spec 9d: the API stops listing them).
- * The box status "Đã giữ chỗ" is still shown on the slot map and box list.
+ * Types shown (filter and rows). RESERVE (a box held while the kiosk waits for payment) and the RETURN of such a hold change
+ * no stock and only crowd the list, so the history leaves them out, as the API does. The only RETURN shown is a jammed
+ * bowl put back for sale (reason JAM_CLEARED, BE #197). The box status "Đã giữ chỗ" is still shown on the slot map and box list.
  */
-export const TRANSACTION_TYPES = ['LOAD', 'SALE', 'EXPIRE', 'REMOVE', 'ADJUSTMENT'] as const
+export const TRANSACTION_TYPES = ['LOAD', 'SALE', 'EXPIRE', 'REMOVE', 'RETURN', 'ADJUSTMENT'] as const
 export type TransactionType = (typeof TRANSACTION_TYPES)[number]
-const HIDDEN_TYPES: readonly string[] = ['RESERVE', 'RETURN']
-/** Rows of a page without the hidden types, until the backend stops listing them (its counts may still include them). */
-export function shownTransactions<T extends { type?: string }>(rows: readonly T[] | undefined): T[] | undefined {
-  return rows?.filter(row => !HIDDEN_TYPES.includes(row.type ?? ''))
+export const JAM_CLEARED = 'JAM_CLEARED'
+/** Rows of a page without the holds and their releases (an older backend may still list them). */
+export function shownTransactions<T extends { type?: string; reason?: string | null }>(rows: readonly T[] | undefined): T[] | undefined {
+  return rows?.filter(row => row.type !== 'RESERVE' && (row.type !== 'RETURN' || row.reason === JAM_CLEARED))
 }
 
 /** URL keys of the filters, in the order they are written back (stable, shareable links). */
@@ -152,24 +152,25 @@ export function shortId(id: string | null | undefined): string {
   return id ? `…${id.slice(-8)}` : '—'
 }
 
-export type ReferenceKind = 'load' | 'order' | 'remove' | 'other'
+export type ReferenceKind = 'load' | 'order' | 'remove' | 'command' | 'other'
 
 /**
- * What the referenceId of a row points at: the load operation (phiếu nạp), the order, the removal operation (one row
- * only, so filtering by it shows nothing more than the row itself), or something not known here.
+ * What the referenceId of a row points at: the load operation (phiếu nạp), the order, the removal operation or
+ * the maintenance command that put a jammed bowl back (one row only, so filtering by it shows nothing more than the row itself), or something not known here.
  */
-export function referenceKind(row: Pick<InventoryTransaction, 'type' | 'referenceId' | 'statusBefore' | 'statusAfter'>): ReferenceKind | undefined {
+export function referenceKind(row: Pick<InventoryTransaction, 'type' | 'referenceId' | 'statusBefore' | 'statusAfter'> & { reason?: string | null }): ReferenceKind | undefined {
   if (!row.referenceId) return undefined
   if (row.type === 'LOAD') return 'load'
   if (row.type === 'REMOVE') return 'remove'
+  if (row.type === 'RETURN' && row.reason === JAM_CLEARED) return 'command'
   if (row.type === 'RESERVE' || row.type === 'SALE' || row.type === 'RETURN') return 'order'
   // The dispense failure correction references the order; any other adjustment may reference something else.
   if (row.type === 'ADJUSTMENT' && (row.statusBefore === 'RESERVED' || row.statusAfter === 'DISPENSE_FAILED')) return 'order'
   return 'other'
 }
 
-export const REFERENCE_LABELS: Record<ReferenceKind, string> = { load: 'Phiếu nạp', order: 'Đơn hàng', remove: 'Mã thao tác rút', other: 'Tham chiếu' }
-/** Whether a quick "filter by this reference" link makes sense: not for a removal, whose id belongs to that row alone. */
+export const REFERENCE_LABELS: Record<ReferenceKind, string> = { load: 'Phiếu nạp', order: 'Đơn hàng', remove: 'Mã thao tác rút', command: 'Lệnh bảo trì', other: 'Tham chiếu' }
+/** Whether a quick "filter by this reference" link makes sense: not for a removal or a command, whose id belongs to that row alone. */
 export function referenceFilterable(kind: ReferenceKind | undefined): boolean {
   return kind === 'load' || kind === 'order' || kind === 'other'
 }
@@ -191,6 +192,7 @@ const REASONS: Record<string, string> = {
   RESTOCK: 'Xả ngăn để nạp hàng mới',
   INSPECTION: 'Lấy ra kiểm tra',
   BATCH_BLOCKED: 'Lô bị chặn bán',
+  JAM_CLEARED: 'Đã xử lý kẹt, hộp còn tốt',
   OTHER: 'Lý do khác',
 }
 export function reasonText(reason: string | null | undefined): string {

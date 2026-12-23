@@ -6,7 +6,7 @@ import { conflict, created, fixedPage, Form, MockHttpError, notFound, ok } from 
 import type { Reply } from './http.ts'
 import type { HandlerContext, Route } from './handlers.ts'
 import { planTemplates } from './plan-templates.ts'
-import { headOf, history, machineView, permissionsOfUser, presentItems, setItemStatus } from './handlers.ts'
+import { dropAllocation, headOf, history, machineView, permissionsOfUser, presentItems, setItemStatus } from './handlers.ts'
 import type { MockAlert, MockItem, MockStore, MockUser } from './seed.ts'
 import type { components } from '../schema'
 import { addDays, addPeriod, isDateString, vietnamDate } from '../../admin/maintenance-schedules.ts'
@@ -1058,6 +1058,7 @@ function applyGateEffect(store: MockStore, command: MockMaintenanceCommand, now:
     for (const item of taken) {
       const before = item.status
       setItemStatus(item, 'REMOVED', now)
+      dropAllocation(store, item, now)
       item.removedAt = iso(now)
       history(store, item, 'REMOVE', now, { referenceId: command.id, performedBy: command.requestedById, reason: `${command.removed.reason} (${command.commandCode})`, statusBefore: before, statusAfter: 'REMOVED' })
     }
@@ -1151,6 +1152,7 @@ function applyEffect(store: MockStore, command: MockMaintenanceCommand, now: num
     for (const item of items) {
       const before = item.status
       setItemStatus(item, 'REMOVED', now)
+      dropAllocation(store, item, now)
       item.removedAt = iso(now)
       history(store, item, 'REMOVE', now, { referenceId: command.id, performedBy: command.requestedById, reason: `${reason} (${command.commandCode})`, statusBefore: before, statusAfter: 'REMOVED' })
     }

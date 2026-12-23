@@ -21,7 +21,7 @@ export const MACHINE_FILTER_KEYS = ['status', 'search'] as const
 export const MACHINE_SORT: SortRule = { fields: ['id', 'code', 'name', 'location', 'status', 'createdAt', 'updatedAt'], fallback: 'createdAt,desc' }
 
 /** Limits of CreateMachineRequest and of the `search` parameter. */
-export const LIMITS = { code: 64, name: 200, location: 500, search: 200 } as const
+export const LIMITS = { name: 200, location: 500, search: 200 } as const
 
 export interface MachineFilters { status: string; search: string; sort: SortState; page: number }
 
@@ -106,10 +106,32 @@ export function parseCapacity(raw: string): CapacityResult {
   return { ok: true, value }
 }
 
-/** `slotCapacity`: registration only, boxes in each of the two columns created with the machine. */
-export type MachineValues = { code: string; name: string; location: string; slotCapacity: string } & Record<ThresholdKey, string>
+/** Columns of a machine: A, B, C … up to Z. */
+export const SLOT_COUNT_MAX = 26
+/** Columns a machine runs until it reports more; the server creates the others INACTIVE (`supportedColumns`, BE #195). */
+export const SLOTS_SUPPORTED_AT_FIRST = 2
+const slotLetter = (position: number) => String.fromCharCode(64 + position)
+/** "A", "A và B", "A đến D". */
+const slotRange = (from: number, to: number) => (from === to ? slotLetter(from) : `${slotLetter(from)} ${to === from + 1 ? 'và' : 'đến'} ${slotLetter(to)}`)
+
+/** Number of columns typed by a person: a whole number from 1 to 26. */
+export function parseSlotCount(raw: string): CapacityResult {
+  const text = raw.trim()
+  if (!text) return { ok: false, message: 'Vui lòng nhập số ngăn.' }
+  const value = /^\d+$/.test(text) ? Number(text) : NaN
+  return value >= 1 && value <= SLOT_COUNT_MAX ? { ok: true, value } : { ok: false, message: `Số ngăn là số nguyên từ 1 đến ${SLOT_COUNT_MAX}.` }
+}
+/** What happens to the columns the machine does not run yet; '' when there are none. */
+export function slotCountHint(raw: string): string {
+  const count = parseSlotCount(raw)
+  if (!count.ok || count.value <= SLOTS_SUPPORTED_AT_FIRST) return ''
+  return `Ngăn ${slotRange(SLOTS_SUPPORTED_AT_FIRST + 1, count.value)} chưa bán được cho tới khi máy báo có hỗ trợ.`
+}
+
+/** `slotCount`, `slotCapacity`: registration only, the columns created with the machine and the boxes in each of them. */
+export type MachineValues = { name: string; location: string; slotCount: string; slotCapacity: string } & Record<ThresholdKey, string>
 /** Starting values of the registration form: the usual cold-chain range for cut fruit, editable before saving. */
-export const NEW_MACHINE: MachineValues = { code: '', name: '', location: '', slotCapacity: '', minTemperature: '2', maxTemperature: '8' }
+export const NEW_MACHINE: MachineValues = { name: '', location: '', slotCount: String(SLOTS_SUPPORTED_AT_FIRST), slotCapacity: '', minTemperature: '2', maxTemperature: '8' }
 
 export type ThresholdResult = { ok: true; value: number } | { ok: false; message: string }
 
@@ -126,23 +148,21 @@ export function parseThreshold(raw: string, min: number, max: number): Threshold
 }
 
 /** Form values of an existing machine (editing); thresholds written the Vietnamese way, e.g. `2,5`. */
-export function machineValues(machine: Pick<S['MachineResponse'], 'code' | 'name' | 'location' | ThresholdKey>): MachineValues {
+export function machineValues(machine: Pick<S['MachineResponse'], 'name' | 'location' | ThresholdKey>): MachineValues {
   const text = (value: number) => String(value).replace('.', ',')
   return {
-    code: machine.code, name: machine.name, location: machine.location ?? '', slotCapacity: '',
+    name: machine.name, location: machine.location ?? '', slotCount: '', slotCapacity: '',
     minTemperature: text(machine.minTemperature), maxTemperature: text(machine.maxTemperature),
   }
 }
 
-/** Checks the backend also makes, shown beside the fields without a round trip. `code` and `slotCapacity` only when registering. */
+/** Checks the backend also makes, shown beside the fields without a round trip. `slotCount` and `slotCapacity` only when registering. */
 export function validateMachine(values: MachineValues, mode: 'create' | 'edit' = 'create'): Record<string, string> {
   const errors: Record<string, string> = {}
-  const code = values.code.trim(), name = values.name.trim(), location = values.location.trim()
+  const name = values.name.trim(), location = values.location.trim()
   if (mode === 'create') {
-    if (!code) errors.code = 'Vui lòng nhập mã máy.'
-    else if (code.length > LIMITS.code) errors.code = `Mã máy tối đa ${LIMITS.code} ký tự.`
-    // docs/machine-onboarding.md B1: the code is also the broker account and part of the MQTT topics.
-    else if (!/^[A-Za-z0-9_-]+$/.test(code)) errors.code = 'Mã máy chỉ gồm chữ không dấu, số, dấu “-” và “_”.'
+    const count = parseSlotCount(values.slotCount)
+    if (!count.ok) errors.slotCount = count.message
     const capacity = parseCapacity(values.slotCapacity)
     if (!capacity.ok) errors.slotCapacity = capacity.message
   }
@@ -163,13 +183,19 @@ export function validateMachine(values: MachineValues, mode: 'create' | 'edit' =
 
 /**
  * POST /machines body: exactly the contract fields. Status is not sent (the server registers every machine INACTIVE).
- * A machine always has its two physical columns: with `slotCapacity` the server creates A and B in the same transaction (#191). The code is uppercased here as the backend does, so what the person sees matches what is saved.
+ * Neither is the code: the server generates it and it never changes. The server creates the `slotCount` columns A, B, C …
+ * with the machine (BE #195); none is added later.
  */
 export function createMachineBody(values: MachineValues): CreateMachineBody {
   const errors = validateMachine(values)
   if (Object.keys(errors).length) throw new ValidationError(errors)
-  const capacity = parseCapacity(values.slotCapacity)
-  return { code: values.code.trim().toUpperCase(), ...configuration(values), ...(capacity.ok ? { slotCapacity: capacity.value } : {}) }
+  return { ...configuration(values), slotCount: Number(values.slotCount.trim()), slotCapacity: Number(values.slotCapacity.trim()) }
+}
+
+/** What was registered: the code the server gave and the columns that came with the machine. */
+export function registeredText(code: string, values: Pick<MachineValues, 'slotCount' | 'slotCapacity'>): string {
+  const count = Number(values.slotCount), capacity = values.slotCapacity.trim()
+  return `Mã máy ${code}, có ngăn ${slotRange(1, count)}${count === 1 ? ' chứa' : ', mỗi ngăn'} ${capacity} hộp.`
 }
 
 /** PUT /machines/{id} body: name, location and the four thresholds only (never code, status or lastSeenAt). */
@@ -187,13 +213,14 @@ function configuration(values: MachineValues): UpdateMachineBody {
   }
 }
 
-export const CODE_TAKEN = 'Mã máy này đã được dùng cho một máy khác (không phân biệt hoa thường). Hãy nhập mã khác.'
+/** 409 of POST /machines: the generated code met another one; a second try gets a new code. */
+export const REGISTER_CONFLICT = 'Máy chủ chưa tạo được mã máy. Hãy bấm Đăng ký máy lần nữa.'
 export const THRESHOLD_ORDER = 'Nhiệt độ tối thiểu phải nhỏ hơn nhiệt độ tối đa.'
 export const UNKNOWN_FIELD = 'Máy chủ từ chối dữ liệu gửi lên. Hãy tải lại trang rồi thử lại.'
 /** Any 409 of PUT /machines/{id} (no unique field is sent; the backend's generic message is English). */
 export const MACHINE_CONFLICT = 'Máy chủ từ chối vì máy vừa được thay đổi ở nơi khác. Hãy tải lại trang rồi thử lại.'
 export const MACHINE_NOT_FOUND = 'Không tìm thấy máy này nữa. Hãy quay lại danh sách máy.'
-const FORM_FIELDS = ['code', 'name', 'location', 'slotCapacity', 'minTemperature', 'maxTemperature'] as const
+const FORM_FIELDS = ['name', 'location', 'slotCount', 'slotCapacity', 'minTemperature', 'maxTemperature'] as const
 
 /** Bean-validation messages of the backend (English) in Vietnamese; an unknown message is kept as is. */
 export function translateFieldError(message: string): string {
@@ -211,9 +238,7 @@ export function translateFieldError(message: string): string {
 
 /**
  * Errors of POST /machines shown where they belong:
- * - 409: `code` is the only unique column of `machines` (V2 migration), so both the service check ("Machine code is
- *   already in use") and the constraint hit by two simultaneous registrations ("Request conflicts with existing
- *   data") mean a taken code: shown once, in Vietnamese, under the code field.
+ * - 409: `code` is the only unique column of `machines` and the server generates it: a form-level message to try again.
  * - 400 with field errors: under the matching fields in Vietnamese; a field the form does not have is named in the
  *   form-level message instead.
  * - 400 "minTemperature must be strictly below maxTemperature" (no field errors): a Vietnamese form-level message.
@@ -224,7 +249,7 @@ export function translateFieldError(message: string): string {
  */
 export function describeSaveError(error: unknown, mode: 'create' | 'edit' = 'create'): unknown {
   if (!(error instanceof ApiError)) return error
-  if (error.status === 409) return mode === 'create' ? new ValidationError({ code: CODE_TAKEN }) : new ApiError(409, MACHINE_CONFLICT)
+  if (error.status === 409) return new ApiError(409, mode === 'create' ? REGISTER_CONFLICT : MACHINE_CONFLICT)
   if (error.status === 404 && mode === 'edit') return new ApiError(404, MACHINE_NOT_FOUND)
   if (error.status !== 400) return error
   const entries = Object.entries(error.fieldErrors)
