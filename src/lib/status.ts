@@ -99,6 +99,7 @@ export const STATUS_CATALOG = {
     RESERVED: { label: 'Đã giữ chỗ', tone: 'warning', icon: 'lock', description: 'Hộp đang được giữ cho đơn này.' },
     DISPENSED: { label: 'Đã nhả hàng', tone: 'success', icon: 'active', description: 'Máy đã nhả hộp này cho khách.' },
     RELEASED: { label: 'Đã trả lại ngăn', tone: 'neutral', icon: 'refund', description: 'Đơn không hoàn tất nên hộp được trả lại ngăn để bán tiếp.' },
+    REMOVED: { label: 'Đã bỏ đi', tone: 'neutral', icon: 'ban', description: 'Máy không nhả được hộp này; nhân viên đã lấy ra bỏ đi.' },
   },
   inventoryTransactionType: {
     LOAD: { label: 'Nạp hàng', tone: 'success', icon: 'boxOk', description: 'Hộp được nạp vào ngăn.' },
@@ -106,7 +107,8 @@ export const STATUS_CATALOG = {
     SALE: { label: 'Bán', tone: 'info', icon: 'active', description: 'Hộp đã bán và nhả cho khách.' },
     EXPIRE: { label: 'Hết hạn', tone: 'danger', icon: 'expired', description: 'Hộp quá hạn sử dụng và không được bán nữa.' },
     REMOVE: { label: 'Rút hộp', tone: 'neutral', icon: 'ban', description: 'Hộp được rút khỏi ngăn.' },
-    RETURN: { label: 'Trả lại ngăn', tone: 'info', icon: 'refund', description: 'Hộp đang giữ chỗ được trả lại ngăn để bán tiếp.' },
+    // Only the jammed bowl put back for sale is listed (BE #197); the release of a hold is not.
+    RETURN: { label: 'Đưa lại bán', tone: 'info', icon: 'refund', description: 'Hộp bị kẹt được kiểm tra và đưa lại bán.' },
     // Backend records ADJUSTMENT only for a failed dispense (RESERVED → DISPENSE_FAILED); other uses keep their own text (eventText).
     ADJUSTMENT: { label: 'Nhả hàng lỗi', tone: 'danger', icon: 'wrench', description: 'Máy không nhả được hộp của đơn; hộp chặn ngăn cho tới khi được lấy ra.' },
   },

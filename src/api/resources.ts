@@ -120,6 +120,17 @@ export const kioskCredentialsApi = {
   revoke: (machineId: string, credentialId: string) => api.post<KioskCredential>(`/machines/${id(machineId)}/kiosk-credentials/${id(credentialId)}/revoke`),
 }
 
+/** Broker account of a machine (BE PR 199, MACHINE_WRITE): its username is the machine code; a password is answered once, never read again. */
+export type MqttAccount = S['MqttAccountResponse']
+export type MqttAccountSecret = S['MqttAccountSecretResponse']
+export const mqttAccountApi = {
+  get: (machineId: string, signal?: AbortSignal) => api.get<MqttAccount>(`/machines/${id(machineId)}/mqtt-account`, undefined, signal),
+  /** No body: the server generates the password. */
+  create: (machineId: string) => api.post<MqttAccountSecret>(`/machines/${id(machineId)}/mqtt-account`),
+  resetPassword: (machineId: string) => api.post<MqttAccountSecret>(`/machines/${id(machineId)}/mqtt-account/reset-password`),
+  remove: (machineId: string) => api.delete<MqttAccount>(`/machines/${id(machineId)}/mqtt-account`),
+}
+
 // Kiosk pairing of backend #78 (docs/kiosk-setup.md): the admin creates a one-time code (KIOSK_PAIRING_MANAGE), the
 // tablet exchanges it for the machine's key on the public endpoint (no Authorization header).
 export type PairingCode = S['PairingCodeResponse']

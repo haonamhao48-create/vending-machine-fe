@@ -206,7 +206,7 @@ function Boxes({ rows, canInventory, slotsPending, paid, order, tally }: {
     <h2 id="alloc-title" className={HEADING}>Hộp của đơn và nhả hàng</h2>
     <p className="mb-2! text-[14px]" aria-live="polite">
       {!paid ? noCommandText(order)
-        : tally.total ? <>Đã nhả <strong>{tally.dispensed}/{tally.total}</strong> hộp{tally.held ? <>, {tally.held} hộp {isLiveOrder(order) ? 'đang chờ máy nhả' : 'nhả lỗi đang chặn ngăn'}</> : null}{tally.released ? <>, {tally.released} hộp đã trả lại ngăn</> : null}.</>
+        : tally.total ? <>Đã nhả <strong>{tally.dispensed}/{tally.total}</strong> hộp{tally.held ? <>, {tally.held} hộp {isLiveOrder(order) ? 'đang chờ máy nhả' : 'nhả lỗi đang chặn ngăn'}</> : null}{tally.released ? <>, {tally.released} hộp đã trả lại ngăn</> : null}{tally.removed ? <>, {tally.removed} hộp lỗi đã bỏ đi</> : null}.</>
         : 'Chưa có hộp nào được giữ cho đơn này.'}
     </p>
     <DataTable state={NONE} rows={rows} rowKey={row => row.allocation.id ?? row.allocation.inventoryItemId ?? ''} caption="Hộp được giữ cho đơn"
@@ -217,7 +217,7 @@ function Boxes({ rows, canInventory, slotsPending, paid, order, tally }: {
         { head: 'Lô', secondary: true, cell: row => row.allocation.batchCode ?? '—' },
         { head: 'Hạn lô', secondary: true, cell: row => formatDateTime(row.allocation.batchExpiresAt) },
         { head: 'Giữ hộp', cell: row => <Badge domain="allocation" value={row.allocation.status} /> },
-        { head: 'Trả lại ngăn lúc', secondary: true, cell: row => formatDateTime(row.allocation.releasedAt) },
+        { head: 'Trả lại hoặc bỏ đi lúc', secondary: true, cell: row => formatDateTime(row.allocation.releasedAt) },
         ...(canInventory ? [{ head: 'Thao tác', cell: (row: AllocationRow) => <RowActionStack>
           {(row.slotId || !slotsPending) && <OpenButton to={row.slotPath} label={`Xem ngăn ${row.allocation.slotCode ?? ''} trên sơ đồ`}>Xem ngăn</OpenButton>}
           {row.boxPath && <OpenButton to={row.boxPath} label={`Lịch sử hộp ${shortId(row.allocation.inventoryItemId)}`}>Lịch sử hộp</OpenButton>}

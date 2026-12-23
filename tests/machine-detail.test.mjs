@@ -2,16 +2,17 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ApiError, configureClient } from '../src/api/client.ts'
 import { CHECK_FIELDS, ValidationError, describeFormFailure } from '../src/admin/form-error.ts'
-import { authApi, kioskCredentialsApi, machinesApi, productsApi, slotsApi } from '../src/api/resources.ts'
+import { authApi, kioskCredentialsApi, machinesApi, mqttAccountApi, productsApi, slotsApi } from '../src/api/resources.ts'
 import { createMockFetcher, parseSelection } from '../src/api/mock/fetcher.ts'
 import { MOCK_ACCOUNTS, MOCK_PASSWORDS } from '../src/api/mock/seed.ts'
 import { UNKNOWN_FIELD } from '../src/admin/machines.ts'
 import {
-  KEY_CHANGED, KEY_GONE, KEY_NOT_RETURNED, KEY_RACE, MACHINE_GONE, MACHINE_STATUS_ACTIONS, MALFORMED, PREFIX_RETRY, SLOT_CONFLICT, SLOT_GONE, SLOT_SORT,
+  KEY_CHANGED, KEY_GONE, KEY_NOT_RETURNED, KEY_RACE, MACHINE_GONE, MACHINE_STATUS_ACTIONS, MALFORMED, PREFIX_RETRY, SLOT_CONFLICT, SLOT_GONE, SLOT_SORT, SLOT_UNSUPPORTED,
   STATUS_CONFLICT, describeKeyError, describeSlotError, describeSlotStatusError, describeStatusError, hasActiveKey, issuePrompt, issuedKey, keyLeaveQuestion, maskedKey,
   missingForSale, parseCapacity, readDetailTab, readSlotFilters, readiness, slotListQuery, statusTargets, tabSearch, updateSlotBody, validateSlot,
   visibleTabs,
 } from '../src/admin/machine-detail.ts'
+import { MQTT_CODE_UNUSABLE, MQTT_EXISTS, MQTT_MISSING, MQTT_UNSURE, describeMqttError, mqttStateText, passwordLeaveQuestion } from '../src/admin/mqtt-account.ts'
 
 const slot = (patch = {}) => ({ capacity: ' 6 ', ...patch })
 
@@ -186,6 +187,44 @@ test('mock: product → machine → 2 slots → key (shown once) → ACTIVE, wit
   await assert.rejects(slotsApi.create(machine.id, { slotCode: 'B', capacity: 2 }), error => error.status === 403)
   await assert.rejects(kioskCredentialsApi.list(machine.id), error => error.status === 403)
   await assert.rejects(machinesApi.setStatus(machine.id, 'INACTIVE'), error => error.status === 403)
+})
+
+test('BE #195: a column the machine does not run cannot be switched on; a capacity below the stock is told under the field', async () => {
+  const unsupported = describeSlotStatusError(new ApiError(409, 'x', {}, undefined, { code: 'COLUMN_NOT_SUPPORTED', params: { slotCode: 'C', supported: 2 } }))
+  assert.equal(unsupported.message, SLOT_UNSUPPORTED)
+  const below = describeSlotError(new ApiError(409, 'x', {}, undefined, { code: 'CAPACITY_BELOW_STOCK', params: { slotCode: 'A', capacity: 2, physical: 5 } }))
+  assert.match(below.fieldErrors.capacity, /đang có 5 hộp/)
+
+  let token = null
+  const fetcher = createMockFetcher(parseSelection('all'), { getSearch: () => '', now: () => Date.now(), realFetch: async () => { throw new Error('no network') } })
+  configureClient({ baseUrl: '', fetcher, getToken: () => token, onUnauthorized: () => {} })
+  token = (await authApi.login({ email: MOCK_ACCOUNTS.admin, password: MOCK_PASSWORDS.admin })).accessToken
+  const machine = await machinesApi.create({ name: 'Máy 3 ngăn', location: 'Tòa C', minTemperature: 2, maxTemperature: 8, slotCount: 3 })
+  const third = (await slotsApi.list(machine.id, { sort: 'slotCode,asc' })).content[2]
+  assert.deepEqual([third.slotCode, third.capacity, third.status, third.supported], ['C', 6, 'INACTIVE', false])
+  await assert.rejects(slotsApi.setStatus(machine.id, third.id, 'ACTIVE'), error => describeSlotStatusError(error).message === SLOT_UNSUPPORTED)
+
+  // The MQTT account: created once with its password, reset, deleted; no password is ever read again.
+  assert.deepEqual(await mqttAccountApi.get(machine.id), { machineId: machine.id, username: machine.code, exists: false, enabled: false })
+  await assert.rejects(mqttAccountApi.resetPassword(machine.id), error => describeMqttError(error).message === MQTT_MISSING)
+  const made = await mqttAccountApi.create(machine.id)
+  assert.equal(made.username, machine.code)
+  assert.ok(made.password.length >= 12)
+  await assert.rejects(mqttAccountApi.create(machine.id), error => describeMqttError(error).message === MQTT_EXISTS)
+  assert.notEqual((await mqttAccountApi.resetPassword(machine.id)).password, made.password)
+  assert.deepEqual(Object.keys(await mqttAccountApi.get(machine.id)).sort(), ['enabled', 'exists', 'machineId', 'username'])
+  assert.equal((await mqttAccountApi.remove(machine.id)).exists, false)
+  token = (await authApi.login({ email: MOCK_ACCOUNTS.staff, password: MOCK_PASSWORDS.staff })).accessToken
+  await assert.rejects(mqttAccountApi.get(machine.id), error => error.status === 403)
+})
+
+test('MQTT account: no answer or a 503 asks to look again before retrying; leaving asks while a password is shown', () => {
+  for (const status of [0, 503]) assert.equal(describeMqttError(new ApiError(status, 'x', {}, undefined, { code: 'MQTT_ACCOUNTS_UNAVAILABLE' })).message, MQTT_UNSURE)
+  assert.equal(describeMqttError(new ApiError(409, 'x', {}, undefined, { code: 'MACHINE_CODE_NOT_USABLE' })).message, MQTT_CODE_UNUSABLE)
+  assert.deepEqual([[false, false], [true, false], [true, true]].map(([exists, enabled]) => mqttStateText({ exists, enabled })), ['Chưa có tài khoản', 'Đang bị tắt trên máy chủ MQTT', 'Đang dùng được'])
+  assert.equal(passwordLeaveQuestion(false, false), null)
+  assert.match(passwordLeaveQuestion(false, true), /chỉ hiện lần này/)
+  assert.match(passwordLeaveQuestion(true, false), /Đang tạo mật khẩu/)
 })
 
 test('leaving the screen asks first while a kiosk key is being issued or shown, never otherwise', () => {

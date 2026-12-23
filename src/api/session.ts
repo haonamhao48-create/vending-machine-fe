@@ -7,7 +7,7 @@
 // in a URL.
 // The login response carries no user object, so roles are read from the JWT claims for UI hints only;
 // the backend remains the authority and every call must still handle 403.
-import { api as client, configureClient, request } from './client.ts'
+import { api as client, configureClient, errorCodeOf, request } from './client.ts'
 import type { components } from './schema'
 
 type LoginResponse = components['schemas']['LoginResponse']
@@ -63,6 +63,8 @@ let current: Session | null = null
 let loaded = false
 /** Set once the session-expiry redirect has started, so a burst of 401s redirects only once. */
 let expiryHandled = false
+/** BE #200: the server ended the current session because the account (ADMIN) signed in elsewhere; told on the login page. */
+let replaced = false
 /** BE #160: the session whose password must be changed first (login, refresh, /auth/me or a 403 said so). */
 let mustChangeToken: string | null = null
 const listeners = new Set<() => void>()
@@ -117,7 +119,7 @@ try {
     if (event.key !== STORAGE_KEY && event.key !== null) return
     const next = readStored()
     if ((next?.token ?? null) === (current?.token ?? null)) return
-    current = next; loaded = true; expiryHandled = false
+    current = next; loaded = true; expiryHandled = false; replaced = false
     emit()
   })
 } catch { /* no window (tests) */ }
@@ -143,7 +145,7 @@ export function startSession(token: string, remember = true, refresh: RefreshPar
   const refreshExpiresAt = refreshTime(refresh.refreshExpiresAt)
   if (refresh.refreshToken && refreshExpiresAt) { session.refreshToken = refresh.refreshToken; session.refreshExpiresAt = refreshExpiresAt }
   current = session; loaded = true
-  expiryHandled = false
+  expiryHandled = false; replaced = false
   mustChangeToken = refresh.mustChangePassword ? session.token : null
   remembered = remember
   persist(session, remember)
@@ -190,7 +192,8 @@ export function refreshSession(): Promise<string | null> {
       // Only a refused refresh token ends it.
       const status = error instanceof Error && 'status' in error ? (error as { status: number }).status : undefined
       if (status === 0 || status === 429 || (status !== undefined && status >= 500)) return session.token
-      // Refused (used, revoked or expired): never sent again; the session lasts only as long as its access token.
+      if (errorCodeOf(error) === SESSION_REPLACED) replaced = true
+      // Refused (used, revoked, replaced or expired): never sent again; the session lasts only as long as its access token.
       if (current?.refreshToken === session.refreshToken) { current = { ...current, refreshToken: undefined, refreshExpiresAt: undefined } }
       return null
     }
@@ -217,11 +220,20 @@ async function ensureFresh(): Promise<void> {
   if (session && session.expiresAt - REFRESH_MARGIN_MS <= Date.now() && canRefresh(session)) await refreshSession()
 }
 
-/** After a 401 for `rejectedToken`: whether a newer access token is now available (refreshed here or by another tab). */
-async function retryAfterUnauthorized(rejectedToken: string | null): Promise<boolean> {
+/**
+ * After a 401 for `rejectedToken`: whether a newer access token is now available (refreshed here or by another tab).
+ * SESSION_REPLACED is never refreshed; the newer sign-in may be another tab of this browser, whose session is then used.
+ */
+async function retryAfterUnauthorized(rejectedToken: string | null, code?: string): Promise<boolean> {
   const session = getSession()
   if (!session || !rejectedToken) return false
   if (session.token !== rejectedToken) return true
+  if (code === SESSION_REPLACED) {
+    const latest = readStored()
+    if (latest && latest.token !== rejectedToken) { current = latest; emit(); return true }
+    replaced = true
+    return false
+  }
   if (!canRefresh(session)) return false
   const next = await refreshSession()
   return !!next && next !== rejectedToken
@@ -279,9 +291,18 @@ export function subscribeSession(listener: () => void) {
 export function sessionEndsAt(session: Session): number { return session.refreshToken ? session.refreshExpiresAt ?? session.expiresAt : session.expiresAt }
 export function hasRole(session: Session | null, role: Role) { return !!session?.user.roles.includes(role) }
 
-export function loginPathFor(pathname: string, search = ''): string {
+export const SESSION_REPLACED = 'SESSION_REPLACED'
+/** Query of /login that says the account signed in elsewhere. */
+const REPLACED_QUERY = 'reason=replaced'
+export function wasReplaced(search: string): boolean {
+  return new URLSearchParams(search).get('reason') === 'replaced'
+}
+
+/** The login page, back to this page afterwards; `replacedElsewhere` adds why the session ended. */
+export function loginPathFor(pathname: string, search = '', replacedElsewhere = false): string {
   const target = pathname + search
-  return isReturnTarget(target) ? `/login?next=${encodeURIComponent(target)}` : '/login'
+  const query = [isReturnTarget(target) ? `next=${encodeURIComponent(target)}` : '', replacedElsewhere ? REPLACED_QUERY : ''].filter(Boolean).join('&')
+  return query ? `/login?${query}` : '/login'
 }
 
 /** /admin and its screens, or /staff and the same screens as staff (field work) see them in the address bar. */
@@ -321,7 +342,7 @@ export function expireSession(location: { pathname: string; search: string } = w
   if (rejectedToken !== undefined && rejectedToken !== (current?.token ?? null)) return null
   if (expiryHandled) return null
   expiryHandled = true
-  const target = loginPathFor(location.pathname, location.search)
+  const target = loginPathFor(location.pathname, location.search, replaced)
   endSession()
   if (location.pathname.startsWith('/login')) return null
   redirect(target)

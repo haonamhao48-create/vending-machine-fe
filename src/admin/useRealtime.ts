@@ -23,7 +23,8 @@ export function useRealtime(): void {
       onChange: change => emitLive({ type: 'changed', change }),
       onRefused: async code => {
         if (code === CLOSE_PASSWORD_CHANGE) { requirePasswordChange(); return false }
-        // Why is not told. An authenticated call finds out: a refused session is refreshed or ends there (client.ts).
+        // An authenticated call finds out why: a refused session is refreshed, or ends there (client.ts), also when the account
+        // signed in elsewhere (reason SESSION_REPLACED).
         await api.get('/auth/me', undefined, markBackground(new AbortController().signal)).catch(() => undefined)
         return !!getSession()
       },

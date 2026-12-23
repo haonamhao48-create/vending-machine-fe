@@ -298,7 +298,8 @@ export function FormSheet({ title, description, submitLabel = 'Lưu', successMes
   /** Second line of that toast (what changed); defaults to the title, `null` for none. */
   successDescription?: string | null
   close: () => void
-  onSubmit: () => Promise<void>
+  /** May resolve to the second line of the toast, when only the answer of the server tells it. */
+  onSubmit: () => Promise<string | void>
   children: ReactNode
   onFieldErrors?: (fieldErrors: Record<string, string>) => void
   /** Submit styled as a destructive action (e.g. taking a box out). */
@@ -327,8 +328,8 @@ export function FormSheet({ title, description, submitLabel = 'Lưu', successMes
     if (pending) return
     setPending(true); setMessage('')
     try {
-      await onSubmit(); close()
-      toast.success(successMessage ?? `Đã ${submitLabel.charAt(0).toLowerCase()}${submitLabel.slice(1)}`, toastDetail(successDescription, title, submitLabel))
+      const told = await onSubmit(); close()
+      toast.success(successMessage ?? `Đã ${submitLabel.charAt(0).toLowerCase()}${submitLabel.slice(1)}`, toastDetail(told ?? successDescription, title, submitLabel))
     } catch (error) {
       const failure = describeFormFailure(error)
       if (failure.fieldErrors) onFieldErrors?.(failure.fieldErrors)

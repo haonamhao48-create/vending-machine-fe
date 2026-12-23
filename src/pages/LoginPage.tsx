@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { describeLoginError, login, LoginError, returnTarget, validateLogin } from '../features/auth/auth'
 import type { LoginFailure, LoginFieldErrors } from '../features/auth/auth'
-import { getSession } from '../api/session'
+import { getSession, wasReplaced } from '../api/session'
 import { landingFor } from '../admin/routes'
 import { navigate } from '../lib/router'
 import { useTheme } from '../lib/theme'
@@ -51,6 +51,7 @@ function LoginPage() {
   const [submitted, setSubmitted] = useState(false)
   const [pending, setPending] = useState(false)
   const [returnTo] = useState(() => returnTarget(window.location.search))
+  const [replaced] = useState(() => wasReplaced(window.location.search))
   const emailRef = useRef<HTMLInputElement>(null)
   const passwordRef = useRef<HTMLInputElement>(null)
   const feedbackRef = useRef<HTMLDivElement>(null)
@@ -145,9 +146,11 @@ function LoginPage() {
             <h1 id="login-title" className="text-[30px] leading-[1.25] font-extrabold tracking-[-1px] min-[761px]:text-[34px]">Đăng nhập</h1>
           </div>
 
-          {returnTo && <div className="mb-6 flex gap-3 rounded-lg bg-status-info px-4 py-3 text-sm leading-normal text-status-info-foreground">
+          {(replaced || returnTo) && <div className="mb-6 flex gap-3 rounded-lg bg-status-info px-4 py-3 text-sm leading-normal text-status-info-foreground">
             <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            <span>Phiên đăng nhập đã hết hạn hoặc bạn chưa đăng nhập. Đăng nhập lại để quay về trang đang xem.</span>
+            <span>{replaced
+              ? 'Tài khoản vừa đăng nhập ở nơi khác nên bạn bị đăng xuất ở đây. Nếu không phải bạn đăng nhập, hãy đăng nhập lại và đổi mật khẩu ngay.'
+              : 'Phiên đăng nhập đã hết hạn hoặc bạn chưa đăng nhập. Đăng nhập lại để quay về trang đang xem.'}</span>
           </div>}
 
           <form onSubmit={handleSubmit} noValidate aria-busy={pending} className="flex flex-col gap-5">

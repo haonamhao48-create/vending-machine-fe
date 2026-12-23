@@ -19,8 +19,10 @@ import {
   ACCOUNT_HOLDER_MAX, BANK_NAME_MAX, buildOrderReportForm, buildReportForm, CONTACT_NAME_MAX, describeIncidentError, DESCRIPTION_MAX, draftFromSearch, emptyDraft, EXPIRED_MESSAGE,
   firstErrorField, formLoadProblem, GONE_MESSAGE, limitsOf, megabytes, offeredOrderTypes, offeredTypes, orderThankYou, orderTokenFromPath, photoError, photoLabel, PHOTO_TYPES,
   tokenFromPath, typeOption, validateIncident, validateOrderIncident, waitText,
+  PHOTO_MAX_BYTES, preparePhotos,
 } from '../features/incident/incident'
 import type { FormLoadProblem, IncidentDraft, IncidentFailure, IncidentField, IncidentFieldErrors, Photo, ReportType } from '../features/incident/incident'
+import { shrinkPhoto } from '../lib/shrink-photo'
 import { useTheme } from '../lib/theme'
 import { formatDateTime, formatMoney } from '../lib/format'
 
@@ -156,7 +158,7 @@ function ReportFormView({ token, form, order, onGone, onExpired, onReported }: {
   useEffect(() => () => previewsRef.current.forEach(url => URL.revokeObjectURL(url)), [])
   function showPreviews(photos: Photo[]) {
     previewsRef.current.forEach(url => URL.revokeObjectURL(url))
-    previewsRef.current = photos.map(photo => (photoError(photo, limits.maxPhotoBytes) ? '' : URL.createObjectURL(photo)))
+    previewsRef.current = photos.map(photo => (photoError(photo) ? '' : URL.createObjectURL(photo)))
     setPreviews(previewsRef.current)
   }
 
@@ -186,7 +188,7 @@ function ReportFormView({ token, form, order, onGone, onExpired, onReported }: {
     const kept = photos.slice(0, limits.maxPhotos)
     update('photos', kept)
     showPreviews(kept)
-    const problem = photos.length > limits.maxPhotos ? `Tối đa ${limits.maxPhotos} ảnh; đã bỏ ${photos.length - limits.maxPhotos} ảnh thừa.` : kept.map(photo => photoError(photo, limits.maxPhotoBytes)).find(Boolean)
+    const problem = photos.length > limits.maxPhotos ? `Tối đa ${limits.maxPhotos} ảnh; đã bỏ ${photos.length - limits.maxPhotos} ảnh thừa.` : kept.map(photo => photoError(photo)).find(Boolean)
     if (problem) setErrors(previous => ({ ...previous, photos: problem }))
   }
 
@@ -194,7 +196,7 @@ function ReportFormView({ token, form, order, onGone, onExpired, onReported }: {
     const photos = draft.photos.filter((_, position) => position !== index)
     update('photos', photos)
     showPreviews(photos)
-    const problem = photos.map(photo => photoError(photo, limits.maxPhotoBytes)).find(Boolean)
+    const problem = photos.map(photo => photoError(photo)).find(Boolean)
     setErrors(previous => ({ ...previous, photos: problem }))
     photoInputRef.current?.focus()
   }
@@ -218,9 +220,13 @@ function ReportFormView({ token, form, order, onGone, onExpired, onReported }: {
     requestRef.current = controller
     setPending(true)
     try {
+      const prepared = await preparePhotos(draft.photos, limits, shrinkPhoto)
+      if (controller.signal.aborted) return
+      if ('failed' in prepared) { fail({ fieldErrors: { photos: `Không thu nhỏ được ảnh ${prepared.failed + 1}. Bỏ ảnh đó rồi chọn hoặc chụp ảnh khác.` }, message: '', focus: 'photos', rateLimited: false }); return }
+      const sent = { ...draft, photos: prepared.photos }
       const result = byOrder
-        ? await publicReportsApi.orderSubmit(token, buildOrderReportForm(draft), controller.signal)
-        : await publicReportsApi.submit(token, buildReportForm(draft), controller.signal)
+        ? await publicReportsApi.orderSubmit(token, buildOrderReportForm(sent), controller.signal)
+        : await publicReportsApi.submit(token, buildReportForm(sent), controller.signal)
       if (controller.signal.aborted) return
       setReceipt(result)
     } catch (error) {
@@ -339,7 +345,7 @@ function ReportFormView({ token, form, order, onGone, onExpired, onReported }: {
             <ImagePlus className="size-5" aria-hidden="true" />{draft.photos.length >= limits.maxPhotos ? `Đã chọn đủ ${limits.maxPhotos} ảnh` : draft.photos.length ? 'Thêm ảnh' : 'Chọn hoặc chụp ảnh'}
           </label>
           <small id="incident-photo-message" className={errors.photos ? 'text-xs font-medium text-destructive' : 'text-xs font-normal text-muted-foreground'}>
-            {errors.photos ?? `Tối đa ${limits.maxPhotos} ảnh JPG hoặc PNG, mỗi ảnh tối đa ${megabytes(limits.maxPhotoBytes)}. Ảnh được xóa thông tin vị trí trước khi lưu.`}
+            {errors.photos ?? `Tối đa ${limits.maxPhotos} ảnh JPG hoặc PNG, mỗi ảnh tối đa ${megabytes(PHOTO_MAX_BYTES)}. Ảnh được xóa thông tin vị trí trước khi lưu.`}
           </small>
         </div>
         {draft.photos.length > 0 && <ul className="grid gap-2" aria-label="Ảnh đã chọn">

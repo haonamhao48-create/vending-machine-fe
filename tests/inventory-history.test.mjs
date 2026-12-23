@@ -144,10 +144,13 @@ test('mock: machine 02 history has the ADJUSTMENT row of the failed head (no RES
   }
 })
 
-test('hold rows are left out: no RESERVE / RETURN in the type filter or the rows; a type from an old link is ignored', async () => {
+test('hold rows are left out (RESERVE, RETURN of a hold); a jammed bowl put back for sale is shown (BE #197)', async () => {
   const { TRANSACTION_TYPES, shownTransactions } = await import('../src/admin/inventory-history.ts')
-  assert.deepEqual([...TRANSACTION_TYPES], ['LOAD', 'SALE', 'EXPIRE', 'REMOVE', 'ADJUSTMENT'])
-  assert.deepEqual(shownTransactions([{ type: 'LOAD' }, { type: 'RESERVE' }, { type: 'RETURN' }, { type: 'SALE' }]).map(row => row.type), ['LOAD', 'SALE'])
+  assert.deepEqual([...TRANSACTION_TYPES], ['LOAD', 'SALE', 'EXPIRE', 'REMOVE', 'RETURN', 'ADJUSTMENT'])
+  assert.deepEqual(shownTransactions([{ type: 'LOAD' }, { type: 'RESERVE' }, { type: 'RETURN', reason: 'ORDER_CANCELLED' }, { type: 'RETURN', reason: 'JAM_CLEARED' }, { type: 'SALE' }]).map(row => row.type), ['LOAD', 'RETURN', 'SALE'])
+  assert.equal(read('?type=RETURN').filters.type, 'RETURN')
+  const kind = referenceKind({ type: 'RETURN', reason: 'JAM_CLEARED', referenceId: REF })
+  assert.deepEqual([kind, referenceFilterable(kind), reasonText('JAM_CLEARED')], ['command', false, 'Đã xử lý kẹt, hộp còn tốt'])
   const { filters, ignored } = read('?type=RESERVE')
   assert.equal(filters.type, '')
   assert.equal(ignored[0].key, 'type')
