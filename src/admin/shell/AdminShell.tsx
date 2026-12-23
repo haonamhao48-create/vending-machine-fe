@@ -1,7 +1,8 @@
-import { ChevronDown, ChevronRight, Home, KeyRound, Leaf, LogOut, Menu, Monitor, Moon, PanelLeft, Search, Sun } from 'lucide-react'
+import { ChevronDown, ChevronRight, Home, KeyRound, LogOut, Menu, Monitor, Moon, PanelLeft, Search, Sun } from 'lucide-react'
 import { Fragment, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { Role } from '../../api/session.ts'
+import { BrandLogo } from '../../components/BrandLogo.tsx'
 import { Button } from '../../components/ui/button.tsx'
 import { Dialog, DialogContent, DialogTitle } from '../../components/ui/dialog.tsx'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '../../components/ui/dropdown-menu.tsx'
@@ -124,10 +125,9 @@ function SidebarBody({ nav, route, collapsed }: { nav: NavItem[]; route: RouteMa
     <div className={cn('flex shrink-0 items-center gap-2.5 border-b border-sidebar-border', collapsed ? 'h-16 justify-center px-0' : 'h-20 px-5')}>
       {/* The accessible name starts with the visible text (WCAG 2.5.3); the destination is added for screen readers only. */}
       <a href="/" className="flex min-w-0 items-center gap-3 rounded-lg">
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground"><Leaf className="size-5" aria-hidden="true" /></span>
         {collapsed
-          ? <span className="sr-only">Fruit Vending, về trang giới thiệu</span>
-          : <span className="min-w-0 leading-tight"><span className="block truncate text-base font-extrabold text-foreground">Fruit Vending</span><span className="block truncate text-caption font-bold tracking-wider text-primary uppercase">Quản trị</span><span className="sr-only">, về trang giới thiệu</span></span>}
+          ? <><BrandLogo shape="mark" className="h-10" /><span className="sr-only">, về trang giới thiệu</span></>
+          : <><BrandLogo className="h-11" /><span className="border-l border-sidebar-border pl-3 text-caption font-bold tracking-wider whitespace-nowrap text-primary uppercase">Quản trị</span><span className="sr-only">, về trang giới thiệu</span></>}
       </a>
     </div>
     <nav aria-label="Quản trị" className="flex-1 overflow-y-auto px-3 py-4">

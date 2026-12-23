@@ -11,6 +11,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 import { publicReportsApi } from '../api/resources'
 import type { OrderReportForm, OrderReportSubmitted, ReportForm } from '../api/resources'
+import { BrandLogo } from '../components/BrandLogo'
 import { Button } from '../components/ui/button'
 import { FormField } from '../components/ui/form-field'
 import { Input, Textarea } from '../components/ui/input'
@@ -72,7 +73,7 @@ function IncidentReportPage() {
   return (
     <main className={`min-h-svh bg-background ${INK}`}>
       <div className="mx-auto flex w-full max-w-[520px] items-center justify-between gap-4 px-4 pt-2">
-        <span className="text-[19px] font-[720] tracking-[-0.5px] whitespace-nowrap">Fruit Vending<span className="text-primary" aria-hidden="true">.</span></span>
+        <BrandLogo className="h-10" />
         <ThemeToggle />
       </div>
       <div className="mx-auto w-full max-w-[520px] px-4 pt-4 pb-12">

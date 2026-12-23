@@ -7,6 +7,7 @@ import { getSession } from '../api/session'
 import { landingFor } from '../admin/routes'
 import { navigate } from '../lib/router'
 import { useTheme } from '../lib/theme'
+import { BRAND_NAME, BrandLogo } from '../components/BrandLogo'
 import { Button } from '../components/ui/button'
 import { FormField } from '../components/ui/form-field'
 import { Input } from '../components/ui/input'
@@ -20,10 +21,6 @@ const INK = 'text-foreground'
 const IDENTITY_BG = 'bg-[oklch(0.971_0.007_158)]'
 const FIELD = 'gap-2.5 [&>label]:text-[15px] [&>label]:font-semibold'
 const CONTROL = 'h-[54px] rounded-xl px-4 text-base border-[oklch(0.62_0.012_158)] dark:border-[oklch(0.55_0.008_158)] hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-primary'
-
-function Wordmark({ className }: { className?: string }) {
-  return <span className={`font-extrabold tracking-[-1px] whitespace-nowrap ${className ?? ''}`}>Fruit Vending<span className="text-primary" aria-hidden="true">.</span></span>
-}
 
 function ThemeToggle() {
   const { resolved, setTheme } = useTheme()
@@ -118,9 +115,9 @@ function LoginPage() {
         <ThemeToggle />
       </div>
 
-      <section aria-label="Fruit Vending" className={`relative hidden flex-col overflow-hidden px-8 pt-14 min-[761px]:flex min-[1101px]:px-14 min-[1600px]:px-20 ${IDENTITY_BG} dark:bg-accent`}>
-        <Wordmark className="text-[25px]" />
-        <div className="relative z-1 mt-[90px] min-[1101px]:mt-[100px] min-[1600px]:mt-[120px]">
+      <section aria-label={BRAND_NAME} className={`relative hidden flex-col overflow-hidden px-8 pt-14 min-[761px]:flex min-[1101px]:px-14 min-[1600px]:px-20 ${IDENTITY_BG} dark:bg-accent`}>
+        <BrandLogo className="h-12 self-start" />
+        <div className="relative z-1 mt-[79px] min-[1101px]:mt-[89px] min-[1600px]:mt-[109px]">
           <h2 className="text-[42px] leading-[1.18] font-extrabold tracking-[-2px] text-balance min-[1101px]:text-[52px]">Vận hành<br />gọn gàng.</h2>
           <p className="max-w-[38ch] pt-6 text-[17px] leading-[1.6] text-muted-foreground min-[1101px]:text-[19px]">
             Quản lý máy, hàng hóa và giao dịch<br className="hidden min-[1101px]:inline" /> trong một không gian.
@@ -135,7 +132,7 @@ function LoginPage() {
 
       <section aria-labelledby="login-title" className="px-6 pt-4 pb-10 min-[761px]:flex min-[761px]:items-center min-[761px]:justify-center min-[761px]:px-8 min-[761px]:py-16 min-[1101px]:px-12">
         <header className="mx-auto mb-10 flex min-h-20 w-full max-w-[440px] items-center justify-between gap-4 min-[761px]:hidden">
-          <Wordmark className="text-[21px] min-[371px]:text-[23px]" />
+          <BrandLogo className="h-12 min-[371px]:h-14" />
           <span className="isolate shrink-0 rounded-2xl dark:bg-[oklch(0.964_0.005_158)] dark:p-1.5">
             <img src={orangeMark} width="100" height="90" alt="" className="block h-[76px] w-[76px] object-contain mix-blend-multiply min-[371px]:h-[90px] min-[371px]:w-[100px]" />
           </span>
