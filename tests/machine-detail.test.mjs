@@ -5,7 +5,7 @@ import { CHECK_FIELDS, ValidationError, describeFormFailure } from '../src/admin
 import { authApi, kioskCredentialsApi, machinesApi, productsApi, slotsApi } from '../src/api/resources.ts'
 import { createMockFetcher, parseSelection } from '../src/api/mock/fetcher.ts'
 import { MOCK_ACCOUNTS, MOCK_PASSWORDS } from '../src/api/mock/seed.ts'
-import { NEW_MACHINE, UNKNOWN_FIELD, createMachineBody } from '../src/admin/machines.ts'
+import { UNKNOWN_FIELD } from '../src/admin/machines.ts'
 import {
   KEY_CHANGED, KEY_GONE, KEY_NOT_RETURNED, KEY_RACE, MACHINE_GONE, MACHINE_STATUS_ACTIONS, MALFORMED, PREFIX_RETRY, SLOT_CODE_TAKEN, SLOT_CONFLICT, SLOT_GONE, SLOT_SORT,
   STATUS_CONFLICT, createSlotBody, describeKeyError, describeSlotError, describeSlotStatusError, describeStatusError, hasActiveKey, issuePrompt, issuedKey, keyLeaveQuestion, maskedKey,
@@ -150,7 +150,7 @@ test('mock: product → machine → 2 slots → key (shown once) → ACTIVE, wit
   token = (await authApi.login({ email: MOCK_ACCOUNTS.admin, password: MOCK_PASSWORDS.admin })).accessToken
 
   await productsApi.create({ sku: 'FLOW-1', name: 'Xoài cắt', price: 35000 })
-  const machine = await machinesApi.create(createMachineBody({ ...NEW_MACHINE, code: 'flow-01', name: 'Máy luồng', location: 'Tòa C' }))
+  const machine = await machinesApi.create({ code: 'FLOW-01', name: 'Máy luồng', location: 'Tòa C', minTemperature: 2, maxTemperature: 8 }) // without slotCapacity, like machines registered before #191
   assert.equal(machine.status, 'INACTIVE')
   assert.equal((await slotsApi.list(machine.id, { status: 'ACTIVE', size: 1 })).totalElements, 0)
 

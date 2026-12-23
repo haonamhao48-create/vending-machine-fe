@@ -11,8 +11,9 @@ import type { components } from '../api/schema'
 import type { UpdateSlotWithStock } from '../api/resources.ts'
 import { formatSort, oneOf, parseSort } from '../lib/table-query.ts'
 import type { SortRule, SortState } from '../lib/table-query.ts'
-import { MACHINE_NOT_FOUND, UNKNOWN_FIELD, translateFieldError as translateMachineFieldError } from './machines.ts'
+import { MACHINE_NOT_FOUND, SLOT_LIMITS, UNKNOWN_FIELD, parseCapacity, translateFieldError as translateMachineFieldError } from './machines.ts'
 import type { MachineStatus } from './machines.ts'
+export { parseCapacity } from './machines.ts'
 
 type S = components['schemas']
 export type SlotStatus = S['MachineSlotResponse']['status']
@@ -75,7 +76,6 @@ export function slotListQuery(filters: SlotFilters, size: number) {
 // ---- slot forms
 
 /** Limits of CreateMachineSlotRequest / UpdateMachineSlotRequest (capacity is a positive 32-bit integer). */
-export const SLOT_LIMITS = { capacityMax: 2_147_483_647 } as const
 /** The backend only accepts the two columns of the machine (CreateMachineSlotRequest.slotCode enum). */
 export const SLOT_CODES = ['A', 'B'] as const
 export type SlotCode = typeof SLOT_CODES[number]
@@ -85,19 +85,6 @@ export type SlotValues = {
   capacity: string
   /** ĐX-4, edit only: "Ngưỡng cảnh báo" and "Mức nạp mục tiêu" (boxes); empty = the default threshold / the full capacity. */
   lowStockThreshold?: string; refillTarget?: string
-}
-
-export type CapacityResult = { ok: true; value: number } | { ok: false; message: string }
-
-/** Capacity typed by a person: a whole number of boxes from 1 to 2147483647, no decimals or separators. */
-export function parseCapacity(raw: string): CapacityResult {
-  const text = raw.trim()
-  if (!text) return { ok: false, message: 'Vui lòng nhập sức chứa.' }
-  if (!/^\d+$/.test(text)) return { ok: false, message: 'Sức chứa là số nguyên số hộp, ví dụ 6.' }
-  const value = Number(text)
-  if (value < 1) return { ok: false, message: 'Sức chứa phải lớn hơn 0.' }
-  if (value > SLOT_LIMITS.capacityMax) return { ok: false, message: `Sức chứa tối đa ${SLOT_LIMITS.capacityMax.toLocaleString('vi-VN')}.` }
-  return { ok: true, value }
 }
 
 /** Checks the backend also makes, shown beside the fields without a round trip. */

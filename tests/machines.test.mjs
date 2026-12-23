@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ApiError, configureClient } from '../src/api/client.ts'
 import { CHECK_FIELDS, ValidationError, describeFormFailure } from '../src/admin/form-error.ts'
-import { authApi, machinesApi } from '../src/api/resources.ts'
+import { authApi, machinesApi, slotsApi } from '../src/api/resources.ts'
 import { createMockFetcher, parseSelection } from '../src/api/mock/fetcher.ts'
 import { MOCK_ACCOUNTS, MOCK_PASSWORDS } from '../src/api/mock/seed.ts'
 import {
@@ -10,7 +10,7 @@ import {
   lastContact, machineListQuery, machineValues, parseThreshold, readMachineFilters, saleState, translateFieldError, updateMachineBody, validateMachine,
 } from '../src/admin/machines.ts'
 
-const values = (patch = {}) => ({ ...NEW_MACHINE, code: ' fv-hcm-001 ', name: '  Máy sảnh A ', location: ' Tòa A, tầng trệt ', ...patch })
+const values = (patch = {}) => ({ ...NEW_MACHINE, code: ' fv-hcm-001 ', name: '  Máy sảnh A ', location: ' Tòa A, tầng trệt ', slotCapacity: ' 6 ', ...patch })
 const at = '2026-11-09T06:05:00Z'
 
 test('URL filters: only contract values reach the API, sort falls back to createdAt,desc', () => {
@@ -75,6 +75,8 @@ test('validation: required fields, limits, and each minimum strictly below its m
   const errors = validateMachine(values({ code: ' ', name: '', location: '  ', maxTemperature: 'x' }))
   assert.deepEqual(Object.keys(errors).sort(), ['code', 'location', 'maxTemperature', 'name'])
   assert.ok(validateMachine(values({ code: 'x'.repeat(65) })).code)
+  for (const code of ['máy 1', 'fv/01', 'FV#1']) assert.match(validateMachine(values({ code })).code, /chỉ gồm chữ không dấu/, code)
+  for (const slotCapacity of ['', '0', '1.5', 'sáu']) assert.deepEqual(Object.keys(validateMachine(values({ slotCapacity }))), ['slotCapacity'], slotCapacity)
   assert.ok(validateMachine(values({ name: 'x'.repeat(201) })).name)
   assert.ok(validateMachine(values({ location: 'x'.repeat(501) })).location)
   assert.deepEqual(validateMachine(values({ location: 'x'.repeat(500) })), {})
@@ -83,9 +85,9 @@ test('validation: required fields, limits, and each minimum strictly below its m
   assert.match(validateMachine(values({ minTemperature: '-101' })).minTemperature, /-100 đến 100/)
 })
 
-test('create body: exactly the seven contract fields, code trimmed and uppercased, no status', () => {
+test('create body: exactly the contract fields, code trimmed and uppercased, the capacity of columns A and B, no status', () => {
   const body = createMachineBody(values({ minTemperature: '1,5', maxTemperature: '8.25' }))
-  assert.deepEqual(body, { code: 'FV-HCM-001', name: 'Máy sảnh A', location: 'Tòa A, tầng trệt', minTemperature: 1.5, maxTemperature: 8.25 })
+  assert.deepEqual(body, { code: 'FV-HCM-001', name: 'Máy sảnh A', location: 'Tòa A, tầng trệt', minTemperature: 1.5, maxTemperature: 8.25, slotCapacity: 6 })
   assert.equal('status' in body, false)
   assert.throws(() => createMachineBody(values({ minTemperature: '9' })), ValidationError)
 })
@@ -123,7 +125,7 @@ test('save errors: every 409 of POST /machines is the taken code, in Vietnamese,
 test('edit: form starts from the machine (Vietnamese decimals), code not checked, PUT body has only the four contract fields', () => {
   const machine = { code: 'FV-HCM-001', name: 'Máy A', location: null, minTemperature: 2.5, maxTemperature: 8.25 }
   const start = machineValues(machine)
-  assert.deepEqual(start, { code: 'FV-HCM-001', name: 'Máy A', location: '', minTemperature: '2,5', maxTemperature: '8,25' })
+  assert.deepEqual(start, { code: 'FV-HCM-001', name: 'Máy A', location: '', slotCapacity: '', minTemperature: '2,5', maxTemperature: '8,25' })
   assert.deepEqual(validateMachine({ ...start, code: '', location: 'Tòa A' }, 'edit'), {}, 'the fixed code is never validated when editing')
   assert.ok(validateMachine({ ...start, code: '' }).code, 'registering still requires it')
   const body = updateMachineBody({ ...start, location: ' Tòa A ', name: ' Máy A2 ' })
@@ -171,6 +173,7 @@ test('mock /machines follows the contract: filters, sort, registration INACTIVE,
   })
   const created = await machinesApi.create(createMachineBody(values({ code: 'fv-fm3-01', location: 'x'.repeat(500) })))
   assert.equal(created.code, 'FV-FM3-01')
+  assert.deepEqual((await slotsApi.list(created.id, { sort: 'slotCode,asc' })).content.map(slot => [slot.slotCode, slot.capacity, slot.status]), [['A', 6, 'ACTIVE'], ['B', 6, 'ACTIVE']])
   assert.equal(created.status, 'INACTIVE')
   assert.equal(created.lastSeenAt, null)
   assert.equal(saleState(created, true).reason, 'new')

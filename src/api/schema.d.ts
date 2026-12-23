@@ -3660,6 +3660,12 @@ export interface components {
              * @example 8
              */
             maxTemperature: number;
+            /**
+             * Format: int32
+             * @description Issue #191: bowls per column. Present: the columns A and B are created with the machine, ACTIVE, both with this capacity. Omitted or null: no column is created. Positive 32-bit integer.
+             * @example 6
+             */
+            slotCapacity?: number | null;
         };
         /** @description Set administrative machine status without deleting histories. */
         UpdateMachineStatusRequest: {

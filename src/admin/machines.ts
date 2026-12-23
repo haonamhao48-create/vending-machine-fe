@@ -71,7 +71,7 @@ export function saleState(machine: MachineLike, canManage: boolean): SaleState {
   const fresh = !machine.lastSeenAt && machine.updatedAt === machine.createdAt
   return fresh
     ? { selling: false, reason: 'new', summary: 'Ngừng bán: mới đăng ký, chưa bật bán.',
-      next: canManage ? 'Mở chi tiết máy để thêm ngăn, cấp khóa kiosk rồi chuyển sang Hoạt động.' : 'Quản trị viên sẽ thiết lập và bật máy.' }
+      next: canManage ? 'Mở chi tiết máy để cấp khóa kiosk rồi chuyển sang Hoạt động.' : 'Quản trị viên sẽ thiết lập và bật máy.' }
     : { selling: false, reason: 'inactive', summary: 'Ngừng bán: quản trị viên đang để máy tắt.',
       next: canManage ? 'Bật Hoạt động trong chi tiết máy khi máy sẵn sàng.' : 'Báo quản trị viên nếu máy cần bán lại.' }
 }
@@ -92,9 +92,24 @@ export const THRESHOLDS = [
 ] as const
 export type ThresholdKey = (typeof THRESHOLDS)[number]['key']
 
-export type MachineValues = { code: string; name: string; location: string } & Record<ThresholdKey, string>
+export const SLOT_LIMITS = { capacityMax: 2_147_483_647 } as const
+export type CapacityResult = { ok: true; value: number } | { ok: false; message: string }
+
+/** Capacity typed by a person: a whole number of boxes from 1 to 2147483647, no decimals or separators. */
+export function parseCapacity(raw: string): CapacityResult {
+  const text = raw.trim()
+  if (!text) return { ok: false, message: 'Vui lòng nhập sức chứa.' }
+  if (!/^\d+$/.test(text)) return { ok: false, message: 'Sức chứa là số nguyên số hộp, ví dụ 6.' }
+  const value = Number(text)
+  if (value < 1) return { ok: false, message: 'Sức chứa phải lớn hơn 0.' }
+  if (value > SLOT_LIMITS.capacityMax) return { ok: false, message: `Sức chứa tối đa ${SLOT_LIMITS.capacityMax.toLocaleString('vi-VN')}.` }
+  return { ok: true, value }
+}
+
+/** `slotCapacity`: registration only, boxes in each of the two columns created with the machine. */
+export type MachineValues = { code: string; name: string; location: string; slotCapacity: string } & Record<ThresholdKey, string>
 /** Starting values of the registration form: the usual cold-chain range for cut fruit, editable before saving. */
-export const NEW_MACHINE: MachineValues = { code: '', name: '', location: '', minTemperature: '2', maxTemperature: '8' }
+export const NEW_MACHINE: MachineValues = { code: '', name: '', location: '', slotCapacity: '', minTemperature: '2', maxTemperature: '8' }
 
 export type ThresholdResult = { ok: true; value: number } | { ok: false; message: string }
 
@@ -114,18 +129,22 @@ export function parseThreshold(raw: string, min: number, max: number): Threshold
 export function machineValues(machine: Pick<S['MachineResponse'], 'code' | 'name' | 'location' | ThresholdKey>): MachineValues {
   const text = (value: number) => String(value).replace('.', ',')
   return {
-    code: machine.code, name: machine.name, location: machine.location ?? '',
+    code: machine.code, name: machine.name, location: machine.location ?? '', slotCapacity: '',
     minTemperature: text(machine.minTemperature), maxTemperature: text(machine.maxTemperature),
   }
 }
 
-/** Checks the backend also makes, shown beside the fields without a round trip. `code` only when registering. */
+/** Checks the backend also makes, shown beside the fields without a round trip. `code` and `slotCapacity` only when registering. */
 export function validateMachine(values: MachineValues, mode: 'create' | 'edit' = 'create'): Record<string, string> {
   const errors: Record<string, string> = {}
   const code = values.code.trim(), name = values.name.trim(), location = values.location.trim()
   if (mode === 'create') {
     if (!code) errors.code = 'Vui lòng nhập mã máy.'
     else if (code.length > LIMITS.code) errors.code = `Mã máy tối đa ${LIMITS.code} ký tự.`
+    // docs/machine-onboarding.md B1: the code is also the broker account and part of the MQTT topics.
+    else if (!/^[A-Za-z0-9_-]+$/.test(code)) errors.code = 'Mã máy chỉ gồm chữ không dấu, số, dấu “-” và “_”.'
+    const capacity = parseCapacity(values.slotCapacity)
+    if (!capacity.ok) errors.slotCapacity = capacity.message
   }
   if (!name) errors.name = 'Vui lòng nhập tên máy.'
   else if (name.length > LIMITS.name) errors.name = `Tên máy tối đa ${LIMITS.name} ký tự.`
@@ -143,13 +162,14 @@ export function validateMachine(values: MachineValues, mode: 'create' | 'edit' =
 }
 
 /**
- * POST /machines body: exactly the seven contract fields. Status is not sent (the server registers every machine
- * INACTIVE). The code is uppercased here as the backend does, so what the person sees matches what is saved.
+ * POST /machines body: exactly the contract fields. Status is not sent (the server registers every machine INACTIVE).
+ * A machine always has its two physical columns: with `slotCapacity` the server creates A and B in the same transaction (#191). The code is uppercased here as the backend does, so what the person sees matches what is saved.
  */
 export function createMachineBody(values: MachineValues): CreateMachineBody {
   const errors = validateMachine(values)
   if (Object.keys(errors).length) throw new ValidationError(errors)
-  return { code: values.code.trim().toUpperCase(), ...configuration(values) }
+  const capacity = parseCapacity(values.slotCapacity)
+  return { code: values.code.trim().toUpperCase(), ...configuration(values), ...(capacity.ok ? { slotCapacity: capacity.value } : {}) }
 }
 
 /** PUT /machines/{id} body: name, location and the four thresholds only (never code, status or lastSeenAt). */
@@ -173,11 +193,12 @@ export const UNKNOWN_FIELD = 'Máy chủ từ chối dữ liệu gửi lên. Hã
 /** Any 409 of PUT /machines/{id} (no unique field is sent; the backend's generic message is English). */
 export const MACHINE_CONFLICT = 'Máy chủ từ chối vì máy vừa được thay đổi ở nơi khác. Hãy tải lại trang rồi thử lại.'
 export const MACHINE_NOT_FOUND = 'Không tìm thấy máy này nữa. Hãy quay lại danh sách máy.'
-const FORM_FIELDS = ['code', 'name', 'location', 'minTemperature', 'maxTemperature'] as const
+const FORM_FIELDS = ['code', 'name', 'location', 'slotCapacity', 'minTemperature', 'maxTemperature'] as const
 
 /** Bean-validation messages of the backend (English) in Vietnamese; an unknown message is kept as is. */
 export function translateFieldError(message: string): string {
   if (/must not be (blank|null|empty)|is required/i.test(message)) return 'Không được để trống.'
+  if (/must be greater than 0/i.test(message)) return 'Phải lớn hơn 0.'
   const size = /size must be between (\d+) and (\d+)/i.exec(message)
   if (size) return `Tối đa ${size[2]} ký tự.`
   const low = /greater than or equal to (-?\d+(?:\.\d+)?)/i.exec(message)
