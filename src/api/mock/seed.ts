@@ -454,7 +454,7 @@ export function createStore(nowMs: number): MockStore {
     customerReports: [], reportTokens: Object.fromEntries(machines.map(machine => [machine.id!, seedReportToken(machine.code!)])),
     reportRequestLog: [], formRequestLog: [], machineReportLog: {},
     permissions: SEED_PERMISSIONS.map(permission => ({ ...permission })), roles: seedRoles(),
-    inventorySettings: { defaultLowStockThreshold: DEFAULT_LOW_STOCK_THRESHOLD, updatedAt: null, updatedById: null },
+    inventorySettings: { defaultLowStockThreshold: DEFAULT_LOW_STOCK_THRESHOLD, version: 0, updatedAt: iso(-30 * 24 * HOUR), updatedById: null },
   }
   const refundable = refundCandidates(store).slice(0, 1).map(({ payment, order }) => ({ paymentId: payment.id!, orderCode: order.orderCode ?? '', machineId: order.machineId ?? null, at: Date.parse(payment.paidAt ?? iso(0)) }))
   seedNotifications(store, nowMs, refundable)
