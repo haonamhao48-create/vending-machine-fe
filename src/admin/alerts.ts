@@ -273,12 +273,12 @@ export const WORK_ORDER_TYPE_LABELS: Readonly<Record<WorkOrderType, string>> = {
 export const WORK_ORDER_PRIORITY_LABELS: Readonly<Record<WorkOrderPriority, string>> = { LOW: 'Thấp', NORMAL: 'Bình thường', HIGH: 'Cao', URGENT: 'Khẩn cấp' }
 export const WORK_ORDER_LIMITS = { title: 200, description: 1000 } as const
 
-/** Rule X6a (ko, 15/12/2026): a temperature or dispense-failed alert is an incident, not routine maintenance. */
-const INCIDENT_ALERTS: readonly string[] = ['HIGH_TEMPERATURE', 'LOW_TEMPERATURE', 'DISPENSE_FAILED']
+/** Machine faults are incidents, not routine maintenance: the backend's INCIDENT_ALERTS (WorkOrderService, BE #158). */
+const INCIDENT_ALERTS: readonly string[] = ['HIGH_TEMPERATURE', 'LOW_TEMPERATURE', 'DISPENSE_FAILED', 'HARDWARE_FAULT']
 
 /**
  * The type and priority of a work order opened from an alert: type from the alert type (stock and expiry → Nạp hàng,
- * temperature and dispense failure → Sự cố, rule X6a, others → Bảo trì), priority from its severity.
+ * temperature, dispense failure and hardware fault → Sự cố, others → Bảo trì), priority from its severity. Same as the backend.
  */
 export function workOrderDefaults(alert: Pick<Alert, 'type' | 'severity'>): { type: WorkOrderType; priority: WorkOrderPriority } {
   const restock = alert.type === 'LOW_STOCK' || alert.type === 'PRODUCT_EXPIRED' || alert.type === 'PRODUCT_EXPIRING'
@@ -287,8 +287,8 @@ export function workOrderDefaults(alert: Pick<Alert, 'type' | 'severity'>): { ty
 }
 
 /**
- * The type to send when the form keeps "Theo cảnh báo": the backend still defaults these alerts to MAINTENANCE, so an
- * incident (X6a) is asked for explicitly; the other types are left to the backend.
+ * The type to send when the form keeps "Theo cảnh báo": an incident is asked for explicitly, so the work order
+ * is what the form showed; the other types are left to the backend, whose defaults are the same.
  */
 export function alertDefaultType(alert: Pick<Alert, 'type' | 'severity'> | undefined): WorkOrderType | undefined {
   return alert && workOrderDefaults(alert).type === 'INCIDENT' ? 'INCIDENT' : undefined

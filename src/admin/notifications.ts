@@ -5,8 +5,6 @@ import type { Notification, NotificationQuery, NotificationType } from '../api/r
 import { formatDateTime } from '../lib/format.ts'
 import { statusMeta } from '../lib/status.ts'
 import { TICKET_TYPE_LABELS } from './tickets.ts'
-import { parseSort, sortParam } from '../lib/table-query.ts'
-import type { SortRule, SortState } from '../lib/table-query.ts'
 
 export const NOTIFICATION_POLL_MS = 30_000
 export const NOTIFICATION_PAGE_SIZE = 10
@@ -163,9 +161,8 @@ export const STAFF_NOTIFICATION_TYPES: readonly NotificationType[] = [
   'WORK_ORDER_CANCELLED', 'COLUMN_OPEN_TOO_LONG', 'COMMAND_ATTENTION', 'ALERT',
 ]
 export const NOTIFICATION_FILTER_KEYS = ['unread', 'type'] as const
-/** Newest first by default; by severity (Nghiêm trọng first, newest first within one) only when its column is clicked. */
-export const NOTIFICATION_SORT_RULE: SortRule = { fields: ['createdAt', 'severity'], fallback: 'createdAt,desc' }
-export interface NotificationFilters { unread: boolean; type: NotificationType | ''; sort: SortState; page: number }
+/** No sort: the list is always by time, newest first (the order of the API). */
+export interface NotificationFilters { unread: boolean; type: NotificationType | ''; page: number }
 
 /** Filters of the page from the URL; an unknown type is dropped (the API would answer 400). */
 export function readNotificationFilters(params: URLSearchParams): NotificationFilters {
@@ -174,16 +171,13 @@ export function readNotificationFilters(params: URLSearchParams): NotificationFi
   return {
     unread: params.get('unread') === 'true',
     type: NOTIFICATION_TYPES.includes(type as NotificationType) ? type as NotificationType : '',
-    sort: parseSort(params.get('sort'), NOTIFICATION_SORT_RULE),
     page: Number.isSafeInteger(page) && page > 0 ? page : 0,
   }
 }
-/** Query of GET /notifications/me for the page: only what is in effect (type and sort: draft, BE spec 9f). */
+/** Query of GET /notifications/me for the page: only what is in effect (type: draft, BE spec 9f). */
 export function notificationListQuery(filters: NotificationFilters, size: number): NotificationQuery {
-  const sort = sortParam(filters.sort, NOTIFICATION_SORT_RULE)
   return {
     page: filters.page, size,
-    ...(sort ? { sort } : {}),
     ...(filters.unread ? { unreadOnly: true } : {}),
     ...(filters.type ? { type: filters.type } : {}),
   }
