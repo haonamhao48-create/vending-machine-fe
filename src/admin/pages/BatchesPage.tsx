@@ -38,10 +38,10 @@ function BatchesPage() {
   const products = useProductOptions()
   const dialog = useDialog()
   const data = state.data
-  const ids = (data?.content ?? []).map(batch => batch.id).filter((id): id is string => !!id)
+  const batches = (data?.content ?? []).flatMap(batch => batch.id ? [{ id: batch.id, productId: batch.productId }] : [])
   // Reloaded with the list (updatedAt changes after a create), so a new batch gets its figure too.
-  const loaded = useApi(signal => canSeeStock && ids.length ? countLoaded(ids, signal) : Promise.resolve({} as Record<string, LoadedCount>),
-    `${canSeeStock}|${ids.join(',')}|${state.updatedAt ?? 0}`)
+  const loaded = useApi(signal => canSeeStock && batches.length ? countLoaded(batches, signal) : Promise.resolve({} as Record<string, LoadedCount>),
+    `${canSeeStock}|${batches.map(batch => batch.id).join(',')}|${state.updatedAt ?? 0}`)
   const filterCount = activeFilterCount([filters.productId])
   const pastEnd = !!data && data.content.length === 0 && data.totalElements > 0
   // The API refused the list (permissions changed after sign-in): only the explanation is shown, no actions or filters.
@@ -86,7 +86,7 @@ function BatchesPage() {
     </FilterBar>}
     <DataTable state={state} rows={data?.content} rowKey={batch => batch.id ?? batch.batchCode ?? ''} columns={columns} caption="Danh sách lô hàng" empty={empty}
       sort={filters.sort} onSort={next => update({ sort: sortParam(next, BATCH_SORT), page: undefined })} />
-    {canSeeStock && !forbidden && <p className="sr-only" role="status">{loaded.loading && ids.length ? 'Đang đếm số hộp đã nạp của các lô…' : ''}</p>}
+    {canSeeStock && !forbidden && <p className="sr-only" role="status">{loaded.loading && batches.length ? 'Đang đếm số hộp đã nạp của các lô…' : ''}</p>}
     {data && <Pagination page={data.page} totalPages={data.totalPages} totalElements={data.totalElements} onPage={next => update({ page: next ? String(next) : undefined })} />}
     {dialog.value && <BatchSheet close={dialog.close} done={state.reload} />}
     {resume.value && <UnblockDialog batch={resume.value} close={resume.close} done={state.reload} />}
