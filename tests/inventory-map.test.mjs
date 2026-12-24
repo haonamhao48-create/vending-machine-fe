@@ -216,8 +216,8 @@ test('loadMachineMap on the mock: expired head blocks B1, failed dispense and he
   let token = null
   const fetcher = createMockFetcher(parseSelection('all'), { getSearch: () => '', now: () => Date.now(), realFetch: async () => { throw new Error('no network') } })
   configureClient({ baseUrl: '', fetcher, getToken: () => token, onUnauthorized: () => {} })
-  // Đợt 4: STAFF no longer removes boxes by hand; this legacy path is checked with the permission granted back.
-  fetcher.control.setRolePermissions('STAFF', [...SEED_STAFF_PERMISSIONS, 'INVENTORY_REMOVE_EXECUTE'])
+  // Đợt 4: STAFF no longer removes boxes by hand; this legacy path is checked with the permission granted back, and every machine readable (BE #136 scopes staff).
+  fetcher.control.setRolePermissions('STAFF', [...SEED_STAFF_PERMISSIONS, 'INVENTORY_REMOVE_EXECUTE', 'WORK_ORDER_READ_ALL'])
   token = (await authApi.login({ email: MOCK_ACCOUNTS.staff, password: MOCK_PASSWORDS.staff })).accessToken
 
   const map = await loadMachineMap(MACHINE)

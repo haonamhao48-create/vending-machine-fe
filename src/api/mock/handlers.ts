@@ -787,7 +787,11 @@ export const routes: Route[] = [
   // ---- inventory
   route('GET', '/inventory', 'any', ctx => {
     const { query, now } = ctx
-    const rows = ctx.store.items.filter(item => eq(query, 'machineId', item.machineId) && eq(query, 'slotId', item.slotId) && eq(query, 'batchId', item.batchId) && eq(query, 'status', item.status) && flag(query, 'expired', isExpired(item, now)))
+    // BE #136: without WORK_ORDER_READ_ALL only the machines of the caller's open work orders.
+    const own = permissionsOfUser(ctx.store, ctx.user!).includes('WORK_ORDER_READ_ALL') ? undefined
+      : new Set(ctx.store.workOrders.filter(order => order.assigneeId === ctx.user?.id && ['ASSIGNED', 'ACCEPTED', 'IN_PROGRESS'].includes(order.status)).map(order => order.machineId))
+    if (own && query.get('machineId') && !own.has(query.get('machineId')!)) throw notFound('Machine not found')
+    const rows = ctx.store.items.filter(item => (!own || own.has(item.machineId!)) && eq(query, 'machineId', item.machineId) && eq(query, 'slotId', item.slotId) && eq(query, 'batchId', item.batchId) && eq(query, 'status', item.status) && flag(query, 'expired', isExpired(item, now)))
     return ok(paginate(rows.map(item => itemView(item, now, ctx.store)), query, { sorts: { id: row => row.id, status: row => row.status, loadedAt: row => row.loadedAt, createdAt: row => row.createdAt, updatedAt: row => row.updatedAt }, defaultSort: 'createdAt,desc' }))
   }),
   route('GET', '/inventory/transactions', 'any', ctx => {
