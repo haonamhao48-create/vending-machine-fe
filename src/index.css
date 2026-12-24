@@ -224,7 +224,7 @@ p { text-wrap: pretty; }
 .buy-state-foot{display:flex;gap:18px;justify-content:center;flex-wrap:wrap;font-size:13px;color:var(--muted);margin:4px 0 0!important}
 .buy-state-calm .buy-result-icon{background:oklch(.94 .008 158)!important;color:var(--buy-green)!important}
 .buy-app .buy-incident{display:flex;align-items:center;gap:10px;min-height:64px;padding:8px 18px;font-size:15px;font-weight:600;border:2px solid oklch(.7 .08 60);background:oklch(.985 .012 75);color:oklch(.36 .08 55)}
-.buy-incident>span{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:oklch(.55 .11 60);color:white;font-weight:700}
+.buy-incident>span{flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:oklch(.55 .11 60);color:white;font-weight:700}
 .buy-screen .buy-footer:has(.buy-incident){align-items:center;padding-block:6px;padding-left:12px}
 .buy-incident-panel{text-align:center}
 .buy-incident-panel .buy-qr-image{width:min(300px,100%);border:1px solid var(--buy-line)}
@@ -250,11 +250,24 @@ p { text-wrap: pretty; }
 .buy-price s{font-size:17px;color:oklch(.9 .008 158);font-variant-numeric:tabular-nums}
 .buy-pay-discount{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:10px 0 0;font-size:15px}
 .buy-pay-discount s{color:var(--muted)}
-.buy-screen .buy-result-failed .buy-result-actions{max-width:680px}
-.buy-result-actions-row{display:flex;gap:12px;width:100%}
-.buy-result-actions-row>button{flex:1 1 0;min-width:0}
+.buy-screen .buy-result-actions:has(.buy-result-actions-row){max-width:680px}
+.buy-result-actions-row{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:12px;width:100%}
+/* Two buttons of one shape: same height, corners and text size, each label on one line. */
+.buy-screen .buy-result-actions-row>button{min-height:64px!important;border-radius:999px;font-size:17px;white-space:nowrap}
 .buy-app .buy-incident-inline{justify-content:center;min-height:64px}
-@media(max-width:600px){.buy-result-actions-row{flex-direction:column}}
+@media(max-width:700px){.buy-result-actions-row{grid-auto-flow:row}}
+/* Dispensing: its one button has the shape and place of the first button of the screen that follows. */
+.buy-screen .buy-result-actions>.buy-incident{min-height:64px!important;border-radius:999px;font-size:17px;white-space:nowrap;min-width:min(334px,100%)}
+.buy-slow{text-align:center}
+.buy-result .buy-result-description,.buy-slow{text-wrap:balance}
+@media(max-width:600px){.buy-screen .buy-order-code-large{padding:12px}.buy-screen .buy-order-code-large strong{font-size:min(30px,6vw);letter-spacing:.5px}}
+.buy-slow strong{display:block;font-size:17px}
+/* Read from a step away: larger mark and text where the screen has the room. */
+@media(min-width:601px) and (min-height:651px){.buy-screen .buy-result{gap:12px}.buy-screen .buy-result-icon{width:80px;height:80px}.buy-result-icon>.buy-spinner{width:48px;height:48px;border-width:4px}.buy-result-icon>svg{width:44px;height:44px}.buy-result .buy-kicker{font-size:15px}.buy-screen .buy-result h1{font-size:34px}.buy-screen .buy-result-description{font-size:17px;line-height:1.6}.buy-result-actions small{font-size:15px}}
+/* The help button stays inside the header on short and narrow screens, where the header is lower than 80px. */
+.buy-screen .buy-header .buy-help{justify-content:center}
+@media(max-width:600px),(max-height:650px){.buy-screen .buy-header .buy-help{min-height:48px}}
+@media(max-height:650px){.buy-screen .buy-header{height:60px}.buy-screen .buy-result-icon>svg{width:20px;height:20px}}
 /* Backend #78 kiosk pairing: technician setup screen (pairing form, settings, paired), the hidden logo gesture and 429 waits. */
 .buy-header .buy-brand{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
 .buy-screen .buy-setup{max-width:780px}
