@@ -1,5 +1,5 @@
 // A4 Nhật ký thao tác (backend audit log, GET /audit-logs), ADMIN only (AUDIT_LOG_READ), read only: who changed what and
-// when, newest first, filters on the URL and applied by the server. A row opens a side panel with the state before and
+// when, newest first, filters on the URL and applied by the server. A row opens a centred window with the state before and
 // after as recorded (escaped text, never HTML). Rules and labels: ../audit-logs.ts.
 import { useState } from 'react'
 import { auditLogsApi } from '../../api/resources.ts'
@@ -16,6 +16,7 @@ import {
 } from '../audit-logs.ts'
 import { DataTable, DateFilter, Field, OpenButton, PAGE_SIZE, PageHead, Pagination, SearchFilter, SelectFilter } from '../kit.tsx'
 import { SearchSelect } from '../options-parts.tsx'
+import { useReturnFocus } from '../return-focus.ts'
 import { useApi } from '../useApi.ts'
 import { useSession } from '../useSession.ts'
 
@@ -65,19 +66,20 @@ function EntityCell({ log }: { log: AuditLog }) {
   </span>
 }
 
-/** Side panel: the row's facts and the state before / after as recorded. */
+/** Centred window, as the forms: the row's facts and the state before / after as recorded. */
 function AuditDetail({ log, close }: { log: AuditLog; close: () => void }) {
   const before = auditValueText(log.oldValue)
   const after = auditValueText(log.newValue)
   const changed = auditChangedKeys(log.oldValue, log.newValue)
   const path = auditEntityPath(log)
+  const { onCloseAutoFocus } = useReturnFocus()
   return <Sheet open onOpenChange={value => { if (!value) close() }}>
-    <SheetContent className="gap-0 overflow-y-auto p-0">
-      <header className="border-b px-5 py-4 pr-12">
-        <SheetTitle className="text-lg">{auditActionLabel(log.action)}</SheetTitle>
+    <SheetContent side="center" className="gap-0 p-0 motion-reduce:animate-none!" onCloseAutoFocus={onCloseAutoFocus}>
+      <header className="border-b px-6 py-4 pr-14 max-sm:px-4 max-sm:pr-14">
+        <SheetTitle className="text-xl leading-7">{auditActionLabel(log.action)}</SheetTitle>
         <SheetDescription className="mt-1">{formatDateTime(log.createdAt)} · {auditActorText(log)}</SheetDescription>
       </header>
-      <div className="grid gap-4 px-5 py-4 text-[14px]">
+      <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto px-6 py-5 text-[14px] max-sm:px-4">
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 rounded-lg border bg-muted/40 px-3.5 py-2.5 text-[13px]">
           <dt className="text-muted-foreground">Mã hành động</dt><dd className="font-mono break-all">{log.action}</dd>
           <dt className="text-muted-foreground">Đối tượng</dt><dd>{auditEntityLabel(log.entityType)}{log.targetLabel ? ` · ${log.targetLabel}` : ''}</dd>
@@ -89,14 +91,16 @@ function AuditDetail({ log, close }: { log: AuditLog; close: () => void }) {
         </dl>
         {path && <OpenButton to={path} label={`Mở ${auditEntityLabel(log.entityType).toLowerCase()} ${log.entityId}`}>Mở {auditEntityLabel(log.entityType).toLowerCase()}</OpenButton>}
         {changed.length > 0 && <p className="text-[13px]"><span className="text-muted-foreground">Trường thay đổi: </span><span className="font-mono">{changed.join(', ')}</span></p>}
-        <section aria-label="Trước khi thay đổi" className="grid gap-1.5">
-          <h3 className="text-[13px] font-medium">Trước khi thay đổi</h3>
-          {before ? <pre className={PRE}>{before}</pre> : <p className="text-[13px] text-muted-foreground">Không ghi lại.</p>}
-        </section>
-        <section aria-label="Sau khi thay đổi" className="grid gap-1.5">
-          <h3 className="text-[13px] font-medium">Sau khi thay đổi</h3>
-          {after ? <pre className={PRE}>{after}</pre> : <p className="text-[13px] text-muted-foreground">Không ghi lại.</p>}
-        </section>
+        <div className="grid grid-cols-2 items-start gap-4 max-sm:grid-cols-1">
+          <section aria-label="Trước khi thay đổi" className="grid min-w-0 gap-1.5">
+            <h3 className="text-[13px] font-medium">Trước khi thay đổi</h3>
+            {before ? <pre className={PRE}>{before}</pre> : <p className="text-[13px] text-muted-foreground">Không ghi lại.</p>}
+          </section>
+          <section aria-label="Sau khi thay đổi" className="grid min-w-0 gap-1.5">
+            <h3 className="text-[13px] font-medium">Sau khi thay đổi</h3>
+            {after ? <pre className={PRE}>{after}</pre> : <p className="text-[13px] text-muted-foreground">Không ghi lại.</p>}
+          </section>
+        </div>
       </div>
     </SheetContent>
   </Sheet>
