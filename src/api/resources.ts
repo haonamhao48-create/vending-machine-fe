@@ -11,7 +11,7 @@ import type {
   RefundCandidateReportV33, RefundReasonV33, RejectReportBody,
 } from './drafts/incident-refund'
 import type {
-  AlertWithDetails, InventorySettings, NotificationPage, NotificationQuery, NotificationWithTarget, SlotWithStock, StockMap, UpdateSlotWithStock,
+  AlertWithDetails, InventorySettings, NotificationPage, NotificationQuery, NotificationWithTarget, SlotWithStock, StockMap, UpdateInventorySettingsBody, UpdateSlotWithStock,
 } from './drafts/notifications-stock'
 import type {
   GateCommandBody, MaintenanceCommandV33, MaintenanceOperationV33, OptionRow, OptionsQuery, OrderDeliveredManually, SlotGates,
@@ -510,7 +510,7 @@ export type NearExpiryDiscount = S['NearExpiryDiscountResponse']
 export type UpdateNearExpiryDiscountBody = S['UpdateNearExpiryDiscountRequest']
 // Đợt 2 (ĐX-8): portal notifications of the signed-in user, each with the page that handles it (actionPath).
 export type Notification = NotificationWithTarget
-export type { NotificationPage, NotificationQuery, InventorySettings, StockMap }
+export type { NotificationPage, NotificationQuery, InventorySettings, StockMap, UpdateInventorySettingsBody }
 export type { OrderReportType, MachineReportType, ReportFormKind, OrderReportBody, OrderReportForm, OrderReportSubmitted, ReportBankAccount, ReportBatchV33, CheckBatchResult } from './drafts/incident-refund'
 export type { NotificationType, NotificationTargetType, StockMapSlot, LowStockDetails, UpdateSlotWithStock } from './drafts/notifications-stock'
 export const notificationsApi = {
@@ -523,7 +523,7 @@ export const notificationsApi = {
 // Đợt 2 (ĐX-4): the system-wide low-stock threshold (ADMIN).
 export const inventorySettingsApi = {
   get: (signal?: AbortSignal) => api.get<InventorySettings>('/inventory-settings', undefined, signal),
-  update: (body: { defaultLowStockThreshold: number }) => api.put<InventorySettings>('/inventory-settings', body),
+  update: (body: UpdateInventorySettingsBody) => api.put<InventorySettings>('/inventory-settings', body),
 }
 
 export const pricingApi = {

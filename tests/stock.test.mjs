@@ -11,7 +11,7 @@ import { DEFAULT_LOW_STOCK_THRESHOLD } from '../src/api/mock/stock.ts'
 import { ValidationError } from '../src/admin/form-error.ts'
 import { parseStockField, stockFieldText, updateSlotBody, validateSlot } from '../src/admin/machine-detail.ts'
 import { buildColumns, columnSaleText, isLowStock, loadMachineMap, lowStockText, mapColumns, summaryOfStock } from '../src/admin/inventory-map.ts'
-import { parseThreshold, thresholdText } from '../src/admin/stock-settings.ts'
+import { STOCK_THRESHOLD_LIMITS, THRESHOLD_STALE, parseThreshold, thresholdBody, thresholdError, thresholdText } from '../src/admin/stock-settings.ts'
 import { NEW_TICKET, machineBlock, newRestockPath, readNewTicket } from '../src/admin/tickets.ts'
 import { focusCandidate, readRefundFilters } from '../src/admin/refunds.ts'
 
@@ -55,7 +55,15 @@ test('default threshold: text and input', () => {
   assert.deepEqual(parseThreshold(' 5 '), { ok: true, value: 5 })
   assert.equal(parseThreshold('').ok, false)
   assert.equal(parseThreshold('-1').ok, false)
-  assert.equal(parseThreshold('1001').ok, false)
+  // The backend takes 0..100 and the version last read (UpdateInventorySettingsRequest).
+  assert.deepEqual(STOCK_THRESHOLD_LIMITS, { min: 0, max: 100 })
+  assert.deepEqual(parseThreshold('100'), { ok: true, value: 100 })
+  assert.deepEqual(parseThreshold('101'), { ok: false, message: 'Ngưỡng tối đa 100 hộp.' })
+  assert.deepEqual(thresholdBody({ defaultLowStockThreshold: 2, version: 3 }, 5), { defaultLowStockThreshold: 5, version: 3 })
+  assert.equal(thresholdBody({ defaultLowStockThreshold: 2, version: 3 }, 2), undefined, 'nothing changed')
+  assert.equal(thresholdError(new ApiError(409, 'CONCURRENT_UPDATE')).message, THRESHOLD_STALE)
+  const other = new ApiError(400, 'x')
+  assert.equal(thresholdError(other), other)
 })
 
 test('a machine that is INACTIVE takes no work order; one that never connected takes no restock', async () => {
@@ -137,17 +145,22 @@ test('default threshold: ADMIN reads and changes it, STAFF cannot, out of range 
   await signIn(state, 'admin')
   const setting = await inventorySettingsApi.get()
   assert.equal(setting.defaultLowStockThreshold, DEFAULT_LOW_STOCK_THRESHOLD)
-  const saved = await inventorySettingsApi.update({ defaultLowStockThreshold: 7 })
+  const saved = await inventorySettingsApi.update({ defaultLowStockThreshold: 7, version: setting.version })
   assert.equal(saved.defaultLowStockThreshold, 7)
+  assert.equal(saved.version, setting.version + 1)
   assert.ok(saved.updatedAt)
+  await assert.rejects(inventorySettingsApi.update({ defaultLowStockThreshold: 8 }), status(400), 'version is required')
+  await assert.rejects(inventorySettingsApi.update({ defaultLowStockThreshold: 8, version: setting.version }), status(409), 'stale version')
+  assert.equal((await inventorySettingsApi.update({ defaultLowStockThreshold: 7, version: saved.version })).version, saved.version, 'same value: version unchanged')
+  await assert.rejects(inventorySettingsApi.update({ defaultLowStockThreshold: 101, version: saved.version }), status(400))
   assert.ok(saved.updatedBy?.fullName, 'who changed it')
-  await assert.rejects(inventorySettingsApi.update({ defaultLowStockThreshold: -1 }), status(400))
-  await assert.rejects(inventorySettingsApi.update({ defaultLowStockThreshold: 1.5 }), status(400))
+  await assert.rejects(inventorySettingsApi.update({ defaultLowStockThreshold: -1, version: saved.version }), status(400))
+  await assert.rejects(inventorySettingsApi.update({ defaultLowStockThreshold: 1.5, version: saved.version }), status(400))
   const map = await slotsApi.stockMap(MACHINE_1)
   assert.ok(map.slots.filter(slot => slot.status === 'ACTIVE').every(slot => slot.effectiveLowStockThreshold === 7), 'slots without their own threshold use the default')
   await signIn(state, 'staff')
   await assert.rejects(inventorySettingsApi.get(), status(403))
-  await assert.rejects(inventorySettingsApi.update({ defaultLowStockThreshold: 3 }), status(403))
+  await assert.rejects(inventorySettingsApi.update({ defaultLowStockThreshold: 3, version: saved.version }), status(403))
 })
 
 test('slot threshold and refill target: saved, used by the stock map, the alert details and the suggestions', async () => {
