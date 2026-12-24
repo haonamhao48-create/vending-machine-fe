@@ -8,6 +8,7 @@ import { seedAuditLogs } from './audit-logs.ts'
 import type { MockAuditLog } from './audit-logs.ts'
 import { refundCandidates, seedRefunds } from './refunds.ts'
 import type { MockRefund } from './refunds.ts'
+import { vietnamDate } from '../../admin/maintenance-schedules.ts'
 import { boxPrice, lineDiscount, linePricing } from './pricing.ts'
 import type { MockPricing } from './pricing.ts'
 import { seedMaintenanceCommands, seedPlans, seedWorkOrders } from './work-orders.ts'
@@ -387,12 +388,12 @@ export function createStore(nowMs: number): MockStore {
   // Every seed line at its list price (discountReason NONE), as V18 backfilled old orders.
   for (const order of orders) for (const line of order.items) Object.assign(line, { originalUnitPrice: line.unitPrice, discountPercent: 0, discountReason: 'NONE' })
   // A completed order of a near-expiry mixed fruit bowl (backend #61): 35.000 ₫ sold at 17.500 ₫ (its batch expired the
-  // same business day, after the sale). Done before the webhook logs below.
+  // same business day, after the sale: its last millisecond, whatever the time of the sale). Done before the webhook logs below.
   const discounted = orders.find(order => order.id === uuid('90000000', 13))
   if (discounted) {
     const line = discounted.items[0]
     const sold = Date.parse(discounted.createdAt)
-    line.allocations[0].batchExpiresAt = new Date(sold + 60_000).toISOString()
+    line.allocations[0].batchExpiresAt = new Date(`${vietnamDate(sold)}T23:59:59.999+07:00`).toISOString()
     Object.assign(line, linePricing(boxPrice(line.unitPrice!, line.allocations[0].batchExpiresAt, sold, { enabled: true, percent: 50 }), line.quantity))
     Object.assign(discounted, { subtotal: line.originalUnitPrice! * line.quantity, totalAmount: line.totalPrice, discountAmount: lineDiscount(line) })
     for (const payment of payments) if (payment.orderId === discounted.id) payment.amount = line.totalPrice
