@@ -183,7 +183,7 @@ test('read one (own only, idempotent), read all, unread filter and paging', asyn
   await assert.rejects(notificationsApi.mine({ size: 101 }), error => error instanceof ApiError && error.status === 400)
 })
 
-test('Thông báo page: filters from the URL, query only of what is in effect, Admin-only route in the menu', async () => {
+test('Thông báo page: filters from the URL, query only of what is in effect, a route of ADMIN and STAFF', async () => {
   const { NOTIFICATIONS_PATH, readNotificationFilters, notificationListQuery } = await import('../src/admin/notifications.ts')
   const { matchRoute, canOpen } = await import('../src/admin/routes.ts')
   const filters = readNotificationFilters(new URLSearchParams('unread=true&type=ALERT&page=2'))
@@ -195,7 +195,27 @@ test('Thông báo page: filters from the URL, query only of what is in effect, A
   const route = matchRoute(NOTIFICATIONS_PATH)
   assert.equal(route.page, 'notifications')
   assert.equal(canOpen(['ADMIN'], route), true)
-  assert.equal(canOpen(['STAFF'], route), false)
+  assert.equal(canOpen(['STAFF'], route), true)
+})
+
+test('STAFF: a notification never leads to a page they may not open, and says what the click does', async () => {
+  const { STAFF_NOTIFICATION_TYPES, notificationAction, NOTIFICATION_TYPES } = await import('../src/admin/notifications.ts')
+  const { canOpenPath } = await import('../src/admin/routes.ts')
+  const staff = { manager: false, canOpen: path => canOpenPath(['STAFF'], path) }
+  const admin = { manager: true, canOpen: path => canOpenPath(['ADMIN'], path) }
+  const of = row => { const { target, hint } = notificationAction(row, staff); return [target, hint] }
+  const mine = { targetType: 'WORK_ORDER', targetId: 'w', workOrderId: 'w', actionPath: '/admin/my-work/w' }
+  assert.deepEqual(of({ ...mine, type: 'WORK_ORDER_ASSIGNED', workOrderStatus: 'ASSIGNED' }), ['/admin/my-work/w', 'Mở phiếu để nhận việc'])
+  assert.deepEqual(of({ ...mine, type: 'WORK_ORDER_ASSIGNED', workOrderStatus: 'IN_PROGRESS' }), ['/admin/my-work/w', 'Mở phiếu'])
+  assert.deepEqual(of({ ...mine, type: 'COLUMN_OPEN_TOO_LONG' }), ['/admin/my-work/w', 'Mở phiếu đang làm'])
+  assert.deepEqual(of({ ...mine, type: 'WORK_ORDER_UNASSIGNED', actionPath: '/admin/my-work' }), ['/admin/my-work', 'Xem việc của tôi'])
+  const alert = { type: 'ALERT', targetType: 'ALERT', targetId: 'a', alertId: 'a' }
+  assert.deepEqual(of({ ...alert, workOrderId: 'w', workOrderStatus: 'OPEN', actionPath: '/admin/my-work/w' }), ['/admin/my-work/w', 'Mở phiếu'], 'no "để giao việc"')
+  assert.deepEqual(of({ ...alert, actionPath: null }), [undefined, undefined], 'the alert page is for the Admin')
+  assert.deepEqual(of({ type: 'WORK_ORDER_CANCELLED', targetType: 'CUSTOMER_REPORT', targetId: 'r', workOrderId: 'w', actionPath: null }), ['/admin/my-work/w', 'Mở phiếu'])
+  assert.deepEqual(of({ type: 'COLUMN_OPEN_TOO_LONG', targetType: 'MACHINE', targetId: 'm', actionPath: '/admin/machines/m' })[0], '/admin/machines/m')
+  assert.deepEqual(notificationAction({ ...alert, actionPath: null }, admin), { target: '/admin/alerts/a', hint: 'Mở cảnh báo để giao việc' }, 'unchanged for the Admin')
+  assert.ok(STAFF_NOTIFICATION_TYPES.every(type => NOTIFICATION_TYPES.includes(type)))
 })
 
 test('mock (draft, BE spec 9f): GET /notifications/me narrows by type and machine and names the machine', async () => {

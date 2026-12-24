@@ -2,7 +2,7 @@
 // notifications (GET /notifications/me/unread-count every 30 s, ../notification-bell.ts); opening it lists the newest
 // (GET /notifications/me, "Chưa đọc" / "Tất cả", more pages on demand). Clicking one marks it read (POST
 // /notifications/{id}/read) and opens the page that handles it (actionPath of the backend, ../notifications.ts).
-// "Xem tất cả" opens the Thông báo page (every notification, filters), for the Admin.
+// "Xem tất cả" opens the Thông báo page (every notification, filters).
 // Requests are background ones (no top progress bar). Hidden for good when the endpoint is missing, on 401 or 403.
 import { Bell, CheckCheck } from 'lucide-react'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
@@ -23,10 +23,10 @@ import { createNotificationBell } from '../notification-bell.ts'
 import { settleNotifications } from '../notification-settle.ts'
 import type { NotificationBell as Controller, NotificationBellSnapshot } from '../notification-bell.ts'
 import {
-  NOTIFICATIONS_PATH, NOTIFICATION_POLL_MS, notificationHint, notificationWorkOrderLine, notificationBadge, notificationBellLabel, notificationQuery, notificationTarget, notificationTime,
+  NOTIFICATIONS_PATH, NOTIFICATION_POLL_MS, notificationAction, notificationWorkOrderLine, notificationBadge, notificationBellLabel, notificationQuery, notificationTime,
   notificationTypeLabel,
 } from '../notifications.ts'
-import { canOpen } from '../routes.ts'
+import { canOpenPath } from '../routes.ts'
 import { errorMessage } from '../useApi.ts'
 import { useSession } from '../useSession.ts'
 
@@ -51,9 +51,10 @@ export function NotificationBell() {
   const live = useRef<HTMLSpanElement>(null)
   const headingId = useId()
   const [now, setNow] = useState(() => Date.now())
-  // "Xem tất cả" opens the Thông báo page, for whoever may open it (Admin).
-  const { subject } = useSession()
-  const canSeeAll = canOpen(subject, { page: 'notifications', permission: 'ALERT_READ' })
+  // "Xem tất cả" opens the Thông báo page, for whoever may open it (Admin and Staff).
+  const { can, subject } = useSession()
+  const reader = { manager: can('WORK_ORDER_MANAGE'), canOpen: (path: string) => canOpenPath(subject, path) }
+  const canSeeAll = canOpenPath(subject, NOTIFICATIONS_PATH)
 
   useEffect(() => {
     const bell = createNotificationBell({
@@ -103,7 +104,7 @@ export function NotificationBell() {
   const label = notificationBellLabel(unread)
 
   async function go(notification: Notification) {
-    const target = notificationTarget(notification)
+    const { target } = notificationAction(notification, reader)
     if (!notification.read) {
       setList(previous => ({ ...previous, rows: previous.rows.map(row => row.id === notification.id ? { ...row, read: true } : row) }))
       controller.current?.setUnread((unread ?? 1) - 1)
@@ -154,8 +155,7 @@ export function NotificationBell() {
             {unreadOnly ? 'Không có thông báo chưa đọc.' : 'Chưa có thông báo nào.'}</p>}
           {list.rows.length > 0 && <ul className="grid gap-1" aria-label="Thông báo mới nhất">
             {list.rows.map(notification => {
-              const target = notificationTarget(notification)
-              const hint = notificationHint(notification)
+              const { target, hint } = notificationAction(notification, reader)
               const workOrder = notificationWorkOrderLine(notification)
               return <li key={notification.id}>
                 <button type="button" onClick={() => void go(notification)} disabled={!target && notification.read}
