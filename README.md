@@ -131,6 +131,7 @@ Không có tài khoản demo: dùng tài khoản ADMIN do backend tạo (xem [In
 | Phần | Nơi lưu | Khóa |
 | --- | --- | --- |
 | Phiên quản trị | `sessionStorage` (mất khi đóng tab) | `fruit-vending-session-v1` |
+| Email đăng nhập đã ghi nhớ | `localStorage`; mật khẩu do trình quản lý mật khẩu của trình duyệt giữ, web không lưu | `fruit-vending-login-email` |
 
 - Khu quản trị không lưu dữ liệu nghiệp vụ trong trình duyệt; mọi dữ liệu lấy từ API.
 - Token truy cập không có refresh token; hết hạn thì đăng nhập lại.

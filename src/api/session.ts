@@ -1,5 +1,6 @@
-// Login session: memory + storage. "Ghi nhớ đăng nhập" on: localStorage (survives closing the tab, shared by all
-// tabs, which follow a sign-in/out made in another tab). Off: sessionStorage (ends with the tab).
+// Login session: memory + sessionStorage, so it ends when the tab is closed ("Ghi nhớ đăng nhập" only keeps the
+// account, see features/auth/remembered-account.ts). Tabs open at the same time share one session through a
+// BroadcastChannel: a new tab takes it from an open one, and all follow a sign-in, refresh or sign-out.
 // Since BE #141 the access token lasts 15 minutes and login also returns a refresh token (session of 7 days from the
 // login). Before a call whose access token is about to expire, and once after a 401, the client exchanges the refresh
 // token (POST /auth/refresh rotates it; a reused one ends the whole session, so tabs share one refresh at a time). The
@@ -95,34 +96,98 @@ function parseStored(value: string | null, now = Date.now()): Session | null {
     return alive(session, now) ? session : null
   } catch { return null }
 }
-let remembered = true
-function readStored() {
-  try {
-    const local = localStorage.getItem(STORAGE_KEY)
-    remembered = local !== null || sessionStorage.getItem(STORAGE_KEY) === null
-    return parseStored(local ?? sessionStorage.getItem(STORAGE_KEY))
-  } catch { return null }
+function readStored(): Session | null {
+  try { return parseStored(sessionStorage.getItem(STORAGE_KEY)) } catch { return null }
 }
-/** Saves the session in localStorage when remembered, else in sessionStorage; null clears both. */
-function persist(session: Session | null, remember = true) {
+function serialize(session: Session): string {
+  return session.refreshToken ? JSON.stringify({ token: session.token, refreshToken: session.refreshToken, refreshExpiresAt: session.refreshExpiresAt }) : session.token
+}
+/** Keeps the session for this tab (a reload); null clears it. */
+function persist(session: Session | null) {
   try {
-    localStorage.removeItem(STORAGE_KEY); sessionStorage.removeItem(STORAGE_KEY)
-    if (session) {
-      const value = session.refreshToken ? JSON.stringify({ token: session.token, refreshToken: session.refreshToken, refreshExpiresAt: session.refreshExpiresAt }) : session.token
-      ;(remember ? localStorage : sessionStorage).setItem(STORAGE_KEY, value)
-    }
+    if (session) sessionStorage.setItem(STORAGE_KEY, serialize(session))
+    else sessionStorage.removeItem(STORAGE_KEY)
   } catch { /* storage unavailable: memory only */ }
 }
-// Another tab signed in or out: follow it (the event never fires in the tab that made the change).
-try {
-  window.addEventListener('storage', event => {
-    if (event.key !== STORAGE_KEY && event.key !== null) return
-    const next = readStored()
-    if ((next?.token ?? null) === (current?.token ?? null)) return
-    current = next; loaded = true; expiryHandled = false; replaced = false
-    emit()
+
+/** Between the open tabs of this browser (same origin only). `ask`: a tab wants the session the others hold. */
+type TabMessage = { type: 'ask' } | { type: 'session'; value: string } | { type: 'ended'; token: string }
+/** How long a tab waits for the other tabs to answer; without any other tab this is the whole wait. */
+const PEER_WAIT_MS = 250
+/** Asks waiting for an answer; one returns true when it takes the session. */
+const waiting = new Set<(session: Session) => boolean>()
+let channel: BroadcastChannel | null | undefined
+function openChannel(): BroadcastChannel | null {
+  if (channel !== undefined) return channel
+  channel = null
+  // Browser only: in Node (tests) an open channel would keep the process alive.
+  if (typeof document === 'undefined' || typeof BroadcastChannel === 'undefined') return null
+  channel = new BroadcastChannel(STORAGE_KEY)
+  channel.onmessage = (event: MessageEvent<TabMessage>) => {
+    const message = event.data
+    if (message.type === 'ask') {
+      const session = getSession()
+      if (session) tell({ type: 'session', value: serialize(session) })
+    } else if (message.type === 'ended') {
+      if (current?.token === message.token) { current = null; persist(null); emit() }
+    } else {
+      const session = parseStored(message.value)
+      // An answer to an ask reaches every tab: never go back to an older session than the one held.
+      if (session && session.token !== current?.token && session.expiresAt >= (current?.expiresAt ?? 0)) follow(session)
+      if (session) waiting.forEach(answer => answer(session))
+    }
+  }
+  return channel
+}
+function tell(message: TabMessage) { try { openChannel()?.postMessage(message) } catch { /* closed: this tab only */ } }
+/** Takes the session another tab holds. */
+function follow(session: Session) {
+  current = session; loaded = true; expiryHandled = false; replaced = false
+  persist(session)
+  emit()
+}
+/** The session of another open tab when it differs from `known` (then already taken here), or null. */
+function askTabs(known: string | null = null): Promise<Session | null> {
+  if (!openChannel()) return Promise.resolve(null)
+  return new Promise(resolve => {
+    const done = (session: Session | null) => { clearTimeout(timer); waiting.delete(answer); resolve(session) }
+    const answer = (session: Session) => {
+      if (session.token === known || current?.token !== session.token) return false
+      done(session)
+      return true
+    }
+    const timer = setTimeout(() => done(null), PEER_WAIT_MS)
+    waiting.add(answer)
+    tell({ type: 'ask' })
   })
-} catch { /* no window (tests) */ }
+}
+
+/** When this tab last left the page (ms): a reload is back at once, a closed tab that the browser restores is not. */
+const LEFT_KEY = `${STORAGE_KEY}-left`
+const RELOAD_WITHIN_MS = 30_000
+try {
+  // Sessions kept across tabs by an older version of this web.
+  localStorage.removeItem(STORAGE_KEY)
+  window.addEventListener('pagehide', () => { try { sessionStorage.setItem(LEFT_KEY, String(Date.now())) } catch { /* blocked */ } })
+  window.addEventListener('pageshow', event => { if (event.persisted) sessionStorage.removeItem(LEFT_KEY) })
+} catch { /* no window (tests) or storage blocked */ }
+/**
+ * Called once when the page opens: keeps this tab's own session after a reload, else takes the one of another open tab.
+ * The browser restores sessionStorage with a closed tab ("mở lại tab đã đóng", "tiếp tục từ nơi đã dừng"): such a session
+ * is ended, on the server too, because closing the tab signs out.
+ */
+export async function adoptSession(): Promise<void> {
+  let left = 0
+  try { left = Number(sessionStorage.getItem(LEFT_KEY)); sessionStorage.removeItem(LEFT_KEY) } catch { /* blocked */ }
+  openChannel()
+  const own = getSession()
+  const restored = !!own && left > 0 && Date.now() - left > RELOAD_WITHIN_MS
+  if (own && !restored) return
+  if (restored) { current = null; persist(null) }
+  if (await askTabs() || !restored) return
+  if (own.refreshToken) void api.logout(own.refreshToken).catch(() => undefined)
+  emit()
+}
 function emit() { listeners.forEach(listener => listener()) }
 
 /** The session, kept while its access token or its refresh token is valid (the client refreshes it before use). */
@@ -135,11 +200,8 @@ function refreshTime(value: RefreshPart['refreshExpiresAt']): number | undefined
   const time = typeof value === 'number' ? value : typeof value === 'string' ? Date.parse(value) : NaN
   return Number.isFinite(time) ? time : undefined
 }
-/**
- * `remember` ("Ghi nhớ đăng nhập", default on): keep the session after the tab is closed. `refresh`: the refresh token
- * and session end of the same answer (login, refresh, change-password).
- */
-export function startSession(token: string, remember = true, refresh: RefreshPart = {}): Session {
+/** `refresh`: the refresh token and session end of the same answer (login, refresh, change-password). */
+export function startSession(token: string, refresh: RefreshPart = {}): Session {
   const session = parseToken(token)
   if (!session) throw new Error('Tài khoản chưa có thông tin hoặc quyền truy cập hợp lệ.')
   const refreshExpiresAt = refreshTime(refresh.refreshExpiresAt)
@@ -147,18 +209,16 @@ export function startSession(token: string, remember = true, refresh: RefreshPar
   current = session; loaded = true
   expiryHandled = false; replaced = false
   mustChangeToken = refresh.mustChangePassword ? session.token : null
-  remembered = remember
-  persist(session, remember)
+  persist(session)
+  tell({ type: 'session', value: serialize(session) })
   emit()
   return session
 }
-/** A new token pair of the signed-in user (change-password): kept as the session is kept (remembered or not). */
-export function renewSession(token: string, refresh: RefreshPart = {}): Session {
-  return startSession(token, remembered, refresh)
-}
 export function endSession() {
+  const ended = current?.token
   current = null; loaded = true
   persist(null)
+  if (ended) tell({ type: 'ended', token: ended })
   emit()
 }
 
@@ -168,25 +228,22 @@ let refreshing: Promise<string | null> | null = null
 
 /**
  * Exchanges the refresh token for a new pair (POST /auth/refresh, no Authorization header) and stores it. One refresh
- * at a time in this tab, and across tabs through a Web Lock: a tab that waited re-reads the storage and takes the pair
+ * at a time in this tab, and across tabs through a Web Lock: a tab that waited asks the others and takes the pair
  * another tab already got, instead of reusing a refresh token (which would end the whole session). Resolves to the new
  * access token, or null when the session cannot be refreshed (then the caller ends it).
  */
 export function refreshSession(): Promise<string | null> {
+  const before = getSession()?.token ?? null
   refreshing ??= runLocked(async () => {
-    const before = current
-    const latest = readStored()
-    // Another tab refreshed meanwhile: take its pair.
-    if (latest && latest.token !== before?.token && latest.expiresAt - REFRESH_MARGIN_MS > Date.now()) {
-      current = latest; loaded = true; emit()
-      return latest.token
-    }
-    const session = latest ?? before
+    await askTabs(before)
+    const session = getSession()
+    // Another tab refreshed meanwhile: its pair is now the session here.
+    if (session && session.token !== before && session.expiresAt - REFRESH_MARGIN_MS > Date.now()) return session.token
     if (!session?.refreshToken || !canRefresh(session)) return null
     try {
       const result = await api.refresh(session.refreshToken)
       if (!result?.accessToken) return null
-      return startSession(result.accessToken, remembered, result).token
+      return startSession(result.accessToken, result).token
     } catch (error) {
       // No network, or a backend that is down, restarting (5xx) or busy (429), keeps the session: the next call tries again.
       // Only a refused refresh token ends it.
@@ -229,8 +286,7 @@ async function retryAfterUnauthorized(rejectedToken: string | null, code?: strin
   if (!session || !rejectedToken) return false
   if (session.token !== rejectedToken) return true
   if (code === SESSION_REPLACED) {
-    const latest = readStored()
-    if (latest && latest.token !== rejectedToken) { current = latest; emit(); return true }
+    if (await askTabs(rejectedToken)) return true
     replaced = true
     return false
   }

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { describeLoginError, login, LoginError, returnTarget, validateLogin } from '../features/auth/auth'
 import type { LoginFailure, LoginFieldErrors } from '../features/auth/auth'
+import { rememberedEmail } from '../features/auth/remembered-account'
 import { getSession, wasReplaced } from '../api/session'
 import { landingFor } from '../admin/routes'
 import { navigate } from '../lib/router'
@@ -38,9 +39,9 @@ function ThemeToggle() {
 }
 
 function LoginPage() {
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState(rememberedEmail)
   const [password, setPassword] = useState('')
-  /** "Ghi nhớ đăng nhập": on by default; off keeps the session only until the tab is closed (shared computers). */
+  /** "Ghi nhớ đăng nhập": keeps the account for the next sign-in, never the session (it ends when the tab is closed). */
   const [remember, setRemember] = useState(true)
   const [errors, setErrors] = useState<LoginFieldErrors>({})
   const [formError, setFormError] = useState('')
@@ -62,7 +63,7 @@ function LoginPage() {
   useEffect(() => {
     const session = getSession()
     if (session) navigate(landingFor(session.user.roles, returnTo), { replace: true })
-    else emailRef.current?.focus({ preventScroll: true })
+    else (emailRef.current?.value ? passwordRef : emailRef).current?.focus({ preventScroll: true })
   }, [returnTo])
   useEffect(() => {
     const target = focusAfter.current
