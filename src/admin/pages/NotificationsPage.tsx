@@ -13,12 +13,12 @@ import { StatusBadge } from '../../components/ui/status-badge.tsx'
 import { cn } from '../../lib/cn.ts'
 import { formatDateTime } from '../../lib/format.ts'
 import { navigate, useQueryParams } from '../../lib/router.ts'
-import { activeFilterCount, clearFiltersPatch, sortParam } from '../../lib/table-query.ts'
+import { activeFilterCount, clearFiltersPatch } from '../../lib/table-query.ts'
 import { notifyAlertsChanged } from '../alert-bell.ts'
 import { DataTable, PAGE_SIZE, PageHead, Pagination } from '../kit.tsx'
 import type { Column } from '../kit.tsx'
 import {
-  NOTIFICATION_FILTER_KEYS, NOTIFICATION_SORT_RULE, NOTIFICATION_TYPES, NOTIFICATION_TYPE_LABELS, STAFF_NOTIFICATION_TYPES, notificationAction, notificationListQuery,
+  NOTIFICATION_FILTER_KEYS, NOTIFICATION_TYPES, NOTIFICATION_TYPE_LABELS, STAFF_NOTIFICATION_TYPES, notificationAction, notificationListQuery,
   notificationTypeLabel, notificationWorkOrderLine, readNotificationFilters,
 } from '../notifications.ts'
 import { canOpenPath } from '../routes.ts'
@@ -75,8 +75,8 @@ function NotificationsPage() {
       </button>
     } },
     { head: 'Loại', nowrap: true, cell: row => notificationTypeLabel(row) },
-    { head: 'Mức độ', sortKey: 'severity', firstDirection: 'desc', cell: row => row.severity && row.severity !== 'INFO' ? <StatusBadge domain="alertSeverity" value={row.severity} /> : <span className="text-muted-foreground">Thông tin</span> },
-    { head: 'Thời gian', sortKey: 'createdAt', firstDirection: 'desc', nowrap: true, cell: row => formatDateTime(row.createdAt) },
+    { head: 'Mức độ', cell: row => row.severity && row.severity !== 'INFO' ? <StatusBadge domain="alertSeverity" value={row.severity} /> : <span className="text-muted-foreground">Thông tin</span> },
+    { head: 'Thời gian', nowrap: true, cell: row => formatDateTime(row.createdAt) },
     { head: 'Đã đọc', nowrap: true, secondary: true, cell: row => row.read ? (row.readAt ? formatDateTime(row.readAt) : 'Đã đọc') : <span className="font-medium text-primary">Chưa đọc</span> },
   ]
 
@@ -102,8 +102,7 @@ function NotificationsPage() {
       {filterCount > 0 && <Button type="button" variant="ghost" size="sm" className="max-sm:h-11" onClick={clear}><X aria-hidden="true" />Xóa bộ lọc ({filterCount})</Button>}
     </div>
     <DataTable state={state} rows={rows} rowKey={row => row.id ?? ''} caption="Danh sách thông báo"
-      empty={filters.unread ? 'Không có thông báo chưa đọc khớp bộ lọc.' : filterCount ? 'Không có thông báo nào khớp bộ lọc. Hãy đổi hoặc xóa bộ lọc.' : 'Chưa có thông báo nào.'}
-      sort={filters.sort} onSort={next => update({ sort: sortParam(next, NOTIFICATION_SORT_RULE), page: undefined })} columns={columns} />
+      empty={filters.unread ? 'Không có thông báo chưa đọc khớp bộ lọc.' : filterCount ? 'Không có thông báo nào khớp bộ lọc. Hãy đổi hoặc xóa bộ lọc.' : 'Chưa có thông báo nào.'} columns={columns} />
     {state.data && <Pagination page={state.data.page} totalPages={state.data.totalPages} totalElements={state.data.totalElements} onPage={next => update({ page: String(next) })} />}
   </>
 }
