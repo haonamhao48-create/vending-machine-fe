@@ -5,7 +5,7 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { toast } from 'sonner'
 import { authApi } from '../api/resources.ts'
-import { renewSession } from '../api/session.ts'
+import { startSession } from '../api/session.ts'
 import { Button } from '../components/ui/button.tsx'
 import { PasswordInput } from '../components/ui/password-input'
 import { describePasswordFailure, PASSWORD_HINT, validateNewPassword } from '../features/auth/password.ts'
@@ -30,7 +30,7 @@ export function ForcedPasswordChange({ email, onLogout }: { email: string; onLog
     setPending(true); setMessage('')
     try {
       const pair = await authApi.changePassword(values)
-      renewSession(pair.accessToken, { ...pair, mustChangePassword: false })
+      startSession(pair.accessToken, { ...pair, mustChangePassword: false })
       toast.success('Đã đổi mật khẩu')
     } catch (error) {
       const failure = describePasswordFailure(error, 'change')
