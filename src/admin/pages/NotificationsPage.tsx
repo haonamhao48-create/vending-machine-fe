@@ -75,7 +75,7 @@ function NotificationsPage() {
       </button>
     } },
     { head: 'Loại', nowrap: true, cell: row => notificationTypeLabel(row) },
-    { head: 'Mức độ', cell: row => row.severity && row.severity !== 'INFO' ? <StatusBadge domain="alertSeverity" value={row.severity} /> : <span className="text-muted-foreground">Thông tin</span> },
+    { head: 'Mức độ', nowrap: true, cell: row => row.severity && row.severity !== 'INFO' ? <StatusBadge domain="alertSeverity" value={row.severity} /> : <span className="text-muted-foreground">Thông tin</span> },
     { head: 'Thời gian', nowrap: true, cell: row => formatDateTime(row.createdAt) },
     { head: 'Đã đọc', nowrap: true, secondary: true, cell: row => row.read ? (row.readAt ? formatDateTime(row.readAt) : 'Đã đọc') : <span className="font-medium text-primary">Chưa đọc</span> },
   ]
