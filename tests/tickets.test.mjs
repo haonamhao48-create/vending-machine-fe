@@ -337,7 +337,7 @@ test('mock: a work order from an alert links it (alert ACKNOWLEDGED, workOrderCo
   await signIn(state, 'admin')
   const alert = (await alertsApi.list({ type: 'HIGH_TEMPERATURE', page: 0, size: 5 })).content[0]
   const created = await alertsApi.createWorkOrder(alert.id, { assigneeId: ADMIN })
-  assert.deepEqual([created.source, created.type, created.priority, created.status], ['ALERT', 'MAINTENANCE', 'HIGH', 'ASSIGNED'])
+  assert.deepEqual([created.source, created.type, created.priority, created.status], ['ALERT', 'INCIDENT', 'HIGH', 'ASSIGNED'])
   const linked = await alertsApi.get(alert.id)
   assert.deepEqual([linked.status, linked.workOrderId, linked.workOrderCode], ['ACKNOWLEDGED', created.id, created.code])
   await rejects(alertsApi.createWorkOrder(alert.id, {}), 409, error => error.message.startsWith('ALERT_ALREADY_HANDLED'))
