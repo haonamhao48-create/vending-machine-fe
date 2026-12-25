@@ -155,7 +155,7 @@ export interface paths {
         put?: never;
         /**
          * Record a bowl taken out by hand (Staff or Admin, work order)
-         * @description INVENTORY_REMOVE_EXECUTE (Staff or Admin), under an IN_PROGRESS work order of the bowl's machine, by its assignee only (issue #132); the history row keeps who did it (workOrderId missing: 400 WORK_ORDER_REQUIRED; another caller: 403 NOT_ASSIGNEE for another caller who can see the work order (an Administrator reassigns it to themself to take over), 404 for one who cannot; other machine: 409 WORK_ORDER_OTHER_MACHINE; not IN_PROGRESS: 409 WORK_ORDER_NOT_IN_PROGRESS). AVAILABLE, EXPIRED or DISPENSE_FAILED -> REMOVED with removedAt; other states 409. Stock corrections without moving a gate (issue #118). A DISPENSE_FAILED bowl may be handed to the customer of its order instead (handedToCustomer, issue #116): -> SOLD, one SALE history row, order COMPLETED. Locks Slot then Item, preserves last location and original batch quantity. One atomic REMOVE history row stores actor, reason, the reference and before/after status snapshots. No deletion or arbitrary status changes. Issue #93: the bowl must be in an OPEN task of the work order on its slot (409 OPERATION_NOT_IN_TASKS); the task gives the default reason (issue #118; OTHER needs a note), is the history reference and counts the removal. Work orders started before tasks existed keep the free reason and the work order as reference.
+         * @description INVENTORY_REMOVE_EXECUTE (Staff or Admin), under an IN_PROGRESS work order of the bowl's machine, by its assignee only (issue #132); the history row keeps who did it (workOrderId missing: 400 WORK_ORDER_REQUIRED; another caller: 403 NOT_ASSIGNEE for another caller who can see the work order (an Administrator reassigns it to themself to take over), 404 for one who cannot; other machine: 409 WORK_ORDER_OTHER_MACHINE; not IN_PROGRESS: 409 WORK_ORDER_NOT_IN_PROGRESS). AVAILABLE, EXPIRED or DISPENSE_FAILED -> REMOVED with removedAt; other states 409. Stock corrections without moving a gate (issue #118). Issue #208: the order of a DISPENSE_FAILED bowl stays DISPENSE_FAILED and waits for its refund. Locks Slot then Item, preserves last location and original batch quantity. One atomic REMOVE history row stores actor, reason, the reference and before/after status snapshots. No deletion or arbitrary status changes. Issue #93: the bowl must be in an OPEN task of the work order on its slot (409 OPERATION_NOT_IN_TASKS); the task gives the default reason (issue #118; OTHER needs a note), is the history reference and counts the removal. Work orders started before tasks existed keep the free reason and the work order as reference.
          */
         post: operations["removeInventory"];
         delete?: never;
@@ -1099,7 +1099,7 @@ export interface paths {
         put?: never;
         /**
          * Send a maintenance command to one column
-         * @description MAINTENANCE_COMMAND_EXECUTE (Staff or Admin): workOrderId required, the caller must be the assignee (issue #132) of that IN_PROGRESS work order of this machine (missing: 400 WORK_ORDER_REQUIRED; another caller: 403 NOT_ASSIGNEE for another caller who can see the work order (an Administrator reassigns it to themself to take over), 404 for one who cannot; other machine: 409 WORK_ORDER_OTHER_MACHINE; not IN_PROGRESS: 409 WORK_ORDER_NOT_IN_PROGRESS). The machine is in MAINTENANCE and online, without an unfinished maintenance or running dispense command. Every gate operation needs firmware 0.5.0 (409 FIRMWARE_UNSUPPORTED): issue #174, it is sent to the machine as MAINTENANCE_OPEN_/CLOSE_ LOWER / UPPER steps, one servo each (MQTT contract 1.12.0 §3.2). Opening: the gates it moves are closed, no bowl of the column is RESERVED, and the work order has an OPEN task (any type: issue #168, all six controls) or a restock line on this slot, else 409 OPERATION_NOT_IN_TASKS; OPEN_UPPER and FEED_ONE are also accepted without a task while the selling position is empty. Closing is always allowed and says what was done: CLOSE_LOWER removedCount 1 (the jammed bowl discarded) or 0 (issue #168: the jammed bowl put back for sale: AVAILABLE, its allocation RELEASED, RETURN JAM_CLEARED, the order still waits for its refund) or handedToCustomer, CLOSE_ALL removedCount, CLOSE_UPPER loads per restock line. Issue #168: the drop switch count (bowlCount) is kept for reference, never compared; countMismatch only says the stock held fewer bowls than entered. CLOSE_UPPER / CLOSE_ALL leaving both gates closed bring the stack down (headReady true); a bowl taken out with CLOSE_LOWER empties the selling position (headReady false). Same Idempotency-Key and body: 200 with the existing command; same key, other body: 409 IDEMPOTENCY_KEY_REUSED.
+         * @description MAINTENANCE_COMMAND_EXECUTE (Staff or Admin): workOrderId required, the caller must be the assignee (issue #132) of that IN_PROGRESS work order of this machine (missing: 400 WORK_ORDER_REQUIRED; another caller: 403 NOT_ASSIGNEE for another caller who can see the work order (an Administrator reassigns it to themself to take over), 404 for one who cannot; other machine: 409 WORK_ORDER_OTHER_MACHINE; not IN_PROGRESS: 409 WORK_ORDER_NOT_IN_PROGRESS). The machine is in MAINTENANCE and online, without an unfinished maintenance or running dispense command. Every gate operation needs firmware 0.5.0 (409 FIRMWARE_UNSUPPORTED): issue #174, it is sent to the machine as MAINTENANCE_OPEN_/CLOSE_ LOWER / UPPER steps, one servo each (MQTT contract 1.12.0 §3.2). Opening: the gates it moves are closed, no bowl of the column is RESERVED, and the work order has an OPEN task (any type: issue #168, all six controls) or a restock line on this slot, else 409 OPERATION_NOT_IN_TASKS; OPEN_UPPER and FEED_ONE are also accepted without a task while the selling position is empty. Closing is always allowed and says what was done: CLOSE_LOWER removedCount 1 (the jammed bowl discarded) or 0 (issue #168: the jammed bowl put back for sale: AVAILABLE, its allocation RELEASED, RETURN JAM_CLEARED, the order still waits for its refund), CLOSE_ALL removedCount, CLOSE_UPPER loads per restock line. Issue #168: the drop switch count (bowlCount) is kept for reference, never compared; countMismatch only says the stock held fewer bowls than entered. CLOSE_UPPER / CLOSE_ALL leaving both gates closed bring the stack down (headReady true); a bowl taken out with CLOSE_LOWER empties the selling position (headReady false). Same Idempotency-Key and body: 200 with the existing command; same key, other body: 409 IDEMPOTENCY_KEY_REUSED.
          */
         post: operations["createMaintenanceCommand"];
         delete?: never;
@@ -2663,7 +2663,7 @@ export interface paths {
         put?: never;
         /**
          * Check in at the machine
-         * @description WORK_ORDER_EXECUTE, the assignee. Issue #109: ACCEPTED -> IN_PROGRESS. multipart/form-data: `photo` (required, JPEG or PNG by content, at most 10 MB; missing: 400 CHECK_IN_PHOTO_REQUIRED), optional `note` (at most 500 characters), `version` (stale: 409 STALE_VERSION) and, issue #124, `stopMachine` (default true; only an INCIDENT may keep its machine selling, 409 STOP_MACHINE_REQUIRED when it has column tasks). An ACTIVE machine that is stopped goes to MAINTENANCE: 409 MACHINE_HAS_ACTIVE_ORDERS / MACHINE_COMMAND_IN_PROGRESS while customers are served; an INACTIVE machine is 409 MACHINE_INACTIVE; a RESTOCK without lines is 409 RESTOCK_WITHOUT_LINES. On any error nothing changes.
+         * @description WORK_ORDER_EXECUTE, the assignee. Issue #109: ACCEPTED -> IN_PROGRESS. multipart/form-data: `photo` (required, JPEG or PNG by content, at most 10 MB; missing: 400 CHECK_IN_PHOTO_REQUIRED), optional `note` (at most 500 characters) and `version` (stale: 409 STALE_VERSION). An ACTIVE machine goes to MAINTENANCE, whatever the type of the work order: 409 MACHINE_HAS_ACTIVE_ORDERS / MACHINE_COMMAND_IN_PROGRESS while customers are served; an INACTIVE machine is 409 MACHINE_INACTIVE; a RESTOCK without lines is 409 RESTOCK_WITHOUT_LINES. On any error nothing changes.
          */
         post: operations["checkInWorkOrder"];
         delete?: never;
@@ -3288,8 +3288,6 @@ export interface components {
             taskId?: string | null;
             /** @description Issue #93: what was found; required with reason OTHER. Stored after the reason in the history. */
             note?: string | null;
-            /** @description Issue #116, DISPENSE_FAILED bowl of a REMOVE_JAMMED task only: it is given to the customer of this order: the bowl becomes SOLD and the order COMPLETED. Left out: the bowl is REMOVED and the order waits for a refund. 409 HAND_OVER_NOT_ALLOWED unless the bowl was reserved for this paid, DISPENSE_FAILED, not refunded order. */
-            handedToCustomer?: components["schemas"]["HandedToCustomer"];
         };
         ApiResponseProductBatchPageResponse: {
             /** Format: date-time */
@@ -4300,11 +4298,14 @@ export interface components {
             expiresAt?: string;
             /** Format: date-time */
             cancelledAt?: string;
-            /** @description Issue #116: Staff handed the jammed bowl to the customer (shown as "Đã giao tay"). */
+            /** @description History, no longer written (issue #208): Staff handed the jammed bowl to the customer (issue #116, shown as "Đã giao tay"). */
             deliveredManually?: boolean;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description History, no longer written (issue #208): when it was handed over.
+             */
             deliveredManuallyAt?: string | null;
-            /** @description Who handed it over. */
+            /** @description History, no longer written (issue #208): who handed it over. */
             deliveredManuallyBy?: components["schemas"]["OrderActorResponse"];
         };
         ApiResponsePaymentDetailResponse: {
@@ -4435,11 +4436,14 @@ export interface components {
             payments?: components["schemas"]["PaymentSummaryResponse"][];
             /** @description Refunded payments of the order with transfer reference; empty unless the caller holds REFUND_READ. */
             refunds?: components["schemas"]["OrderRefundResponse"][];
-            /** @description Issue #116: Staff handed the jammed bowl to the customer (shown as "Đã giao tay"). */
+            /** @description History, no longer written (issue #208): Staff handed the jammed bowl to the customer (issue #116, shown as "Đã giao tay"). */
             deliveredManually?: boolean;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description History, no longer written (issue #208): when it was handed over.
+             */
             deliveredManuallyAt?: string | null;
-            /** @description Who handed it over. */
+            /** @description History, no longer written (issue #208): who handed it over. */
             deliveredManuallyBy?: components["schemas"]["OrderActorResponse"];
         };
         OrderItemDetailResponse: {
@@ -5180,7 +5184,7 @@ export interface components {
             operation: "OPEN_LOWER" | "CLOSE_LOWER" | "OPEN_UPPER" | "CLOSE_UPPER" | "OPEN_ALL" | "CLOSE_ALL" | "FEED_ONE";
             /**
              * Format: int32
-             * @description CLOSE_ALL: required, the bowls taken out (the head first). CLOSE_LOWER: 0 or 1, required without handedToCustomer. More than the column holds: 409 REMOVED_COUNT_EXCEEDS_STOCK. Not allowed otherwise. Issue #172: on a column with a jammed bowl and an OPEN REMOVE_JAMMED task, CLOSE_LOWER or CLOSE_ALL with 0 puts the bowl back for sale and 1 (reason DISPENSE_FAILED) discards it first, also when another task of the column finishes through its result (else 409 USE_TASK_RESULT).
+             * @description CLOSE_ALL: required, the bowls taken out (the head first). CLOSE_LOWER: 0 or 1, required. More than the column holds: 409 REMOVED_COUNT_EXCEEDS_STOCK. Not allowed otherwise. Issue #172: on a column with a jammed bowl and an OPEN REMOVE_JAMMED task, CLOSE_LOWER or CLOSE_ALL with 0 puts the bowl back for sale and 1 (reason DISPENSE_FAILED) discards it first, also when another task of the column finishes through its result (else 409 USE_TASK_RESULT).
              * @example 3
              */
             removedCount?: number | null;
@@ -5192,8 +5196,6 @@ export interface components {
             reason?: "EXPIRED" | "DAMAGED" | "DISPENSE_FAILED" | "RESTOCK" | "INSPECTION" | "BATCH_BLOCKED" | "OTHER" | null;
             /** @description Optional, at most 500 characters; required when reason is OTHER. Blank means none. */
             note?: string | null;
-            /** @description Issues #116, #118, CLOSE_LOWER only, instead of removedCount: the jammed bowl was given to the customer of this order; once the machine confirms (or Staff reconciles DONE) the bowl is SOLD and the order COMPLETED. Discarded instead: removedCount 1, the order waits for a refund. 409 HAND_OVER_NOT_ALLOWED unless the bowl was reserved for this paid, DISPENSE_FAILED, not refunded order. */
-            handedToCustomer?: components["schemas"]["HandedToCustomer"];
             /** @description Issue #124, CLOSE_LOWER: the same as removedCount and reason, as one object; with them: 400. */
             removed?: components["schemas"]["RemovedBowls"];
             /** @description CLOSE_UPPER only, may be left out or empty: the bowls loaded per restock line of this slot, in loading order (403 without RESTOCK_EXECUTE). */
@@ -5259,7 +5261,7 @@ export interface components {
             acceptedAt?: string | null;
             /** Format: date-time */
             finishedAt?: string | null;
-            /** @description ACCEPT_TIMEOUT, COMPLETE_TIMEOUT, LOADS_NOT_POSSIBLE (issue #118: the batch or the column changed meanwhile), ACCEPTED_AFTER_TIMEOUT, CONTROLLER_FAULT, ABORTED[_<reason>], HAND_OVER_NOT_ALLOWED (issue #116: the order was refunded meanwhile) or a contract reason. */
+            /** @description ACCEPT_TIMEOUT, COMPLETE_TIMEOUT, LOADS_NOT_POSSIBLE (issue #118: the batch or the column changed meanwhile), ACCEPTED_AFTER_TIMEOUT, CONTROLLER_FAULT, ABORTED[_<reason>], HAND_OVER_NOT_ALLOWED (history: a hand-over whose order was refunded meanwhile) or a contract reason. */
             failureReason?: string | null;
             /**
              * Format: int32
@@ -5290,7 +5292,7 @@ export interface components {
             countMismatch: boolean;
             /**
              * Format: uuid
-             * @description The jammed bowl was given to the customer of this order (issue #116).
+             * @description History, no longer written (issue #208): the jammed bowl was to be given to the customer of this order (issue #116).
              */
             handedToOrderId?: string | null;
             /** @description CLOSE_UPPER: what was loaded, in loading order; empty otherwise. */
@@ -7585,7 +7587,7 @@ export interface components {
             removed?: number;
             /**
              * Format: int64
-             * @description Jammed bowls handed to their customers (issue #116).
+             * @description History, no longer written (issue #208): jammed bowls handed to their customers (issue #116).
              */
             handedToCustomer?: number;
             /**
@@ -7889,14 +7891,6 @@ export interface components {
             machineCode?: string;
             /** @description Columns to empty. */
             slotCodes?: string[];
-        };
-        /** @description Issue #116: the jammed bowl is given to the customer who paid for it instead of being discarded. */
-        HandedToCustomer: {
-            /**
-             * Format: uuid
-             * @description The DISPENSE_FAILED order this bowl was reserved for.
-             */
-            orderId: string;
         };
         OrderActorResponse: {
             /** Format: uuid */
@@ -8257,7 +8251,6 @@ export interface components {
          *     - `WORK_ORDER_NOT_FINISHED`: The work log is available once the work order is DONE or CANCELLED.
          *     - `WORK_ORDER_OTHER_MACHINE`: The work order belongs to another machine.
          *     - `WORK_ORDER_REQUIRED`: Column operations are done under an IN_PROGRESS work order of the machine.
-         *     - `STOP_MACHINE_REQUIRED`: The work order has column tasks; the machine must stop sales.
          *     - `TASKS_INCOMPLETE`: Finish or skip every task first.
          *     - `TASK_CONDITION_NOT_MET`: The task cannot be finished yet (e.g. gates open).
          *     - `TASK_DUPLICATE`: The work order already has a task of that type on that slot.
@@ -8278,7 +8271,6 @@ export interface components {
          *     - `CHECK_PHOTO_KEPT`: Check-in and check-out photos stay with the work order.
          *     - `CHECK_IN_PHOTO_REQUIRED`: Field photo: the check-in needs a photo taken at the machine.
          *     - `CHECK_OUT_PHOTO_REQUIRED`: Field photos: the check-out needs at least one photo taken at the machine.
-         *     - `HAND_OVER_NOT_ALLOWED`: The work order cannot be handed over now.
          *     - `ORDER_SCOPE_RESTRICTED`: Staff lists only the orders of their work.
          *     - `DEFAULT_ASSIGNEE_REQUIRED`: Choose the Staff member who receives the plan's work orders.
          *     - `DEFAULT_ASSIGNEE_NOT_VALID`: The plan's default assignee lacks the needed permission.
@@ -8314,7 +8306,7 @@ export interface components {
          *     - `REPORT_TYPE_NOT_ALLOWED`: The report type is not allowed for this form.
          * @enum {string}
          */
-        ErrorCode: "BAD_REQUEST" | "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "NOT_ACCEPTABLE" | "CONFLICT" | "GONE" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "TOO_MANY_REQUESTS" | "INTERNAL_ERROR" | "PAYMENT_PROVIDER_ERROR" | "STORAGE_UNAVAILABLE" | "VALIDATION_FAILED" | "MALFORMED_BODY" | "UNKNOWN_FIELD" | "REQUIRED" | "TOO_LONG" | "TOO_SHORT" | "MIN" | "MAX" | "POSITIVE" | "EMAIL" | "PATTERN" | "DECIMAL_PLACES" | "INVALID_VALUE" | "INVALID_ID" | "DUPLICATE" | "PASSWORD_POLICY" | "INVALID_CREDENTIALS" | "INVALID_REFRESH_TOKEN" | "SESSION_REPLACED" | "REFRESH_TOKEN_EXPIRED" | "INVALID_RESET_TOKEN" | "TOO_MANY_ATTEMPTS" | "SELF_STATUS_CHANGE" | "LAST_ADMIN" | "SELF_PASSWORD_RESET" | "USER_INACTIVE" | "MAIL_NOT_CONFIGURED" | "PASSWORD_CHANGE_REQUIRED" | "CURRENT_PASSWORD_WRONG" | "PASSWORD_MISMATCH" | "PASSWORD_UNCHANGED" | "PRODUCT_NOT_FOUND" | "PRODUCT_INACTIVE" | "EXPIRY_BEFORE_MANUFACTURE" | "BATCH_EXPIRED" | "BATCH_ALREADY_BLOCKED" | "BATCH_NOT_BLOCKED" | "BATCH_SALE_BLOCKED" | "BATCH_PRODUCT_MISMATCH" | "BATCH_NOT_LINE_BATCH" | "BATCH_REQUIRED" | "BATCH_QUANTITY_EXCEEDED" | "EXPIRY_INVERSION" | "MACHINE_INACTIVE" | "MACHINE_OFFLINE" | "MACHINE_NOT_ACCEPTING_ORDERS" | "MACHINE_NOT_IN_MAINTENANCE" | "MACHINE_HAS_ACTIVE_ORDERS" | "MACHINE_COMMAND_IN_PROGRESS" | "FIRMWARE_UNSUPPORTED" | "THRESHOLD_ORDER" | "CREDENTIAL_PREFIX_RETRY" | "SLOT_INACTIVE" | "SLOT_EMPTY" | "HEAD_NOT_READY" | "SLOT_HAS_RESERVED_ITEM" | "SLOT_HOLDS_ANOTHER_PRODUCT" | "SLOT_PLANNED_FOR_ANOTHER_PRODUCT" | "SLOT_CAPACITY_EXCEEDED" | "SLOT_CODE_OUT_OF_ORDER" | "SLOT_LIMIT_REACHED" | "COLUMN_NOT_SUPPORTED" | "CAPACITY_BELOW_STOCK" | "INVALID_PAIRING_CODE" | "PAIRING_CODE_CLOSED" | "KIOSK_ORDER_IN_PROGRESS" | "MQTT_ACCOUNT_EXISTS" | "MQTT_ACCOUNT_NOT_FOUND" | "MACHINE_CODE_NOT_USABLE" | "MQTT_ACCOUNTS_UNAVAILABLE" | "IMAGE_TOO_LARGE" | "IMAGE_TOO_MANY_PIXELS" | "IMAGE_TYPE_UNSUPPORTED" | "MEDIA_STORAGE_UNAVAILABLE" | "EXCEEDS_FREE_SPACE" | "LINE_EXCEEDS_FREE_SPACE" | "DUPLICATE_LINE" | "LINE_ALREADY_LOADED" | "NOTHING_TO_RESTOCK" | "RESTOCK_WITHOUT_LINES" | "RESTOCK_VARIANCE_REASON_REQUIRED" | "REMOVAL_RESULT_REQUIRED" | "CONCURRENT_UPDATE" | "ASSIGNEE_INVALID" | "ASSIGNEE_CANNOT_OPERATE" | "NOT_ASSIGNEE" | "INVALID_WORK_ORDER_TRANSITION" | "WORK_ORDER_IN_PROGRESS" | "WORK_ORDER_NOT_IN_PROGRESS" | "WORK_ORDER_NOT_FINISHED" | "WORK_ORDER_OTHER_MACHINE" | "WORK_ORDER_REQUIRED" | "STOP_MACHINE_REQUIRED" | "TASKS_INCOMPLETE" | "TASK_CONDITION_NOT_MET" | "TASK_DUPLICATE" | "TASK_TYPE_NOT_ALLOWED" | "TASK_IN_USE" | "TASK_NOT_OPEN" | "TASK_NOT_REOPENABLE" | "TASK_TYPE_RETIRED" | "RESULT_REQUIRED" | "RESULT_NOT_NEEDED" | "INSPECTION_REQUIRED" | "INSPECTION_NOT_NEEDED" | "USE_TASK_RESULT" | "EVIDENCE_INCOMPLETE" | "CHECKLIST_INCOMPLETE" | "CHECKLIST_PHOTO_REQUIRED" | "EVIDENCE_LIMIT_REACHED" | "CHECK_PHOTO_KEPT" | "CHECK_IN_PHOTO_REQUIRED" | "CHECK_OUT_PHOTO_REQUIRED" | "HAND_OVER_NOT_ALLOWED" | "ORDER_SCOPE_RESTRICTED" | "DEFAULT_ASSIGNEE_REQUIRED" | "DEFAULT_ASSIGNEE_NOT_VALID" | "MAINTENANCE_PLAN_INACTIVE" | "PLAN_HAS_OPEN_WORK_ORDER" | "OCCURRENCE_ALREADY_GENERATED" | "STALE_VERSION" | "OPERATION_NOT_IN_TASKS" | "OPERATION_RETIRED" | "GATES_OPEN" | "GATE_ALREADY_OPEN" | "COLUMN_OPEN" | "JAM_LOWER_GATE_ONLY" | "REMOVED_COUNT_EXCEEDS_STOCK" | "EFFECT_NOT_POSSIBLE" | "NOT_RECONCILABLE" | "IDEMPOTENCY_KEY_REUSED" | "DISPENSE_IN_PROGRESS" | "REFUND_REQUIRED" | "ALERT_ALREADY_HANDLED" | "ALERT_RESOLVED" | "PAYMENT_ALREADY_REFUNDED" | "PAYMENT_NOT_REFUNDABLE" | "REFUND_REASON_MISMATCH" | "REFUND_TRANSFER_REF_USED" | "REPORT_ALREADY_CLOSED" | "REPORT_ALREADY_EXISTS" | "REPORT_HAS_NO_BATCH" | "REPORT_HAS_NO_ORDER" | "REPORT_IS_FOLLOW_UP" | "REPORT_LINK_NOT_CONFIGURED" | "REPORT_NOT_NEW" | "REPORT_TYPE_NOT_ALLOWED";
+        ErrorCode: "BAD_REQUEST" | "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "NOT_ACCEPTABLE" | "CONFLICT" | "GONE" | "PAYLOAD_TOO_LARGE" | "UNSUPPORTED_MEDIA_TYPE" | "TOO_MANY_REQUESTS" | "INTERNAL_ERROR" | "PAYMENT_PROVIDER_ERROR" | "STORAGE_UNAVAILABLE" | "VALIDATION_FAILED" | "MALFORMED_BODY" | "UNKNOWN_FIELD" | "REQUIRED" | "TOO_LONG" | "TOO_SHORT" | "MIN" | "MAX" | "POSITIVE" | "EMAIL" | "PATTERN" | "DECIMAL_PLACES" | "INVALID_VALUE" | "INVALID_ID" | "DUPLICATE" | "PASSWORD_POLICY" | "INVALID_CREDENTIALS" | "INVALID_REFRESH_TOKEN" | "SESSION_REPLACED" | "REFRESH_TOKEN_EXPIRED" | "INVALID_RESET_TOKEN" | "TOO_MANY_ATTEMPTS" | "SELF_STATUS_CHANGE" | "LAST_ADMIN" | "SELF_PASSWORD_RESET" | "USER_INACTIVE" | "MAIL_NOT_CONFIGURED" | "PASSWORD_CHANGE_REQUIRED" | "CURRENT_PASSWORD_WRONG" | "PASSWORD_MISMATCH" | "PASSWORD_UNCHANGED" | "PRODUCT_NOT_FOUND" | "PRODUCT_INACTIVE" | "EXPIRY_BEFORE_MANUFACTURE" | "BATCH_EXPIRED" | "BATCH_ALREADY_BLOCKED" | "BATCH_NOT_BLOCKED" | "BATCH_SALE_BLOCKED" | "BATCH_PRODUCT_MISMATCH" | "BATCH_NOT_LINE_BATCH" | "BATCH_REQUIRED" | "BATCH_QUANTITY_EXCEEDED" | "EXPIRY_INVERSION" | "MACHINE_INACTIVE" | "MACHINE_OFFLINE" | "MACHINE_NOT_ACCEPTING_ORDERS" | "MACHINE_NOT_IN_MAINTENANCE" | "MACHINE_HAS_ACTIVE_ORDERS" | "MACHINE_COMMAND_IN_PROGRESS" | "FIRMWARE_UNSUPPORTED" | "THRESHOLD_ORDER" | "CREDENTIAL_PREFIX_RETRY" | "SLOT_INACTIVE" | "SLOT_EMPTY" | "HEAD_NOT_READY" | "SLOT_HAS_RESERVED_ITEM" | "SLOT_HOLDS_ANOTHER_PRODUCT" | "SLOT_PLANNED_FOR_ANOTHER_PRODUCT" | "SLOT_CAPACITY_EXCEEDED" | "SLOT_CODE_OUT_OF_ORDER" | "SLOT_LIMIT_REACHED" | "COLUMN_NOT_SUPPORTED" | "CAPACITY_BELOW_STOCK" | "INVALID_PAIRING_CODE" | "PAIRING_CODE_CLOSED" | "KIOSK_ORDER_IN_PROGRESS" | "MQTT_ACCOUNT_EXISTS" | "MQTT_ACCOUNT_NOT_FOUND" | "MACHINE_CODE_NOT_USABLE" | "MQTT_ACCOUNTS_UNAVAILABLE" | "IMAGE_TOO_LARGE" | "IMAGE_TOO_MANY_PIXELS" | "IMAGE_TYPE_UNSUPPORTED" | "MEDIA_STORAGE_UNAVAILABLE" | "EXCEEDS_FREE_SPACE" | "LINE_EXCEEDS_FREE_SPACE" | "DUPLICATE_LINE" | "LINE_ALREADY_LOADED" | "NOTHING_TO_RESTOCK" | "RESTOCK_WITHOUT_LINES" | "RESTOCK_VARIANCE_REASON_REQUIRED" | "REMOVAL_RESULT_REQUIRED" | "CONCURRENT_UPDATE" | "ASSIGNEE_INVALID" | "ASSIGNEE_CANNOT_OPERATE" | "NOT_ASSIGNEE" | "INVALID_WORK_ORDER_TRANSITION" | "WORK_ORDER_IN_PROGRESS" | "WORK_ORDER_NOT_IN_PROGRESS" | "WORK_ORDER_NOT_FINISHED" | "WORK_ORDER_OTHER_MACHINE" | "WORK_ORDER_REQUIRED" | "TASKS_INCOMPLETE" | "TASK_CONDITION_NOT_MET" | "TASK_DUPLICATE" | "TASK_TYPE_NOT_ALLOWED" | "TASK_IN_USE" | "TASK_NOT_OPEN" | "TASK_NOT_REOPENABLE" | "TASK_TYPE_RETIRED" | "RESULT_REQUIRED" | "RESULT_NOT_NEEDED" | "INSPECTION_REQUIRED" | "INSPECTION_NOT_NEEDED" | "USE_TASK_RESULT" | "EVIDENCE_INCOMPLETE" | "CHECKLIST_INCOMPLETE" | "CHECKLIST_PHOTO_REQUIRED" | "EVIDENCE_LIMIT_REACHED" | "CHECK_PHOTO_KEPT" | "CHECK_IN_PHOTO_REQUIRED" | "CHECK_OUT_PHOTO_REQUIRED" | "ORDER_SCOPE_RESTRICTED" | "DEFAULT_ASSIGNEE_REQUIRED" | "DEFAULT_ASSIGNEE_NOT_VALID" | "MAINTENANCE_PLAN_INACTIVE" | "PLAN_HAS_OPEN_WORK_ORDER" | "OCCURRENCE_ALREADY_GENERATED" | "STALE_VERSION" | "OPERATION_NOT_IN_TASKS" | "OPERATION_RETIRED" | "GATES_OPEN" | "GATE_ALREADY_OPEN" | "COLUMN_OPEN" | "JAM_LOWER_GATE_ONLY" | "REMOVED_COUNT_EXCEEDS_STOCK" | "EFFECT_NOT_POSSIBLE" | "NOT_RECONCILABLE" | "IDEMPOTENCY_KEY_REUSED" | "DISPENSE_IN_PROGRESS" | "REFUND_REQUIRED" | "ALERT_ALREADY_HANDLED" | "ALERT_RESOLVED" | "PAYMENT_ALREADY_REFUNDED" | "PAYMENT_NOT_REFUNDABLE" | "REFUND_REASON_MISMATCH" | "REFUND_TRANSFER_REF_USED" | "REPORT_ALREADY_CLOSED" | "REPORT_ALREADY_EXISTS" | "REPORT_HAS_NO_BATCH" | "REPORT_HAS_NO_ORDER" | "REPORT_IS_FOLLOW_UP" | "REPORT_LINK_NOT_CONFIGURED" | "REPORT_NOT_NEW" | "REPORT_TYPE_NOT_ALLOWED";
         /** @description Issue #147: one wrong request field. `code` is stable (see ErrorCode); `message` is English for logs. */
         FieldErrorItem: {
             /**
@@ -9531,7 +9523,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Item retained as REMOVED, or SOLD when handed over */
+            /** @description Item retained as REMOVED */
             200: {
                 headers: {
                     "Cache-Control"?: "no-store";
@@ -9641,7 +9633,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description WORK_ORDER_OTHER_MACHINE, WORK_ORDER_NOT_IN_PROGRESS, HAND_OVER_NOT_ALLOWED, invalid transition or database conflict */
+            /** @description WORK_ORDER_OTHER_MACHINE, WORK_ORDER_NOT_IN_PROGRESS, invalid transition or database conflict */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -24498,8 +24490,6 @@ export interface operations {
                 note?: string;
                 /** @description Optional: the version last read. */
                 version?: number;
-                /** @description Issue #124, INCIDENT only: false keeps an ACTIVE machine selling. Default true. */
-                stopMachine?: boolean;
             };
             header?: never;
             path: {

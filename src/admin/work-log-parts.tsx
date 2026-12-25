@@ -28,6 +28,8 @@ export function WorkLogPanel({ ticket }: { ticket: WorkOrder }) {
 
 function WorkLogBody({ log, refresh }: { log: WorkLog; refresh: () => void }) {
   const photos = workLogPhotos(log)
+  // Bowls were handed to customers only before BE #208: the column shows for those work orders.
+  const handed = log.slots.some(slot => slot.handedToCustomer > 0)
   return <div className="grid gap-5 text-[14px]">
     <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-4 gap-y-2 [&_dt]:text-muted-foreground">
       <dt>Người làm</dt><dd>{log.assignee?.fullName || '—'}</dd>
@@ -47,10 +49,10 @@ function WorkLogBody({ log, refresh }: { log: WorkLog; refresh: () => void }) {
     {log.slots.length > 0 && <div className="grid gap-2">
       <h3 className="text-[14px] font-semibold">Theo ngăn</h3>
       <div className="overflow-x-auto"><table className="w-full text-left text-[13px]">
-        <thead className="text-muted-foreground"><tr><th className="py-1 pr-3 font-medium">Ngăn</th><th className="py-1 pr-3 font-medium">Nạp</th><th className="py-1 pr-3 font-medium">Rút</th><th className="py-1 pr-3 font-medium">Giao khách</th><th className="py-1 font-medium">Cảm biến đếm</th></tr></thead>
+        <thead className="text-muted-foreground"><tr><th className="py-1 pr-3 font-medium">Ngăn</th><th className="py-1 pr-3 font-medium">Nạp</th><th className="py-1 pr-3 font-medium">Rút</th>{handed && <th className="py-1 pr-3 font-medium">Giao khách</th>}<th className="py-1 font-medium">Cảm biến đếm</th></tr></thead>
         <tbody>{log.slots.map(slot => <tr key={slot.columnCode} className="border-t">
           <td className="py-1.5 pr-3 font-mono">{slot.columnCode}</td><td className="py-1.5 pr-3">{slot.loaded}</td><td className="py-1.5 pr-3">{slot.removed}</td>
-          <td className="py-1.5 pr-3">{slot.handedToCustomer}</td><td className="py-1.5">{slot.sensorCount ?? '—'}</td>
+          {handed && <td className="py-1.5 pr-3">{slot.handedToCustomer}</td>}<td className="py-1.5">{slot.sensorCount ?? '—'}</td>
         </tr>)}</tbody>
       </table></div>
     </div>}

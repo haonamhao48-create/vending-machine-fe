@@ -493,7 +493,7 @@ export const maintenanceCommandsApi = {
   /** PENDING command for one column; the same key and body answer the existing command (200). */
   create: (machineId: string, slotId: string, body: CreateMaintenanceCommandBody, idempotencyKey: string) =>
     api.post<MaintenanceCommand>(`/machines/${id(machineId)}/slots/${id(slotId)}/maintenance-commands`, body, idempotent(idempotencyKey)),
-  /** Đợt 4 (ĐX-5): one of the six gate buttons; a close carries what the person did (removed, loads or handedToCustomer). */
+  /** Đợt 4 (ĐX-5): one of the six gate buttons; a close carries what the person did (removed or loads). */
   gate: (machineId: string, slotId: string, body: GateCommandBody, idempotencyKey: string) =>
     api.post<MaintenanceCommand>(`/machines/${id(machineId)}/slots/${id(slotId)}/maintenance-commands`, body, idempotent(idempotencyKey)),
   /** RESET of the controller (MACHINE_RESET). */

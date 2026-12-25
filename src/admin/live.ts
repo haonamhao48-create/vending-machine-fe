@@ -51,6 +51,8 @@ const RULES: Rule[] = [
   [/^\/machines\/([^/]+)\/(slots|stock-map)$/, (_, [, id]) => [{ topic: 'MACHINE', id }, { topic: 'INVENTORY', machineId: id }]],
   [/^\/machines\/([^/]+)\/events$/, (_, [, id]) => [{ topic: 'MACHINE', id }, { topic: 'MAINTENANCE_COMMAND', machineId: id }]],
   [/^\/inventory(\/|$)/, ({ machineId }) => [{ topic: 'INVENTORY', machineId }]],
+  // The default low-stock threshold: told as INVENTORY without id (BE #208).
+  [/^\/inventory-settings$/, topics('INVENTORY')],
   // A batch shows its product's name and SKU, and how many of its boxes are loaded.
   [/^\/product-batches$/, topics('BATCH', 'PRODUCT', 'INVENTORY')],
   [/^\/products$/, topics('PRODUCT')],

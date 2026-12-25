@@ -34,7 +34,7 @@ export interface AcceptWorkOrderRequest { version: number }
 export interface DeclineWorkOrderRequest { version: number; reason: string }
 /**
  * POST /work-orders/{id}/check-in, multipart: `photo` (required, JPEG/PNG ≤ 10 MB), `version`. The machine goes to
- * MAINTENANCE for every type: the FE never sends `stopMachine`, whose default is true (ko 25/12/2026). ACCEPTED → IN_PROGRESS. 400 CHECK_IN_PHOTO_REQUIRED.
+ * MAINTENANCE for every type (BE #208). ACCEPTED → IN_PROGRESS. 400 CHECK_IN_PHOTO_REQUIRED.
  */
 export interface CheckInInput { photo: File | Blob; version: number }
 /**

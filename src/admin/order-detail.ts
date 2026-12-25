@@ -170,7 +170,7 @@ function dispenseStep(order: OrderDetail): TimelineStep {
   }
 }
 
-/** Label of an order whose stuck bowl staff handed to the customer (V33 ĐX-5, CLOSE_LOWER handedToCustomer). */
+/** Label of an order whose stuck bowl staff handed to the customer (history: the backend no longer writes it, BE #208). */
 export const DELIVERED_MANUALLY_LABEL = 'Đã giao tay'
 
 /** "Giao tay lúc … bởi …" of a hand-delivered order; '' otherwise. */

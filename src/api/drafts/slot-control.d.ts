@@ -7,11 +7,10 @@
 // backend records that number (the machine's drop sensor `bowlCount` is only compared, never blocking):
 // - CLOSE_UPPER: `loads[]`, bowls put in by batch (a restock line when there is one);
 // - CLOSE_ALL: `removedCount` (bowls taken out from the head of the column) with `reason` and `note` beside it;
-// - CLOSE_LOWER: `handedToCustomer` (the stuck bowl given to the customer of the failed order: bowl SOLD, order
-//   COMPLETED with deliveredManually, off "Cần hoàn tiền", its reports closed) or `removedCount` 1 (bowl REMOVED, order
-//   waits for its refund).
+// - CLOSE_LOWER: `removedCount` 1 (the stuck bowl REMOVED) or 0 (back for sale); the order waits for its refund either
+//   way. Handing the bowl to the customer was removed (BE #208): `handedToCustomer` is a 400.
 // The backend (CreateMaintenanceCommandRequest) also takes `removed {count, reason}` with CLOSE_LOWER only and no note
-// inside it, so the frontend always sends the flat fields. The response gives removedCount, reason and handedToOrderId.
+// inside it, so the frontend always sends the flat fields. The response gives removedCount and reason (handedToOrderId: history).
 // While any gate of the machine is open the machine does not sell and the work order cannot be checked out (409
 // COLUMN_OPEN). Gate commands and RESET run in any order, so a gate can always be closed.
 import type { components } from '../schema'
@@ -29,9 +28,8 @@ export type RemovalReason = NonNullable<S['CreateMaintenanceCommandRequest']['re
 
 export interface RemovedBowls { count: number; reason: RemovalReason; note?: string }
 export interface LoadedBowls { lineId?: string; batchId: string; quantity: number }
-export interface HandedToCustomer { orderId: string }
 
-/** Request of a gate command. Close commands carry at most one of removed / loads / handedToCustomer. */
+/** Request of a gate command. Close commands carry at most one of removed / loads. */
 export interface GateCommandBody {
   operation: GateOperation | FeedOperation
   workOrderId: string
@@ -42,7 +40,6 @@ export interface GateCommandBody {
   /** Only with removedCount > 0; left out, the backend takes the reason of the task. */
   reason?: RemovalReason
   loads?: LoadedBowls[]
-  handedToCustomer?: HandedToCustomer
 }
 
 export type MaintenanceCommandV33 = Omit<S['MaintenanceCommandResponse'], 'operation'> & {
@@ -50,16 +47,15 @@ export type MaintenanceCommandV33 = Omit<S['MaintenanceCommandResponse'], 'opera
   /** What the close recorded. */
   removed?: RemovedBowls | null
   loads?: (LoadedBowls & { batchCode?: string | null })[] | null
-  handedToCustomer?: (HandedToCustomer & { orderCode?: string | null }) | null
 }
 
 /** Slot of V33: the two gates (machine_slots.lower_open / upper_open replace column_open / refill_gate_open). */
 export interface SlotGates { lowerOpen?: boolean; upperOpen?: boolean; gateOpenedAt?: string | null }
 
-/** An order of the column whose bowl got stuck (DISPENSE_FAILED), the ones "Giao tay" can complete. */
+/** An order of the column whose bowl got stuck (DISPENSE_FAILED), waiting for a refund. */
 export interface StuckOrder { orderId: string; orderCode: string; amount?: number | null; createdAt?: string | null; inventoryItemId?: string | null }
 
-/** OrderDetailResponse of V33: the stuck bowl was handed over by staff. */
+/** OrderDetailResponse of V33: the stuck bowl was handed over by staff (history, no longer written since BE #208). */
 export interface OrderDeliveredManually { deliveredManually?: boolean; deliveredManuallyAt?: string | null; deliveredManuallyBy?: { id?: string; fullName?: string | null } | null }
 
 // ---- ĐX-9

@@ -210,7 +210,7 @@ const JAM_CHOICES: readonly { value: JamOutcome; label: string; help: string }[]
 ]
 
 function JamDialog({ title, close, send }: { title: string; machineId: string; close: () => void; send: CloseSend }) {
-  const [values, setValues] = useState<{ outcome: JamOutcome | ''; orderId: string; note: string }>({ outcome: '', orderId: '', note: '' })
+  const [values, setValues] = useState<{ outcome: JamOutcome | ''; note: string }>({ outcome: '', note: '' })
   const [errors, setErrors] = useState<Record<string, string>>({})
   return <FormDialog title={title} submitLabel="Đóng ngăn dưới" close={close} onFieldErrors={setErrors} onSubmit={async () => {
     const problems = validateJam(values)
