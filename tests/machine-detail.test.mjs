@@ -26,7 +26,7 @@ test('slot state: the machine and the boxes decide, not the switch of the slot',
   assert.deepEqual(of({}, { occupiedCount: 0, sellableCount: 0 }), ['EMPTY', 'Cần nạp hộp'])
   assert.deepEqual(of({}, { occupiedCount: 3, sellableCount: 0 }), ['NOT_SELLING', 'Không có hộp bán được'])
   assert.deepEqual(of({}), ['SELLING', ''])
-  assert.deepEqual(of({}, null), ['SELLING', ''], 'the boxes could not be read')
+  assert.deepEqual(of({}, null), ['ON', 'Chưa biết số hộp'], 'the boxes could not be read: no claim that it sells')
   for (const status of ['INACTIVE', 'ERROR']) assert.equal(of({ lastSeenAt: null }, full, { status }), null)
 })
 

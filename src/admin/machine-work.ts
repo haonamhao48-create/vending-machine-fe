@@ -82,4 +82,6 @@ export function useOnSiteMachines(enabled: boolean): { machines?: OnSiteMachine[
 }
 export const ON_SITE_STOCK_NOTE = 'Bạn chỉ xem tồn kho, ở các máy có phiếu công việc của bạn. Nạp hoặc lấy hộp ra làm trong phiếu đang làm ở máy.'
 export const ON_SITE_NO_MACHINE = 'Bạn chưa có phiếu công việc nào đang mở nên chưa có máy để xem tồn kho. Phiếu được giao sẽ hiện ở Việc của tôi.'
+/** The slots of a machine outside the caller's open work orders: its stock is a 404 (BE #136), not a failure. */
+export const ON_SITE_NO_STOCK = 'Bạn không có phiếu đang mở ở máy này nên không xem được tồn kho.'
 export const ON_SITE_OTHER_MACHINE = 'Máy này không có phiếu công việc đang mở của bạn nên không xem được tồn kho. Chọn một máy trong ô Máy.'

@@ -14,7 +14,7 @@ import { createLiveTrigger } from '../lib/live-trigger'
 import { configuredKioskKey, createKioskApi } from '../kiosk/api'
 import type { KioskApi, KioskIdentity, KioskOrder, KioskProduct } from '../kiosk/api'
 import {
-  CATALOG_REFRESH_MS, COUNTDOWN_WARN_SECONDS, DISPENSE_FAILED_RETURN_MS, DISPENSE_SLOW_MS, DISPENSE_STUCK_MS, ENDED_RETURN_MS, MACHINE_STATE_COPY, PAID_REPORT_HOLD_MS, PAID_RETURN_MS,
+  CATALOG_REFRESH_MS, COUNTDOWN_WARN_SECONDS, DISPENSE_FAILED_RETURN_MS, DISPENSE_SLOW_MS, DISPENSE_STUCK_MS, ENDED_RETURN_MS, MACHINE_STATE_COPY, PAID_REPORT_HOLD_MS, PAID_RETURN_MS, REPORT_DIALOG_HOLD_MS,
   SERVICE_RETRY_MS, chargeOutcome, clockOffset, configuredSeconds, formatCountdown, holdSeconds, isResumable, machineStateOf, nextPollDelay, productFromOrder, productImage,
   secondsLeft, viewForOrder,
 } from '../kiosk/flow'
@@ -527,11 +527,17 @@ export default function PurchasePage() {
     if (screen.kind === 'dispensing' && clock - enteredAt.current >= DISPENSE_STUCK_MS) setScreen({ kind: 'ended', reason: 'dispense-stuck', product: screen.product, order: screen.order })
   }, [clock, screen, setScreen])
 
-  // Final screens return to the catalog by themselves; the time left is shown on screen.
-  const returnMs = RETURN_MS(screen, incident.enabled)
-  const returnLeft = returnMs ? Math.min(returnMs / 1000, Math.max(0, Math.ceil((enteredAt.current + returnMs - clock) / 1000))) : 0
+  // Final screens return to the catalog by themselves; the time left is shown on screen. Not while a report QR is open:
+  // the customer is scanning it (with a longer limit, in case they left), and closing it starts the count again.
+  const reporting = dialog === 'incident' || dialog === 'order-incident'
+  const reportChangedAt = useRef(0)
+  useEffect(() => { reportChangedAt.current = Date.now(); setClock(Date.now()) }, [reporting])
+  const screenReturnMs = RETURN_MS(screen, incident.enabled)
+  const returnMs = screenReturnMs && reporting ? REPORT_DIALOG_HOLD_MS : screenReturnMs
+  const returnFrom = Math.max(enteredAt.current, reportChangedAt.current)
+  const returnLeft = returnMs ? Math.min(returnMs / 1000, Math.max(0, Math.ceil((returnFrom + returnMs - clock) / 1000))) : 0
   useEffect(() => {
-    if (returnMs && clock - enteredAt.current >= returnMs) goHome()
+    if (returnMs && clock - Math.max(enteredAt.current, reportChangedAt.current) >= returnMs) goHome()
   }, [clock, returnMs, goHome])
   // The "paired" confirmation starts selling by itself after a few seconds.
   const pairedLeft = pairedShown ? Math.min(PAIRED_CONTINUE_MS / 1000, Math.max(0, Math.ceil((enteredAt.current + PAIRED_CONTINUE_MS - clock) / 1000))) : 0

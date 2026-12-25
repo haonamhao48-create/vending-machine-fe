@@ -187,11 +187,9 @@ export function DeclineSheet(props: ActionProps) {
   </FormSheet>
 }
 
-/** ACCEPTED → IN_PROGRESS at the machine with a mandatory photo. RESTOCK/MAINTENANCE stop the machine; INCIDENT only when asked. */
+/** ACCEPTED → IN_PROGRESS at the machine with a mandatory photo. Every type stops the machine. */
 export function CheckInSheet(props: ActionProps) {
   const { ticket, close } = props
-  const incident = ticket.type === 'INCIDENT'
-  const [stop, setStop] = useState(false)
   const [photos, setPhotos] = useState<File[]>([])
   const [photoError, setPhotoError] = useState('')
   return <FormSheet title="Check-in tại máy" submitLabel="Check-in" close={close} submitDisabled={!photos.length}
@@ -199,16 +197,11 @@ export function CheckInSheet(props: ActionProps) {
     onFieldErrors={errors => setPhotoError(errors.photo ?? '')}
     onSubmit={async () => {
       if (!photos.length) { setPhotoError('Chụp 1 ảnh máy tại chỗ (bắt buộc).'); throw new Error('Chưa có ảnh check-in.') }
-      await act(props, 'checkIn', () => workOrdersApi.checkIn(ticket.id!, { photo: photos[0], version: ticket.version ?? 0, stopMachine: incident && stop }))
+      await act(props, 'checkIn', () => workOrdersApi.checkIn(ticket.id!, { photo: photos[0], version: ticket.version ?? 0 }))
     }}>
     <TicketFacts ticket={ticket} />
     <PhotoPicker files={photos} onChange={next => { setPhotos(next); setPhotoError('') }} max={1} label="Ảnh tại máy" error={photoError} />
-    {incident
-      ? <label className="flex items-start gap-2 text-[14px]">
-        <input type="checkbox" className={CHECK} checked={stop} onChange={event => setStop(event.target.checked)} />
-        <span>Chuyển máy sang Bảo trì (kiosk ngừng bán) trong lúc xử lý. Bỏ chọn nếu sự cố chỉ cần hoàn tiền.</span>
-      </label>
-      : <p className="text-[13px] text-muted-foreground">Máy <strong className="font-medium text-foreground">{ticket.machineCode}</strong> chuyển sang Bảo trì, kiosk ngừng bán cho tới khi bạn check-out. Nếu máy còn đơn đang thanh toán, hãy chờ vài phút rồi thử lại.</p>}
+    <p className="text-[13px] text-muted-foreground">Máy <strong className="font-medium text-foreground">{ticket.machineCode}</strong> chuyển sang Bảo trì, kiosk ngừng bán cho tới khi bạn check-out. Nếu máy còn đơn đang thanh toán, hãy chờ vài phút rồi thử lại.</p>
   </FormSheet>
 }
 

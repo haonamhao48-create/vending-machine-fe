@@ -96,6 +96,18 @@ function within(query: URLSearchParams, fromName: string, toName: string, value:
 const flag = (query: URLSearchParams, name: string, value: boolean) => !query.get(name) || (query.get(name) === 'true') === value
 
 /** Effective permissions of an account: the union of its roles' sets, read from the store on every request (like #48). */
+/**
+ * BE #136: without WORK_ORDER_READ_ALL only the stock of the machines of the caller's open work orders (undefined: every
+ * machine). Another `machineId` is a 404, as for a machine that does not exist.
+ */
+export function stockScope(ctx: HandlerContext, machineId?: string | null): Set<string | undefined> | undefined {
+  if (permissionsOfUser(ctx.store, ctx.user!).includes('WORK_ORDER_READ_ALL')) return undefined
+  const own = new Set<string | undefined>(ctx.store.workOrders
+    .filter(order => order.assigneeId === ctx.user?.id && ['ASSIGNED', 'ACCEPTED', 'IN_PROGRESS'].includes(order.status)).map(order => order.machineId))
+  if (machineId && !own.has(machineId)) throw notFound('Machine not found')
+  return own
+}
+
 export function permissionsOfUser(store: MockStore, user: Pick<MockUser, 'roles'>): string[] {
   const names = new Set(user.roles.map(role => role.replace(/^ROLE_/, '')))
   return [...new Set(store.roles.filter(role => names.has(role.name)).flatMap(role => role.permissions))].sort()
@@ -654,6 +666,7 @@ export const routes: Route[] = [
   }),
   route('GET', '/machines/:machineId/slots/:slotId/inventory/summary', 'any', ctx => {
     const { store, now } = ctx
+    stockScope(ctx, decode(ctx.params.machineId))
     const slot = findSlot(ctx)
     const present = store.items.filter(item => item.slotId === slot.id && PRESENT_STATUSES.includes(item.status))
     const machine = findMachine(ctx)
@@ -787,11 +800,8 @@ export const routes: Route[] = [
   // ---- inventory
   route('GET', '/inventory', 'any', ctx => {
     const { query, now } = ctx
-    // BE #136: without WORK_ORDER_READ_ALL only the machines of the caller's open work orders.
-    const own = permissionsOfUser(ctx.store, ctx.user!).includes('WORK_ORDER_READ_ALL') ? undefined
-      : new Set(ctx.store.workOrders.filter(order => order.assigneeId === ctx.user?.id && ['ASSIGNED', 'ACCEPTED', 'IN_PROGRESS'].includes(order.status)).map(order => order.machineId))
-    if (own && query.get('machineId') && !own.has(query.get('machineId')!)) throw notFound('Machine not found')
-    const rows = ctx.store.items.filter(item => (!own || own.has(item.machineId!)) && eq(query, 'machineId', item.machineId) && eq(query, 'slotId', item.slotId) && eq(query, 'batchId', item.batchId) && eq(query, 'status', item.status) && flag(query, 'expired', isExpired(item, now)))
+    const own = stockScope(ctx, query.get('machineId'))
+    const rows = ctx.store.items.filter(item => (!own || own.has(item.machineId)) && eq(query, 'machineId', item.machineId) && eq(query, 'slotId', item.slotId) && eq(query, 'batchId', item.batchId) && eq(query, 'status', item.status) && flag(query, 'expired', isExpired(item, now)))
     return ok(paginate(rows.map(item => itemView(item, now, ctx.store)), query, { sorts: { id: row => row.id, status: row => row.status, loadedAt: row => row.loadedAt, createdAt: row => row.createdAt, updatedAt: row => row.updatedAt }, defaultSort: 'createdAt,desc' }))
   }),
   route('GET', '/inventory/transactions', 'any', ctx => {

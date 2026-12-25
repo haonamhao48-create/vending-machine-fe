@@ -30,6 +30,8 @@ export function seedAuditLogs(nowMs: number, store: Pick<MockStore, 'users' | 'm
       oldValue: { enabled: false, percent: 30 }, newValue: { enabled: true, percent: 50 }, createdAt: iso(30) },
     { id: auditId(4), action: 'PRODUCT_IMAGE_UPDATED', entityType: 'Product', entityId: product.id!, ...by,
       oldValue: null, newValue: { contentType: 'image/jpeg', size: 182_340 }, createdAt: iso(50) },
+    { id: auditId(7), action: 'MACHINE_SLOT_UPDATED', entityType: 'Machine', entityId: machine.id!, ...by,
+      oldValue: { capacity: '8' }, newValue: { capacity: '10', slotCode: 'A1' }, createdAt: iso(60) },
   ]
   if (plan) rows.push({ id: auditId(5), action: 'MAINTENANCE_PLAN_CREATED', entityType: 'MAINTENANCE_PLAN', entityId: plan.id, ...by,
     oldValue: null, newValue: { title: plan.title, intervalDays: plan.intervalDays }, createdAt: iso(72) })
