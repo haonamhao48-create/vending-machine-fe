@@ -94,9 +94,8 @@ test('validators of the close dialogs', () => {
   assert.deepEqual(Object.keys(validateLoads(rows, 5)), ['batch.1'])
   assert.deepEqual(Object.keys(validateLoads([{ label: 'Xoài', batchId: 'b1', quantity: '6' }], 5)), ['total'])
   assert.deepEqual(Object.keys(validateLoads([{ label: 'Xoài', batchId: '', quantity: '' }], 5)), ['quantity.0'])
-  assert.ok(validateJam({ outcome: '', orderId: '', note: '' }).outcome)
-  assert.ok(validateJam({ outcome: 'HANDED', orderId: '', note: '' }).orderId)
-  assert.deepEqual(validateJam({ outcome: 'REMOVED', orderId: '', note: '' }), {})
+  assert.ok(validateJam({ outcome: '', note: '' }).outcome)
+  assert.deepEqual(validateJam({ outcome: 'REMOVED', note: '' }), {})
 })
 
 test('gateCommandBody: only the contract fields, one record per close', () => {
@@ -108,18 +107,13 @@ test('gateCommandBody: only the contract fields, one record per close', () => {
     { operation: 'CLOSE_ALL', workOrderId: 'wo', note: 'không có gì' })
   assert.deepEqual(gateCommandBody('CLOSE_UPPER', { workOrderId: 'wo' }, { kind: 'load', rows: [{ lineId: 'l1', label: '', batchId: 'b', quantity: '3' }, { label: '', batchId: 'c', quantity: '0' }] }),
     { operation: 'CLOSE_UPPER', workOrderId: 'wo', loads: [{ lineId: 'l1', batchId: 'b', quantity: 3 }] })
-  assert.deepEqual(gateCommandBody('CLOSE_LOWER', { workOrderId: 'wo' }, { kind: 'jam', values: { outcome: 'HANDED', orderId: 'o', note: '' } }),
-    { operation: 'CLOSE_LOWER', workOrderId: 'wo', handedToCustomer: { orderId: 'o' } })
-  assert.deepEqual(gateCommandBody('CLOSE_LOWER', { workOrderId: 'wo' }, { kind: 'jam', values: { outcome: 'REMOVED', orderId: '', note: 'dập' } }),
+  assert.deepEqual(gateCommandBody('CLOSE_LOWER', { workOrderId: 'wo' }, { kind: 'jam', values: { outcome: 'REMOVED', note: 'dập' } }),
     { operation: 'CLOSE_LOWER', workOrderId: 'wo', removedCount: 1, reason: 'DISPENSE_FAILED', note: 'dập' }, 'no note inside a removed object (400 Unknown request field)')
-  assert.deepEqual(gateCommandBody('CLOSE_LOWER', { workOrderId: 'wo' }, { kind: 'jam', values: { outcome: 'HANDED', orderId: 'o', note: 'khách nhận' } }),
-    { operation: 'CLOSE_LOWER', workOrderId: 'wo', handedToCustomer: { orderId: 'o' }, note: 'khách nhận' })
-  assert.deepEqual(gateCommandBody('CLOSE_LOWER', { workOrderId: 'wo' }, { kind: 'jam', values: { outcome: 'NONE', orderId: '', note: '' } }),
+  assert.deepEqual(gateCommandBody('CLOSE_LOWER', { workOrderId: 'wo' }, { kind: 'jam', values: { outcome: 'NONE', note: '' } }),
     { operation: 'CLOSE_LOWER', workOrderId: 'wo', removedCount: 0 }, 'BE #168: 0 puts the stuck bowl back for sale')
-  assert.equal(closeRecordText({ handedToCustomer: { orderId: 'o', orderCode: 'OD-1' } }), 'giao tay cho khách đơn OD-1')
   assert.match(closeRecordText({ removed: { count: 2, reason: 'EXPIRED' } }), /^lấy ra 2 hộp/)
   assert.equal(closeRecordText({ operation: 'CLOSE_ALL', removedCount: 2 }), 'lấy ra 2 hộp', 'the backend answers removedCount, not removed')
-  assert.equal(closeRecordText({ operation: 'CLOSE_LOWER', removedCount: 1, handedToOrderId: 'o' }), 'giao tay cho khách')
+  assert.equal(closeRecordText({ operation: 'CLOSE_LOWER', removedCount: 1, handedToOrderId: 'o' }), 'giao tay cho khách', 'a hand-over before BE #208 stays readable')
   assert.equal(closeRecordText({ operation: 'CLOSE_UPPER', removedCount: 0 }), '')
   assert.equal(closeRecordText({ loads: [{ batchId: 'b', batchCode: 'LOT-1', quantity: 3 }] }), 'nạp 3 hộp lô LOT-1')
 })
@@ -192,20 +186,20 @@ async function jamWork(state, fetcher) {
   return wo
 }
 
-test('jam handed over: Mở ngăn dưới → giao tay → Đóng ngăn dưới completes the order as "Đã giao tay"', async () => {
+test('jam thrown away: Mở ngăn dưới → Bỏ hộp đi → Đóng ngăn dưới; handing it to the customer is refused (BE #208), the order waits for its refund', async () => {
   const { state, fetcher } = setup()
   const wo = await jamWork(state, fetcher)
   await rejects(maintenanceCommandsApi.gate(MACHINE_2, M2_A1, { operation: 'OPEN_LOWER', workOrderId: id('61000000', 3) }, key()), 409, error => /WORK_ORDER_OTHER_MACHINE/.test(error.message))
   await press(state, MACHINE_2, M2_A1, { operation: 'OPEN_LOWER', workOrderId: wo.id })
   assert.deepEqual(gatesOf(await slotOf(MACHINE_2, M2_A1)), { lower: true, upper: false })
   await rejects(checkOutWork(wo.id), 409, error => /COLUMN_OPEN/.test(error.message))
-  await rejects(maintenanceCommandsApi.gate(MACHINE_2, M2_A1, { operation: 'CLOSE_LOWER', workOrderId: wo.id, handedToCustomer: { orderId: id('93000000', 99) } }, key()), 409, error => /ORDER_NOT_STUCK_IN_SLOT/.test(error.message))
-  const closed = await press(state, MACHINE_2, M2_A1, gateCommandBody('CLOSE_LOWER', { workOrderId: wo.id }, { kind: 'jam', values: { outcome: 'HANDED', orderId: STUCK_ORDER, note: '' } }))
-  assert.equal(closed.handedToCustomer?.orderId, STUCK_ORDER)
+  await rejects(maintenanceCommandsApi.gate(MACHINE_2, M2_A1, { operation: 'CLOSE_LOWER', workOrderId: wo.id, handedToCustomer: { orderId: STUCK_ORDER } }, key()), 400)
+  assert.deepEqual(gatesOf(await slotOf(MACHINE_2, M2_A1)), { lower: true, upper: false }, 'nothing was sent to the machine')
+  const closed = await press(state, MACHINE_2, M2_A1, gateCommandBody('CLOSE_LOWER', { workOrderId: wo.id }, { kind: 'jam', values: { outcome: 'REMOVED', note: '' } }))
+  assert.equal(closed.removedCount, 1)
   await signIn(state, 'admin')
   const order = await ordersApi.get(STUCK_ORDER)
-  assert.deepEqual([order.status, order.deliveredManually, order.deliveredManuallyBy?.fullName], ['COMPLETED', true, 'Nhân viên vận hành'])
-  assert.match(manualHandoverText(order), /bởi Nhân viên vận hành/)
+  assert.deepEqual([order.status, !!order.deliveredManually], ['DISPENSE_FAILED', false])
   assert.equal((await inventoryApi.list({ slotId: M2_A1, status: 'DISPENSE_FAILED', page: 0, size: 20 })).totalElements, 0, 'the stuck bowl is gone')
 })
 
@@ -214,7 +208,7 @@ test('issue #118 / X3: after the jam, bowls left wait for "Đưa hộp xuống v
   const wo = await jamWork(state, fetcher)
   await press(state, MACHINE_2, M2_A1, { operation: 'OPEN_LOWER', workOrderId: wo.id })
   await rejects(maintenanceCommandsApi.gate(MACHINE_2, M2_A1, { operation: 'FEED_ONE', workOrderId: wo.id }, key()), 409, error => /COLUMN_OPEN/.test(error.message))
-  await press(state, MACHINE_2, M2_A1, gateCommandBody('CLOSE_LOWER', { workOrderId: wo.id }, { kind: 'jam', values: { outcome: 'HANDED', orderId: STUCK_ORDER, note: '' } }))
+  await press(state, MACHINE_2, M2_A1, gateCommandBody('CLOSE_LOWER', { workOrderId: wo.id }, { kind: 'jam', values: { outcome: 'REMOVED', note: '' } }))
   const left = (await inventoryApi.list({ slotId: M2_A1, status: 'AVAILABLE', page: 0, size: 20 })).totalElements
   assert.ok(left > 0, 'the column still holds bowls')
   const slot = await slotOf(MACHINE_2, M2_A1)
@@ -251,7 +245,7 @@ test('jam thrown away: the bowl is REMOVED and the order keeps waiting for its r
   await press(state, MACHINE_2, M2_A1, { operation: 'OPEN_LOWER', workOrderId: wo.id })
   await rejects(maintenanceCommandsApi.gate(MACHINE_2, M2_A1, { operation: 'CLOSE_LOWER', workOrderId: wo.id, removed: { count: 2, reason: 'DISPENSE_FAILED' } }, key()), 400)
   await rejects(maintenanceCommandsApi.gate(MACHINE_2, M2_A1, { operation: 'CLOSE_LOWER', workOrderId: wo.id, removed: { count: 1, reason: 'DISPENSE_FAILED', note: 'dập' } }, key()), 400) // no note inside removed
-  await press(state, MACHINE_2, M2_A1, gateCommandBody('CLOSE_LOWER', { workOrderId: wo.id }, { kind: 'jam', values: { outcome: 'REMOVED', orderId: '', note: 'khách đã đi' } }))
+  await press(state, MACHINE_2, M2_A1, gateCommandBody('CLOSE_LOWER', { workOrderId: wo.id }, { kind: 'jam', values: { outcome: 'REMOVED', note: 'khách đã đi' } }))
   await signIn(state, 'admin')
   const order = await ordersApi.get(STUCK_ORDER)
   assert.equal(order.status, 'DISPENSE_FAILED')
@@ -264,7 +258,7 @@ test('jam put back (BE #168): the bowl is for sale again, the jam task is done a
   const wo = await jamWork(state, fetcher)
   const [stuck] = (await inventoryApi.list({ slotId: M2_A1, status: 'DISPENSE_FAILED', page: 0, size: 20 })).content
   await press(state, MACHINE_2, M2_A1, { operation: 'OPEN_LOWER', workOrderId: wo.id })
-  await press(state, MACHINE_2, M2_A1, gateCommandBody('CLOSE_LOWER', { workOrderId: wo.id }, { kind: 'jam', values: { outcome: 'NONE', orderId: '', note: '' } }))
+  await press(state, MACHINE_2, M2_A1, gateCommandBody('CLOSE_LOWER', { workOrderId: wo.id }, { kind: 'jam', values: { outcome: 'NONE', note: '' } }))
   const back = (await inventoryApi.list({ slotId: M2_A1, status: 'AVAILABLE', page: 0, size: 20 })).content
   assert.ok(back.some(item => item.id === stuck.id))
   assert.equal((await slotOf(MACHINE_2, M2_A1)).headReady, true)

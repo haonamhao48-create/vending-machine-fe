@@ -149,13 +149,12 @@ export function validateLoads(rows: readonly LoadRow[], free: number | undefined
   return errors
 }
 
-export type JamOutcome = 'HANDED' | 'REMOVED' | 'NONE'
-export interface JamValues { outcome: JamOutcome | ''; orderId: string; note: string }
-/** "Đóng ngăn dưới": the stuck bowl was handed to the customer of a failed order, thrown away, or none was taken. */
+export type JamOutcome = 'REMOVED' | 'NONE'
+export interface JamValues { outcome: JamOutcome | ''; note: string }
+/** "Đóng ngăn dưới": the stuck bowl was thrown away, or put back into the selling position. */
 export function validateJam(values: JamValues): Record<string, string> {
   const errors: Record<string, string> = {}
   if (!values.outcome) errors.outcome = 'Chọn đã làm gì với hộp bị kẹt.'
-  if (values.outcome === 'HANDED' && !values.orderId) errors.orderId = 'Chọn đơn của khách đã nhận hộp.'
   if (values.note.trim().length > NOTE_MAX) errors.note = `Tối đa ${NOTE_MAX} ký tự.`
   return errors
 }
@@ -185,8 +184,7 @@ export function gateCommandBody(operation: GateOperation, context: GateContext, 
     if (loads.length) body.loads = loads
   } else {
     const note = close.values.note.trim()
-    if (close.values.outcome === 'HANDED') body.handedToCustomer = { orderId: close.values.orderId }
-    else if (close.values.outcome === 'REMOVED') Object.assign(body, { removedCount: 1, reason: 'DISPENSE_FAILED' })
+    if (close.values.outcome === 'REMOVED') Object.assign(body, { removedCount: 1, reason: 'DISPENSE_FAILED' })
     // BE #168 (JAM-1): 0 puts the stuck bowl back for sale; without a count the gate only closes and the bowl stays stuck.
     else if (close.values.outcome === 'NONE') body.removedCount = 0
     if (note) body.note = note
@@ -217,9 +215,8 @@ function closeFieldErrors(error: unknown): unknown {
 }
 
 const CLOSES_OUT: readonly string[] = ['CLOSE_ALL', 'CLOSE_LOWER']
-/** What a finished close recorded, for the history line (the backend gives removedCount, reason and handedToOrderId). */
-export function closeRecordText(command: Pick<MaintenanceCommand, 'removed' | 'loads' | 'handedToCustomer' | 'operation' | 'removedCount' | 'handedToOrderId'>): string {
-  if (command.handedToCustomer) return `giao tay cho khách đơn ${command.handedToCustomer.orderCode ?? ''}`.trim()
+/** What a finished close recorded, for the history line (the backend gives removedCount and reason; handedToOrderId only on hand-overs before BE #208). */
+export function closeRecordText(command: Pick<MaintenanceCommand, 'removed' | 'loads' | 'operation' | 'removedCount' | 'handedToOrderId'>): string {
   if (command.handedToOrderId) return 'giao tay cho khách'
   const parts: string[] = []
   if (command.removed?.count) parts.push(`lấy ra ${bowlsText(command.removed.count)} (${(REASON_LABELS[command.removed.reason] ?? command.removed.reason).toLowerCase()})`)

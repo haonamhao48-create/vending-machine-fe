@@ -14,7 +14,7 @@ import { useSession } from './useSession.ts'
 
 const BOX = 'mb-4 flex flex-wrap items-start justify-between gap-3 rounded-lg border bg-muted/40 px-3.5 py-2.5 text-[13px]'
 
-/** `onSaved`: what else on the page depends on the threshold (the backend sends no change event for it). */
+/** `onSaved`: what else on the page depends on the threshold (at once, without waiting for the backend's change event). */
 export function LowStockSetting({ onSaved }: { onSaved?: () => void }) {
   const { roles } = useSession()
   const isAdmin = roles.includes('ADMIN')

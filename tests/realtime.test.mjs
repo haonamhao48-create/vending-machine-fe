@@ -208,6 +208,8 @@ test('stock of a machine: its own changes, and the message without a place that 
   assert.equal(touches('/machines/m1/stock-map', { topic: 'INVENTORY', id: 's9', machineId: 'm2' }), false)
   assert.equal(touches('/machines/m1/stock-map', { topic: 'INVENTORY' }), true)
   assert.equal(touches('/machines/m1/stock-map', { topic: 'MACHINE', id: 'm1' }), true)
+  // BE #208: a new default low-stock threshold comes as INVENTORY without id and machine.
+  for (const path of ['/inventory-settings', '/machines/m1/slots', '/machines/m1/slots/s1/inventory/summary', '/inventory']) assert.equal(touches(path, { topic: 'INVENTORY' }), true, path)
   assert.equal(touches('/machines/m1/slots/s1/inventory/summary', { topic: 'INVENTORY', id: 's2', machineId: 'm1' }), false)
 })
 test('users, products, batches, plans and the logs follow their own topic', () => {
@@ -219,7 +221,7 @@ test('users, products, batches, plans and the logs follow their own topic', () =
   assert.equal(touches('/users', { topic: 'AUDIT_LOG' }), false)
 })
 test('the choices of a form are never reloaded; dashboards are, at most every 10 s', () => {
-  for (const path of ['/machines/options', '/products/options', '/machines/m1/restock-suggestions', '/users/options', '/inventory-settings']) assert.deepEqual(interestsOf({ path }), [], path)
+  for (const path of ['/machines/options', '/products/options', '/machines/m1/restock-suggestions', '/users/options']) assert.deepEqual(interestsOf({ path }), [], path)
   assert.equal(touches('/dashboard/overview', { topic: 'ORDER', id: 'o1' }), true)
   assert.equal(touches('/reports/sales/summary', { topic: 'REFUND', id: 'o1' }), true)
   assert.equal(gapFor([{ path: '/orders' }, { path: '/reports/sales/summary' }]), HEAVY_GAP_MS)

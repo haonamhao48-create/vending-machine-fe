@@ -18,8 +18,7 @@ import { taskView } from './work-order-tasks.ts'
 import { addTasks, alertTasks, commandTaskScope, copyPlanTasks, planTaskViews, requireOperator, requireTasksDone, settleTasks, taskFields, taskReason, tasksOf } from './work-order-tasks.ts'
 import { refillSuggestion, settingsOf, thresholdOf } from './stock.ts'
 import { adminIds, notify, notifyWorkOrderEvent } from './notifications.ts'
-import { resolveReportsOnHandover } from './customer-reports.ts'
-import type { FeedOperation, GateOperation, HandedToCustomer, LoadedBowls, RemovedBowls } from '../drafts/slot-control'
+import type { FeedOperation, GateOperation, LoadedBowls, RemovedBowls } from '../drafts/slot-control'
 
 type S = components['schemas']
 type Status = WorkOrderStatusRead
@@ -72,7 +71,7 @@ export interface MockMaintenanceCommand {
   /** Idempotency-Key and the request it came with (same key + same request → the same command). */
   idempotencyKey: string; signature: string
   /** Đợt 4 (ĐX-5): what the person said when closing a gate, applied when the machine reports the close done. */
-  removed?: RemovedBowls | null; loads?: (LoadedBowls & { batchCode?: string })[] | null; handedToCustomer?: HandedToCustomer | null
+  removed?: RemovedBowls | null; loads?: (LoadedBowls & { batchCode?: string })[] | null
 }
 export interface MockPlan {
   id: string; machineId: string; title: string; instructions: string | null; intervalDays: number; leadDays: number; dueTime: string
@@ -585,14 +584,13 @@ function storePhoto(ctx: HandlerContext, order: MockWorkOrder, part: unknown, ph
   return id
 }
 
-/** ACCEPTED → IN_PROGRESS with a photo taken at the machine, which stops selling; only an INCIDENT without open column tasks may keep it on (stopMachine=false). */
+/** ACCEPTED → IN_PROGRESS with a photo taken at the machine, which always stops selling (BE #208). */
 function checkInOrder(ctx: HandlerContext): Reply {
   const { store, now } = ctx
   const parts = partsOf(ctx.body)
   const errors: Record<string, string> = {}
-  for (const name of Object.keys(parts)) if (!['photo', 'version', 'stopMachine'].includes(name)) errors[name] = 'Unknown part'
+  for (const name of Object.keys(parts)) if (!['photo', 'version'].includes(name)) errors[name] = 'Unknown part'
   const version = partVersion(parts, errors)
-  const stopMachine = partBoolean(parts, 'stopMachine', errors) !== false
   if (!isFile(parts.photo)) {
     if (Object.keys(errors).length) throw new MockHttpError(400, 'Validation Failed', errors)
     throw new MockHttpError(400, 'CHECK_IN_PHOTO_REQUIRED: a photo taken at the machine is required', { photo: 'CHECK_IN_PHOTO_REQUIRED' })
@@ -605,17 +603,15 @@ function checkInOrder(ctx: HandlerContext): Reply {
   const machine = store.machines.find(candidate => candidate.id === order.machineId)!
   if (machine.status === 'INACTIVE') throw conflict(`MACHINE_INACTIVE: machine ${machine.code} is INACTIVE`)
   if (order.type === 'RESTOCK' && !store.restockLines.some(line => line.workOrderId === order.id)) throw conflict(`RESTOCK_WITHOUT_LINES: work order ${order.code} has no restock line`)
-  const stops = order.type !== 'INCIDENT' || stopMachine
-  if (!stops && (workOrderView(store, order, now).taskSummary?.open ?? 0) > 0) throw conflict('STOP_MACHINE_REQUIRED: this work order has column tasks; the machine must stop (stopMachine=true)')
-  if (stops && store.orders.some(candidate => candidate.live && candidate.machineId === machine.id && ['PENDING_PAYMENT', 'PAID', 'DISPENSING'].includes(candidate.status))) {
+  if (store.orders.some(candidate => candidate.live && candidate.machineId === machine.id && ['PENDING_PAYMENT', 'PAID', 'DISPENSING'].includes(candidate.status))) {
     throw conflict(`MACHINE_HAS_ACTIVE_ORDERS: machine ${machine.code} still has orders being paid or dispensed`)
   }
   const photoId = storePhoto(ctx, order, parts.photo, 'AT_MACHINE', 'photo')
-  if (stops && machine.status === 'ACTIVE') Object.assign(machine, { status: 'MAINTENANCE', updatedAt: iso(now) })
+  if (machine.status === 'ACTIVE') Object.assign(machine, { status: 'MAINTENANCE', updatedAt: iso(now) })
   Object.assign(order, { status: 'IN_PROGRESS', startedAt: iso(now), checkedInAt: iso(now), checkInPhotoId: photoId })
   if (order.type === 'RESTOCK') for (const slotId of new Set(store.restockLines.filter(line => line.workOrderId === order.id).map(line => line.slotId))) ensureRemovalTask(store, order.id, slotId, now)
   touch(order, now)
-  recordEvent(store, order, 'CHECKED_IN', ctx.user!.id, now, { before: 'ACCEPTED', details: { stopMachine: stops, attachmentId: photoId } })
+  recordEvent(store, order, 'CHECKED_IN', ctx.user!.id, now, { before: 'ACCEPTED', details: { stopMachine: true, attachmentId: photoId } })
   return ok({ ...workOrderView(store, order, now), machineStatus: machine.status })
 }
 
@@ -754,7 +750,6 @@ function commandView(store: MockStore, command: MockMaintenanceCommand) {
     taskId: command.taskId ?? null, parentCommandId: command.parentCommandId ?? null, bowlCount: command.bowlCount ?? null,
     bowlCountMismatch: typeof command.bowlCount === 'number' && typeof command.removedCount === 'number' && command.bowlCount !== command.removedCount,
     removed: command.removed ?? null, loads: command.loads ?? null,
-    handedToCustomer: command.handedToCustomer ? { ...command.handedToCustomer, orderCode: store.orders.find(order => order.id === command.handedToCustomer!.orderId)?.orderCode ?? null } : null,
   }
 }
 
@@ -928,40 +923,25 @@ function readLoads(form: Form, value: unknown): LoadedBowls[] | null {
   })
 }
 
-/** The DISPENSE_FAILED bowls of a column and the failed orders they belong to (allocation → inventory item). */
-function stuckOrders(store: MockStore, slotId: string): { order: MockStore['orders'][number]; item: MockItem }[] {
-  return presentItems(store, slotId).filter(item => item.status === 'DISPENSE_FAILED').flatMap(item => {
-    const order = store.orders.find(candidate => candidate.status === 'DISPENSE_FAILED' && candidate.items.some(line => line.allocations.some(allocation => allocation.inventoryItemId === item.id)))
-    return order ? [{ order, item }] : []
-  })
-}
-
 function createGateCommand(ctx: HandlerContext): Reply {
   const { store, now } = ctx
   const key = idempotencyKey(ctx)
-  const form = new Form(ctx.body, ['operation', 'workOrderId', 'taskId', 'note', 'removedCount', 'reason', 'removed', 'loads', 'handedToCustomer'])
+  const form = new Form(ctx.body, ['operation', 'workOrderId', 'taskId', 'note', 'removedCount', 'reason', 'removed', 'loads'])
   const data = ctx.body as Record<string, unknown>
   const operation = form.oneOf('operation', GATE_OPERATIONS)
   const note = form.optionalText('note', 500)
   const removed = readRemoved(form, data, String(operation ?? ''), note ?? undefined)
   const loads = readLoads(form, data.loads)
-  let handed: HandedToCustomer | null = null
-  if (data.handedToCustomer !== undefined && data.handedToCustomer !== null) {
-    const orderId = (data.handedToCustomer as Record<string, unknown>)?.orderId
-    if (typeof orderId !== 'string' || !UUID.test(orderId)) form.reject('handedToCustomer.orderId', 'Must be a valid UUID')
-    handed = { orderId: orderId as string }
-  }
-  const records = [removed, loads, handed].filter(Boolean).length
-  if (records > 1) form.reject('operation', 'a close carries at most one of removed, loads, handedToCustomer')
+  const records = [removed, loads].filter(Boolean).length
+  if (records > 1) form.reject('operation', 'a close carries at most one of removed, loads')
   if (removed && operation === 'CLOSE_LOWER' && removed.count > 1) form.reject('removedCount', 'removedCount must be 0 or 1 with CLOSE_LOWER; use OPEN_ALL and CLOSE_ALL for more bowls')
   if (loads && operation !== 'CLOSE_UPPER') form.reject('loads', `must be null for ${operation}`)
-  if (handed && operation !== 'CLOSE_LOWER') form.reject('handedToCustomer', `must be null for ${operation}`)
   const workOrderId = data.workOrderId
   if (workOrderId !== undefined && workOrderId !== null && (typeof workOrderId !== 'string' || !UUID.test(workOrderId))) form.reject('workOrderId', 'Must be a valid UUID')
   const taskId = typeof data.taskId === 'string' ? data.taskId : null
   form.done()
   if (typeof workOrderId !== 'string') throw new MockHttpError(400, 'WORK_ORDER_REQUIRED: a column command needs the IN_PROGRESS work order it is done for')
-  const signature = JSON.stringify([ctx.params.machineId, ctx.params.slotId, operation, note, removed, loads, handed, workOrderId, taskId])
+  const signature = JSON.stringify([ctx.params.machineId, ctx.params.slotId, operation, note, removed, loads, workOrderId, taskId])
   const again = replay(ctx, key, signature)
   if (again) return again
   const machine = store.machines.find(candidate => candidate.id === decode(ctx.params.machineId))
@@ -981,7 +961,7 @@ function createGateCommand(ctx: HandlerContext): Reply {
     if (!present.length) throw conflict(`SLOT_EMPTY: slot ${slot.slotCode} holds no bowl`)
     const feedTask = tasksOf(store, order.id).find(candidate => candidate.id === taskId && candidate.slotId === slot.id && candidate.status === 'OPEN')
     const feed = newCommand(ctx, { machineId: machine.id!, slotId: slot.id!, operation, reason: null, note, targetItemId: null, workOrderId: order.id, idempotencyKey: key, signature })
-    Object.assign(feed, { taskId: feedTask?.id ?? null, parentCommandId: null, removed: null, loads: null, handedToCustomer: null })
+    Object.assign(feed, { taskId: feedTask?.id ?? null, parentCommandId: null, removed: null, loads: null })
     return created(commandView(store, feed))
   }
   const opening = operation.startsWith('OPEN_')
@@ -1002,10 +982,6 @@ function createGateCommand(ctx: HandlerContext): Reply {
     const removable = present.filter(item => REMOVABLE.includes(item.status))
     if (removed.count > removable.length) throw conflict(`REMOVED_EXCEEDS_STOCK: slot ${slot.slotCode} holds ${removable.length} bowl(s) that can be taken out`)
   }
-  if (handed) {
-    const stuck = stuckOrders(store, slot.id!)
-    if (!stuck.some(entry => entry.order.id === handed!.orderId)) throw conflict(`ORDER_NOT_STUCK_IN_SLOT: the order has no stuck bowl in slot ${slot.slotCode}`)
-  }
   const stamped = loads?.map(load => {
     const batch = store.batches.find(candidate => candidate.id === load.batchId)
     if (!batch) throw notFound('Batch not found')
@@ -1023,7 +999,7 @@ function createGateCommand(ctx: HandlerContext): Reply {
   }
   if (removed && !removed.reason && reason) removed.reason = reason
   const command = newCommand(ctx, { machineId: machine.id!, slotId: slot.id!, operation, reason: removed?.reason ?? reason, note: removed?.note ?? note, targetItemId: null, workOrderId: order.id, idempotencyKey: key, signature })
-  Object.assign(command, { taskId: task, parentCommandId: parent?.id ?? null, removed, loads: stamped, handedToCustomer: handed })
+  Object.assign(command, { taskId: task, parentCommandId: parent?.id ?? null, removed, loads: stamped })
   return created(commandView(store, command))
 }
 
@@ -1080,20 +1056,6 @@ function applyGateEffect(store: MockStore, command: MockMaintenanceCommand, now:
       putBack = true
     }
   }
-  if (command.handedToCustomer) {
-    const entry = stuckOrders(store, slot.id!).find(candidate => candidate.order.id === command.handedToCustomer!.orderId)
-    if (entry) {
-      const { order, item } = entry
-      setItemStatus(item, 'SOLD', now)
-      history(store, item, 'SALE', now, { referenceId: order.id, performedBy: command.requestedById, reason: `HANDED_TO_CUSTOMER (${command.commandCode})`, statusBefore: 'DISPENSE_FAILED', statusAfter: 'SOLD' })
-      for (const line of order.items) for (const allocation of line.allocations) if (allocation.inventoryItemId === item.id) allocation.status = 'DISPENSED'
-      const by = store.users.find(user => user.id === command.requestedById)
-      Object.assign(order, { status: 'COMPLETED', completedAt: iso(now), deliveredManually: true, deliveredManuallyAt: iso(now), deliveredManuallyBy: { id: command.requestedById, fullName: by?.fullName ?? '' } })
-      resolveReportsOnHandover(store, order.id, command.requestedById, now)
-      command.bowlCount = 1
-      if (task) task.removedCount += 1
-    }
-  }
   if (command.loads?.length) {
     const workOrder = store.workOrders.find(candidate => candidate.id === command.workOrderId)
     for (const load of command.loads) {
@@ -1120,7 +1082,7 @@ function applyGateEffect(store: MockStore, command: MockMaintenanceCommand, now:
   }
   // BE #168 (FLOW-4a): a bowl out through the lower gate empties the selling position; closing the upper gate with both
   // gates closed (CLOSE_UPPER, CLOSE_ALL) brings the stack down, a bowl put back fills it.
-  const tookOut = operation === 'CLOSE_LOWER' && (!!command.removedCount || !!command.handedToCustomer)
+  const tookOut = operation === 'CLOSE_LOWER' && !!command.removedCount
   if (!presentItems(store, slot.id!).length || putBack) slot.headReady = true
   else if (tookOut) slot.headReady = false
   else if ((operation === 'CLOSE_UPPER' || operation === 'CLOSE_ALL') && !lowerOf(slot) && !upperOf(slot)) slot.headReady = true
