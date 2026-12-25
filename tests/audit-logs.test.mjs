@@ -9,7 +9,7 @@ import { createMockFetcher, parseSelection } from '../src/api/mock/fetcher.ts'
 import { MOCK_ACCOUNTS, MOCK_PASSWORDS } from '../src/api/mock/seed.ts'
 import {
   auditActionLabel, auditActorText, auditChangedKeys, auditEntityLabel, auditEntityPath, auditListQuery, auditOptions, auditRangeProblem,
-  auditValueText, readAuditFilters, AUDIT_ACTION_LABELS, AUDIT_ENTITY_LABELS,
+  auditSlotCode, auditTitle, auditValueText, readAuditFilters, AUDIT_ACTION_LABELS, AUDIT_ENTITY_LABELS,
 } from '../src/admin/audit-logs.ts'
 
 const ID = '20000000-0000-0000-0000-000000000001'
@@ -41,6 +41,10 @@ test('labels, actor, links, options and recorded states', () => {
   assert.equal(auditValueText({ a: 1 }), '{\n  "a": 1\n}')
   assert.deepEqual(auditChangedKeys({ status: 'ACTIVE', name: 'x' }, { status: 'MAINTENANCE', name: 'x', reason: 'R' }), ['status', 'reason'])
   assert.deepEqual(auditChangedKeys(null, null), [])
+  // BE #206: a MACHINE_SLOT_* row belongs to the machine; the slot is named in the new value.
+  const slot = { action: 'MACHINE_SLOT_UPDATED', newValue: { capacity: '10', slotCode: 'A' } }
+  assert.deepEqual([auditSlotCode(slot), auditTitle(slot)], ['A', 'Sửa ngăn A'])
+  assert.deepEqual([auditSlotCode({ action: 'MACHINE_UPDATED', newValue: { slotCode: 'A' } }), auditTitle({ action: 'MACHINE_CREATED', newValue: null })], ['', 'Đăng ký máy'])
 })
 
 test('mock: ADMIN reads newest first with exact filters; STAFF 403; bad range 400', async () => {

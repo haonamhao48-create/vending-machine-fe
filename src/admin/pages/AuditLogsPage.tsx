@@ -11,8 +11,8 @@ import { formatDateTime } from '../../lib/format.ts'
 import { useQueryParams } from '../../lib/router.ts'
 import { activeFilterCount, clearFiltersPatch } from '../../lib/table-query.ts'
 import {
-  AUDIT_ACTION_LABELS, AUDIT_ENTITY_LABELS, AUDIT_FILTER_KEYS, auditActionLabel, auditActorText, auditChangedKeys, auditEntityLabel, auditEntityPath,
-  auditListQuery, auditOptions, auditRangeProblem, auditValueText, readAuditFilters,
+  AUDIT_ACTION_LABELS, AUDIT_ENTITY_LABELS, AUDIT_FILTER_KEYS, auditActorText, auditChangedKeys, auditEntityLabel, auditEntityPath,
+  auditListQuery, auditOptions, auditRangeProblem, auditSlotCode, auditTitle, auditValueText, readAuditFilters,
 } from '../audit-logs.ts'
 import { DataTable, DateFilter, Field, OpenButton, PAGE_SIZE, PageHead, Pagination, SearchFilter, SelectFilter } from '../kit.tsx'
 import { SearchSelect } from '../options-parts.tsx'
@@ -49,9 +49,9 @@ function AuditLogsPage() {
           empty="Không có thao tác nào phù hợp. Hãy đổi hoặc xóa bộ lọc." columns={[
             { head: 'Thời điểm', nowrap: true, cell: log => formatDateTime(log.createdAt) },
             { head: 'Người thực hiện', cell: log => log.userId ? <span className="break-all">{auditActorText(log)}</span> : <span className="text-muted-foreground">Hệ thống</span> },
-            { head: 'Hành động', cell: log => <span className="grid gap-0.5"><span>{auditActionLabel(log.action)}</span><span className="font-mono text-xs text-muted-foreground break-all">{log.action}</span></span> },
+            { head: 'Hành động', cell: log => <span className="grid gap-0.5"><span>{auditTitle(log)}</span><span className="font-mono text-xs text-muted-foreground break-all">{log.action}</span></span> },
             { head: 'Đối tượng', cell: log => <EntityCell log={log} /> },
-            { head: 'Chi tiết', cell: log => <Button type="button" size="sm" variant="outline" className="max-sm:h-11" aria-label={`Xem chi tiết: ${auditActionLabel(log.action)} lúc ${formatDateTime(log.createdAt)}`} onClick={() => setOpen(log)}>Xem</Button> },
+            { head: 'Chi tiết', cell: log => <Button type="button" size="sm" variant="outline" className="max-sm:h-11" aria-label={`Xem chi tiết: ${auditTitle(log)} lúc ${formatDateTime(log.createdAt)}`} onClick={() => setOpen(log)}>Xem</Button> },
           ]} />
         {state.data && <Pagination page={state.data.page} totalPages={state.data.totalPages} totalElements={state.data.totalElements} onPage={next => update({ page: String(next) })} />}
       </>}
@@ -70,13 +70,14 @@ function EntityCell({ log }: { log: AuditLog }) {
 function AuditDetail({ log, close }: { log: AuditLog; close: () => void }) {
   const before = auditValueText(log.oldValue)
   const after = auditValueText(log.newValue)
-  const changed = auditChangedKeys(log.oldValue, log.newValue)
+  // The slot code names the slot (in the title); it did not change.
+  const changed = auditChangedKeys(log.oldValue, log.newValue).filter(key => key !== 'slotCode' || !auditSlotCode(log))
   const path = auditEntityPath(log)
   const { onCloseAutoFocus } = useReturnFocus()
   return <Sheet open onOpenChange={value => { if (!value) close() }}>
     <SheetContent side="center" className="gap-0 p-0 motion-reduce:animate-none!" onCloseAutoFocus={onCloseAutoFocus}>
       <header className="border-b px-6 py-4 pr-14 max-sm:px-4 max-sm:pr-14">
-        <SheetTitle className="text-xl leading-7">{auditActionLabel(log.action)}</SheetTitle>
+        <SheetTitle className="text-xl leading-7">{auditTitle(log)}</SheetTitle>
         <SheetDescription className="mt-1">{formatDateTime(log.createdAt)} · {auditActorText(log)}</SheetDescription>
       </header>
       <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto px-6 py-5 text-[14px] max-sm:px-4">

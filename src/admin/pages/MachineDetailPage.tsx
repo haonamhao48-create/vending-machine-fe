@@ -47,6 +47,8 @@ import { useSession } from '../useSession.ts'
 import { canOpenPath } from '../routes.ts'
 import { focusByKey, focusLost, useReturnFocus } from '../return-focus.ts'
 import { saleState } from '../machines.ts'
+import { ON_SITE_NO_STOCK } from '../machine-work.ts'
+import { worksOnSite } from '../permissions.ts'
 import type { MachineStatus } from '../machines.ts'
 import {
   MACHINE_STATUS_ACTIONS, SLOT_FILTER_KEYS, SLOT_SORT, SLOT_STATUSES, SLOT_STATUS_HELP, SLOT_UNSUPPORTED, TAB_LABELS,
@@ -365,7 +367,7 @@ function SlotsTab({ machine, canWrite, canKeys, canInventory, canInventoryScreen
 function SlotStateBadge({ slot, machine, summary }: { slot: Slot; machine: Machine; summary: InventorySummary | null | undefined }) {
   const state = slotState(slot, machine, summary ?? null)
   if (!state) return <StatusBadge domain="slot" value={slot.status} />
-  if (summary === undefined && state.value === 'SELLING') return <span className="text-[13px] text-muted-foreground">Đang tải…</span>
+  if (summary === undefined && state.value === 'ON') return <span className="text-[13px] text-muted-foreground">Đang tải…</span>
   return <>
     <StatusBadge domain="slotState" value={state.value} describe={!state.detail} />
     {state.detail && <span className="text-xs text-muted-foreground">{state.detail}</span>}
@@ -373,10 +375,11 @@ function SlotStateBadge({ slot, machine, summary }: { slot: Slot; machine: Machi
 }
 
 function SlotSummary({ machineId, slot, onSummary }: { machineId: string; slot: Slot; onSummary: (slotId: string, summary: InventorySummary | null) => void }) {
+  const { subject } = useSession()
   const summary = useApi(signal => slotsApi.summary(machineId, slot.id, signal).then(
     data => { onSummary(slot.id, data); return data },
     error => { if (!signal.aborted) onSummary(slot.id, null); throw error }), `${machineId}|${slot.id}|${slot.updatedAt}`)
-  if (summary.error) return <span className="text-[13px] text-muted-foreground">Không tải được tồn kho</span>
+  if (summary.error) return <span className="text-[13px] text-muted-foreground">{worksOnSite(subject) && summary.error instanceof ApiError && summary.error.status === 404 ? ON_SITE_NO_STOCK : 'Không tải được tồn kho'}</span>
   const data = summary.data
   if (!data) return <span className="text-[13px] text-muted-foreground">Đang tải…</span>
   return <span className="grid gap-0.5 text-[13px]">

@@ -14,7 +14,8 @@ import { useSession } from './useSession.ts'
 
 const BOX = 'mb-4 flex flex-wrap items-start justify-between gap-3 rounded-lg border bg-muted/40 px-3.5 py-2.5 text-[13px]'
 
-export function LowStockSetting() {
+/** `onSaved`: what else on the page depends on the threshold (the backend sends no change event for it). */
+export function LowStockSetting({ onSaved }: { onSaved?: () => void }) {
   const { roles } = useSession()
   const isAdmin = roles.includes('ADMIN')
   const state = useApi(signal => (isAdmin ? inventorySettingsApi.get(signal) : Promise.resolve(undefined)), `inventory-settings|${isAdmin}`)
@@ -33,7 +34,7 @@ export function LowStockSetting() {
         : <p className="text-muted-foreground">Đang tải ngưỡng…</p>}
     </div>
     {setting && <Button type="button" variant="outline" size="sm" className="max-sm:h-11" data-focus-key="low-stock-edit" onClick={() => setEditing(true)}>Sửa ngưỡng</Button>}
-    {editing && setting && <ThresholdSheet setting={setting} close={() => setEditing(false)} saved={state.reload} />}
+    {editing && setting && <ThresholdSheet setting={setting} close={() => setEditing(false)} saved={() => { state.reload(); onSaved?.() }} />}
   </section>
 }
 

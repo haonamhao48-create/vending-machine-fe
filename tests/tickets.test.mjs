@@ -316,7 +316,7 @@ test('mock: admin assigns, unassigns, edits and cancels with the version; a stal
   await rejects(workOrdersApi.create({ type: 'MAINTENANCE', machineId: MACHINE_1, title: 'x' }), 403)
 })
 
-test('mock: check-in checks: INACTIVE machine, RESTOCK without lines; an INCIDENT keeps the machine selling unless stopMachine', async () => {
+test('mock: check-in checks: INACTIVE machine, RESTOCK without lines; every check-in stops the machine, an INCIDENT too', async () => {
   const { state } = setup()
   await signIn(state, 'admin')
   await rejects(workOrdersApi.create({ type: 'MAINTENANCE', machineId: MACHINE_3, title: 'Lắp đặt', selfAssign: true }), 409, error => error.message.startsWith('MACHINE_INACTIVE'))
@@ -328,7 +328,7 @@ test('mock: check-in checks: INACTIVE machine, RESTOCK without lines; an INCIDEN
   await rejects(checkInWork(empty.id), 409, error => error.message.startsWith('RESTOCK_WITHOUT_LINES'))
   const incident = await workOrdersApi.create({ type: 'INCIDENT', machineId: MACHINE_1, title: 'Khách báo', selfAssign: true })
   await checkInWork(incident.id)
-  assert.equal((await machinesApi.get(MACHINE_1)).status, 'ACTIVE')
+  assert.equal((await machinesApi.get(MACHINE_1)).status, 'MAINTENANCE')
   await rejects(workOrdersApi.create({ type: 'MAINTENANCE', machineId: MACHINE_1, title: 'x', restockLines: [] }), 400, error => !!error.fieldErrors.restockLines)
 })
 

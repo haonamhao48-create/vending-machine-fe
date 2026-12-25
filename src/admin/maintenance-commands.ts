@@ -83,7 +83,7 @@ export const COMMAND_INFO: Readonly<Record<MaintenanceOperation, CommandInfo>> =
   },
   CLOSE_LOWER: {
     label: 'Đóng ngăn dưới', confirm: true, danger: false,
-    does: 'Máy đóng cổng dưới. Khi đóng, ghi hộp kẹt đã giao tay cho khách hay đã bỏ đi.',
+    does: 'Máy đóng cổng dưới. Khi đóng, ghi hộp kẹt đã bỏ đi hay đưa lại vị trí bán.',
   },
   OPEN_UPPER: {
     label: 'Mở ngăn trên', confirm: false, danger: false,

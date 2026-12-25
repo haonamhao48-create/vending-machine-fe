@@ -156,19 +156,17 @@ function StepBar({ step, progress }: { step: WorkStep; progress: { index: number
   </div>
 }
 
-/** Step 1: at the machine, a photo, then check in (a MAINTENANCE work order stops the machine; an INCIDENT one when asked). */
+/** Step 1: at the machine, a photo, then check in (every type stops the machine). */
 function StartStep({ ticket, viewer, executes, started }: { ticket: WorkOrder; viewer: TicketViewer; executes: boolean; started: () => void }) {
-  const incident = ticket.type === 'INCIDENT'
   const [photos, setPhotos] = useState<File[]>([])
-  const [stop, setStop] = useState(false)
   const [pending, setPending] = useState(false)
   const [failure, setFailure] = useState('')
   async function start() {
     if (pending || !photos[0]) return
     setPending(true); setFailure('')
     try {
-      const checkedIn = await workOrdersApi.checkIn(ticket.id!, { photo: photos[0], version: ticket.version ?? 0, stopMachine: incident && stop })
-      toast.success('Đã check-in', { description: checkedInText(ticket.machineCode, checkedIn?.machineStatus, !incident || stop) })
+      const checkedIn = await workOrdersApi.checkIn(ticket.id!, { photo: photos[0], version: ticket.version ?? 0 })
+      toast.success('Đã check-in', { description: checkedInText(ticket.machineCode, checkedIn?.machineStatus) })
       started()
     } catch (error) {
       setFailure(errorMessage(ticketActionError(error, 'checkIn', 'detail')))
@@ -183,12 +181,7 @@ function StartStep({ ticket, viewer, executes, started }: { ticket: WorkOrder; v
     {ticket.status === 'ACCEPTED' && (executes
       ? <>
         <PhotoPicker files={photos} onChange={setPhotos} max={1} label="Ảnh tại máy" />
-        {incident
-          ? <label className="flex items-start gap-2">
-            <input type="checkbox" className={CHECK} checked={stop} onChange={event => setStop(event.target.checked)} />
-            <span>Chuyển máy sang Bảo trì (kiosk ngừng bán) trong lúc xử lý. Cần bật nếu phải mở cổng ngăn.</span>
-          </label>
-          : <p className="text-[13px] text-muted-foreground">Máy chuyển sang Bảo trì, kiosk ngừng bán cho tới khi bạn check-out.</p>}
+        <p className="text-[13px] text-muted-foreground">Máy chuyển sang Bảo trì, kiosk ngừng bán cho tới khi bạn check-out.</p>
         {failure && <p role="alert" className={ERROR_BOX}>{failure}</p>}
         <Button type="button" className={BIG} disabled={pending || !photos.length} onClick={() => void start()}>{pending ? 'Đang check-in…' : 'Check-in'}</Button>
       </>

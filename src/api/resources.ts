@@ -312,7 +312,6 @@ export const workOrdersApi = {
     const form = new FormData()
     form.append('photo', input.photo)
     form.append('version', String(input.version))
-    if (input.stopMachine) form.append('stopMachine', 'true')
     return request<WorkOrder>('POST', `/work-orders/${id(workOrderId)}/check-in`, { body: form, timeoutMs: UPLOAD_TIMEOUT_MS })
   },
   note: (workOrderId: string, note: string) => api.post<WorkOrder>(`/work-orders/${id(workOrderId)}/notes`, { note }),

@@ -585,14 +585,14 @@ function storePhoto(ctx: HandlerContext, order: MockWorkOrder, part: unknown, ph
   return id
 }
 
-/** ACCEPTED → IN_PROGRESS with a photo taken at the machine; RESTOCK / MAINTENANCE (or stopMachine) stop the machine. */
+/** ACCEPTED → IN_PROGRESS with a photo taken at the machine, which stops selling; only an INCIDENT without open column tasks may keep it on (stopMachine=false). */
 function checkInOrder(ctx: HandlerContext): Reply {
   const { store, now } = ctx
   const parts = partsOf(ctx.body)
   const errors: Record<string, string> = {}
   for (const name of Object.keys(parts)) if (!['photo', 'version', 'stopMachine'].includes(name)) errors[name] = 'Unknown part'
   const version = partVersion(parts, errors)
-  const stopMachine = partBoolean(parts, 'stopMachine', errors) === true
+  const stopMachine = partBoolean(parts, 'stopMachine', errors) !== false
   if (!isFile(parts.photo)) {
     if (Object.keys(errors).length) throw new MockHttpError(400, 'Validation Failed', errors)
     throw new MockHttpError(400, 'CHECK_IN_PHOTO_REQUIRED: a photo taken at the machine is required', { photo: 'CHECK_IN_PHOTO_REQUIRED' })
@@ -606,6 +606,7 @@ function checkInOrder(ctx: HandlerContext): Reply {
   if (machine.status === 'INACTIVE') throw conflict(`MACHINE_INACTIVE: machine ${machine.code} is INACTIVE`)
   if (order.type === 'RESTOCK' && !store.restockLines.some(line => line.workOrderId === order.id)) throw conflict(`RESTOCK_WITHOUT_LINES: work order ${order.code} has no restock line`)
   const stops = order.type !== 'INCIDENT' || stopMachine
+  if (!stops && (workOrderView(store, order, now).taskSummary?.open ?? 0) > 0) throw conflict('STOP_MACHINE_REQUIRED: this work order has column tasks; the machine must stop (stopMachine=true)')
   if (stops && store.orders.some(candidate => candidate.live && candidate.machineId === machine.id && ['PENDING_PAYMENT', 'PAID', 'DISPENSING'].includes(candidate.status))) {
     throw conflict(`MACHINE_HAS_ACTIVE_ORDERS: machine ${machine.code} still has orders being paid or dispensed`)
   }

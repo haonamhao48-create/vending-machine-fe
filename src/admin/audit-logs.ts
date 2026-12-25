@@ -91,6 +91,16 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   CUSTOMER_REPORT_REVIEWED: 'Tiếp nhận phản ánh của khách',
   CUSTOMER_REPORT_RESOLVED: 'Giải quyết phản ánh của khách',
   CUSTOMER_REPORT_REJECTED: 'Từ chối phản ánh của khách',
+  // BE #206 (25/12/2026): machines, their slots and accounts.
+  MACHINE_CREATED: 'Đăng ký máy',
+  MACHINE_UPDATED: 'Sửa cấu hình máy',
+  MACHINE_STATUS_CHANGED: 'Đổi trạng thái máy',
+  MACHINE_SLOT_CREATED: 'Thêm ngăn',
+  MACHINE_SLOT_UPDATED: 'Sửa ngăn',
+  MACHINE_SLOT_STATUS_CHANGED: 'Đổi trạng thái ngăn',
+  USER_CREATED: 'Tạo tài khoản',
+  USER_UPDATED: 'Sửa tài khoản',
+  USER_STATUS_CHANGED: 'Đổi trạng thái tài khoản',
 }
 
 /** Kinds of record (audit_logs.entity_type) as the backend spells them, in Vietnamese. */
@@ -103,6 +113,16 @@ export const AUDIT_ENTITY_LABELS: Readonly<Record<string, string>> = {
 }
 
 export const auditActionLabel = (action: string | undefined) => (action && AUDIT_ACTION_LABELS[action]) || action || '—'
+/** The slot a MACHINE_SLOT_* row is about: its record is the machine, the slot code is in the new value. '' for other rows. */
+export function auditSlotCode(log: Pick<AuditLog, 'action' | 'newValue'>): string {
+  const code = log.action?.startsWith('MACHINE_SLOT_') ? (log.newValue as { slotCode?: unknown } | null | undefined)?.slotCode : ''
+  return typeof code === 'string' ? code : ''
+}
+/** The action, with the slot it is about: "Sửa ngăn A". */
+export const auditTitle = (log: Pick<AuditLog, 'action' | 'newValue'>) => {
+  const slot = auditSlotCode(log)
+  return slot ? `${auditActionLabel(log.action)} ${slot}` : auditActionLabel(log.action)
+}
 export const auditEntityLabel = (type: string | undefined) => (type && AUDIT_ENTITY_LABELS[type]) || type || '—'
 /** "Hệ thống" for a change no user made (userId null, actor "system"), else the email. */
 export const auditActorText = (log: Pick<AuditLog, 'userId' | 'userEmail' | 'actor'>) => (log.userId ? log.userEmail || log.actor : 'Hệ thống')

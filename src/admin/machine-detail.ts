@@ -182,7 +182,7 @@ export const SLOT_STATUS_HELP: Record<SlotStatus, string> = {
   ERROR: 'Ngăn hỏng hoặc kẹt: kiosk không bán từ ngăn này cho tới khi chuyển lại Hoạt động.',
 }
 
-export interface SlotState { value: 'SELLING' | 'NOT_READY' | 'NOT_SELLING' | 'EMPTY'; detail: string }
+export interface SlotState { value: 'SELLING' | 'ON' | 'NOT_READY' | 'NOT_SELLING' | 'EMPTY'; detail: string }
 
 /**
  * What a slot really does now (ko 23/12/2026): its ACTIVE status only means nobody switched it off, so the machine and
@@ -196,8 +196,9 @@ export function slotState(
   if (!machine.lastSeenAt) return { value: 'NOT_READY', detail: 'Máy chưa kết nối' }
   if (machine.status === 'INACTIVE') return { value: 'NOT_SELLING', detail: 'Máy đang ngừng hoạt động' }
   if (machine.status === 'MAINTENANCE') return { value: 'NOT_SELLING', detail: 'Máy đang bảo trì' }
-  if (summary && !summary.occupiedCount) return { value: 'EMPTY', detail: 'Cần nạp hộp' }
-  if (summary && !summary.sellableCount) return { value: 'NOT_SELLING', detail: 'Không có hộp bán được' }
+  if (!summary) return { value: 'ON', detail: 'Chưa biết số hộp' }
+  if (!summary.occupiedCount) return { value: 'EMPTY', detail: 'Cần nạp hộp' }
+  if (!summary.sellableCount) return { value: 'NOT_SELLING', detail: 'Không có hộp bán được' }
   return { value: 'SELLING', detail: '' }
 }
 

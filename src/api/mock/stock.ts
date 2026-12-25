@@ -4,7 +4,7 @@
 // stock map of a machine in one call (GET /machines/{id}/stock-map) and the `details` of a LOW_STOCK alert.
 import { conflict, Form, MockHttpError, ok } from './http.ts'
 import type { HandlerContext, Route } from './handlers.ts'
-import { headOf, presentItems } from './handlers.ts'
+import { headOf, presentItems, stockScope } from './handlers.ts'
 import type { MockAlert, MockItem, MockStore } from './seed.ts'
 import { vietnamDate } from '../../admin/maintenance-schedules.ts'
 import type { InventorySettings, LowStockDetails, StockMap, StockMapSlot } from '../drafts/notifications-stock'
@@ -164,5 +164,5 @@ export const stockRoutes: Route[] = [
     if (threshold !== settings.defaultLowStockThreshold) Object.assign(settings, { defaultLowStockThreshold: threshold, version: version + 1, updatedAt: iso(ctx.now), updatedById: ctx.user!.id })
     return ok(settingsView(ctx.store))
   }),
-  route('GET', '/machines/:machineId/stock-map', { permission: 'INVENTORY_READ' }, ctx => ok(stockMap(ctx.store, decode(ctx.params.machineId), ctx.now))),
+  route('GET', '/machines/:machineId/stock-map', { permission: 'INVENTORY_READ' }, ctx => { stockScope(ctx, decode(ctx.params.machineId)); return ok(stockMap(ctx.store, decode(ctx.params.machineId), ctx.now)) }),
 ]

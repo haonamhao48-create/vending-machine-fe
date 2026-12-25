@@ -11,6 +11,8 @@ export const PAID_REPORT_HOLD_MS = 120_000
 export const ENDED_RETURN_MS = 10_000
 /** A failed dispense stays up long enough for the customer to write down or photograph the order code. */
 export const DISPENSE_FAILED_RETURN_MS = 60_000
+/** An open report QR holds the automatic return: the customer is scanning it. Longer than this, they have left. */
+export const REPORT_DIALOG_HOLD_MS = 180_000
 /** Past this, a PAID/DISPENSING order gets an explanation instead of an unchanging spinner. */
 export const DISPENSE_SLOW_MS = 45_000
 /** Past this without COMPLETED/DISPENSE_FAILED the kiosk stops waiting and shows the order code (like a failed dispense). */

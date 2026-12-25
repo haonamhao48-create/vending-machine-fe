@@ -194,10 +194,27 @@ const REASONS: Record<string, string> = {
   BATCH_BLOCKED: 'Lô bị chặn bán',
   JAM_CLEARED: 'Đã xử lý kẹt, hộp còn tốt',
   OTHER: 'Lý do khác',
+  // Why a dispense failed (BE DispenseFailureReason).
+  NO_BOWL_DETECTED: 'Không thấy hộp rơi xuống',
+  MANUAL_STOP: 'Máy bị dừng bằng tay khi đang nhả',
+  INTERRUPTED_BY_REBOOT: 'Máy khởi động lại khi đang nhả',
+  CONTROLLER_FAULT: 'Bộ điều khiển báo lỗi',
+  ABORTED_UNSPECIFIED: 'Máy dừng nhả, không rõ lý do',
+  RESULT_TIMEOUT: 'Máy không báo kết quả',
+  NOT_DELIVERED: 'Không gửi được lệnh tới máy',
+  COLUMN_OPEN: 'Cổng ngăn đang mở',
+  INVALID_COLUMN: 'Máy không có ngăn này',
+  INVALID_COMMAND_ID: 'Máy không nhận lệnh',
+  UNSUPPORTED_SCHEMA: 'Máy không nhận lệnh',
 }
+/** A box taken out while closing a gate: "<COMMAND> <REASON>" or "<COMMAND> <REASON>: <note>" (BE MaintenanceEffectApplier). */
+const CLOSE_REASON = /^(CLOSE_LOWER|CLOSE_ALL) ([A-Z_]+)(?:: ([\s\S]+))?$/
+const CLOSE_LABELS: Record<string, string> = { CLOSE_LOWER: 'Đóng ngăn dưới', CLOSE_ALL: 'Đóng tất cả' }
 export function reasonText(reason: string | null | undefined): string {
   const text = (reason ?? '').trim()
   if (!text) return ''
+  const [, command, code, note] = CLOSE_REASON.exec(text) ?? []
+  if (code && REASONS[code]) return `${REASONS[code]} (${CLOSE_LABELS[command]})${note ? `: ${note}` : ''}`
   return REASONS[text] ?? text
 }
 

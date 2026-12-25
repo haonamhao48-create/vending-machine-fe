@@ -101,11 +101,11 @@ export function resultBlockers(
 }
 
 /**
- * Toast after the check-in: what the machine does now, from the answer's machineStatus (a jam stops the machine before
- * anyone checks in); `stops` (this check-in asked to stop it) only when the answer has none.
+ * Toast after the check-in: what the machine does now, from the answer's machineStatus; every check-in stops the
+ * machine, so MAINTENANCE when the answer has none.
  */
-export function checkedInText(machineCode: string | undefined, status: WorkOrder['machineStatus'], stops: boolean): string {
-  const now = status ?? (stops ? 'MAINTENANCE' : 'ACTIVE')
+export function checkedInText(machineCode: string | undefined, status: WorkOrder['machineStatus']): string {
+  const now = status ?? 'MAINTENANCE'
   if (now === 'ACTIVE') return `Máy ${machineCode} vẫn bán bình thường.`
   return now === 'MAINTENANCE' ? `Máy ${machineCode} đang Bảo trì, kiosk ngừng bán.` : `Máy ${machineCode} đang ngừng hoạt động.`
 }

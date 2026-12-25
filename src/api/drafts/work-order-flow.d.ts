@@ -33,10 +33,10 @@ export interface AcceptWorkOrderRequest { version: number }
 /** POST /work-orders/{id}/decline: ASSIGNED → OPEN (unassigned), the assignee only; reason 1..500. */
 export interface DeclineWorkOrderRequest { version: number; reason: string }
 /**
- * POST /work-orders/{id}/check-in, multipart: `photo` (required, JPEG/PNG ≤ 10 MB), `version`, `stopMachine` (INCIDENT
- * only; RESTOCK/MAINTENANCE always stop the machine). ACCEPTED → IN_PROGRESS. 400 CHECK_IN_PHOTO_REQUIRED.
+ * POST /work-orders/{id}/check-in, multipart: `photo` (required, JPEG/PNG ≤ 10 MB), `version`. The machine goes to
+ * MAINTENANCE for every type: the FE never sends `stopMachine`, whose default is true (ko 25/12/2026). ACCEPTED → IN_PROGRESS. 400 CHECK_IN_PHOTO_REQUIRED.
  */
-export interface CheckInInput { photo: File | Blob; version: number; stopMachine?: boolean }
+export interface CheckInInput { photo: File | Blob; version: number }
 /**
  * POST /work-orders/{id}/check-out, multipart: `photos` (repeated, at least 1), `version`, `note` (1..2000),
  * `resolveLinkedAlerts` (default true), `lineVariances` (RESTOCK, JSON text of LineVariance[]). IN_PROGRESS → DONE.

@@ -27,10 +27,10 @@ test('the person moves between steps 2–4, but an open gate keeps them on the g
 })
 
 test('F7: the check-in toast says what the machine does now, not what was ticked', () => {
-  assert.match(checkedInText('M1', 'MAINTENANCE', false), /đang Bảo trì, kiosk ngừng bán/, 'a jam had stopped it already')
-  assert.match(checkedInText('M1', 'ACTIVE', false), /vẫn bán bình thường/)
-  assert.match(checkedInText('M1', undefined, true), /đang Bảo trì/, 'no status in the answer: what was asked')
-  assert.match(checkedInText('M1', 'INACTIVE', false), /ngừng hoạt động/)
+  assert.match(checkedInText('M1', 'MAINTENANCE'), /đang Bảo trì, kiosk ngừng bán/, 'a jam had stopped it already')
+  assert.match(checkedInText('M1', 'ACTIVE'), /vẫn bán bình thường/)
+  assert.match(checkedInText('M1', undefined), /đang Bảo trì/, 'no status in the answer: every check-in stops the machine')
+  assert.match(checkedInText('M1', 'INACTIVE'), /ngừng hoạt động/)
 })
 
 test('the check-out toast says the machine sells again only when it does', () => {

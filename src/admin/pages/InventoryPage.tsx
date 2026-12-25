@@ -7,7 +7,7 @@
 // history and a blocking head to the history of that box (screen I4, ./InventoryHistoryPage.tsx).
 // Connectivity (FE 6.4): the machine picker and the map header show "Trực tuyến" / "Mất kết nối (OFFLINE)" (180 s rule of
 // ../connection.ts), reloaded every 30 s, with a warning on the map while the machine is OFFLINE.
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { ArrowDownToLine, CircleAlert, History, Lock, PackageMinus, RefreshCw, TriangleAlert } from 'lucide-react'
 import { ApiError } from '../../api/client.ts'
 import { inventoryApi, machinesApi, slotsApi } from '../../api/resources.ts'
@@ -78,12 +78,13 @@ function InventoryPage() {
   const onSite = worksOnSite(subject)
   const onSiteScope = useOnSiteMachines(onSite)
   const scope = onSite ? onSiteScope : undefined
+  const [thresholdSaves, setThresholdSaves] = useState(0)
 
   return <>
     <PageHead title="Tồn kho" />
     <InventoryTabs current="items" />
     <DiscountSetting />
-    <LowStockSetting />
+    <LowStockSetting onSaved={() => setThresholdSaves(count => count + 1)} />
     {onSite && <p role="note" className="mb-4 rounded-lg border bg-muted/40 px-3.5 py-2.5 text-[13px]">{ON_SITE_STOCK_NOTE}</p>}
     <div className="mb-4 flex flex-wrap items-center gap-2">
       <span id="inventory-view-label" className="text-[13px] text-muted-foreground">Cách xem</span>
@@ -93,13 +94,13 @@ function InventoryPage() {
           onClick={() => update({ view: name === 'map' ? undefined : name })}>{VIEW_LABELS[name]}</Button>)}
       </div>
     </div>
-    {view === 'map' ? <MapView canMaintain={canMaintain} scope={scope} /> : <ListView scope={scope} />}
+    {view === 'map' ? <MapView canMaintain={canMaintain} scope={scope} thresholdSaves={thresholdSaves} /> : <ListView scope={scope} />}
   </>
 }
 
 // ---- map
 
-function MapView({ canMaintain, scope }: { canMaintain: boolean; scope?: OnSiteScope }) {
+function MapView({ canMaintain, scope, thresholdSaves }: { canMaintain: boolean; scope?: OnSiteScope; thresholdSaves: number }) {
   const { params, update } = useQueryParams()
   const { machineId, slotId } = readMapQuery(params)
   const allMachines = useStockMachineOptions()
@@ -109,6 +110,14 @@ function MapView({ canMaintain, scope }: { canMaintain: boolean; scope?: OnSiteS
   const work = useMachineWork(machineId, canMaintain)
   const workPath = workPathOf(work.selected)
   const state = useApi(signal => readable ? loadMachineMap(machineId, signal) : Promise.resolve(undefined), `${machineId}|${readable}`)
+  // A saved threshold changes which slots are "Sắp hết".
+  const { reload } = state
+  const seenSaves = useRef(thresholdSaves)
+  useEffect(() => {
+    if (seenSaves.current === thresholdSaves) return
+    seenSaves.current = thresholdSaves
+    reload()
+  }, [thresholdSaves, reload])
   // While another machine loads, the previous one's map (and its slots in the Ngăn filter) is not shown.
   const data = machineId && state.data?.machine.id === machineId ? state.data : undefined
   const forbidden = state.error instanceof ApiError && state.error.status === 403

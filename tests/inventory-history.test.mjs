@@ -90,6 +90,10 @@ test('row wording: reference kind, event, reason and who did it', () => {
   assert.equal(reasonText('RESERVATION_EXPIRED'), 'Hết thời gian giữ chỗ')
   assert.equal(reasonText('  Hộp móp  '), 'Hộp móp')
   assert.equal(reasonText(null), '')
+  assert.equal(reasonText('NO_BOWL_DETECTED'), 'Không thấy hộp rơi xuống')
+  assert.equal(reasonText('CLOSE_LOWER DISPENSE_FAILED'), 'Hộp nhả hàng thất bại (Đóng ngăn dưới)')
+  assert.equal(reasonText('CLOSE_ALL DAMAGED: nắp nứt: 2 hộp'), 'Hộp dập, hỏng (Đóng tất cả): nắp nứt: 2 hộp', 'the note is kept')
+  for (const unknown of ['CLOSE_LOWER NEW_REASON', 'NEW_COMMAND DAMAGED', 'NEW_REASON']) assert.equal(reasonText(unknown), unknown, 'an unknown code is shown as it is')
 
   const staff = '10000000-0000-0000-0000-000000000002'
   assert.equal(performerText({ type: 'RESERVE' }, {}), 'Hệ thống')

@@ -78,6 +78,7 @@ export const STATUS_CATALOG = {
   /** What a switched-on slot can really do now, worked out by slotState (src/admin/machine-detail.ts); not a backend enum. */
   slotState: {
     SELLING: { label: 'Hoạt động', tone: 'success', icon: 'active', description: 'Ngăn có hộp và đang bán được.' },
+    ON: { label: 'Đang bật', tone: 'neutral', icon: 'active', description: 'Ngăn đang bật. Chưa biết còn hộp để bán hay không.' },
     NOT_READY: { label: 'Chưa sẵn sàng', tone: 'neutral', icon: 'dashed', description: 'Máy chưa từng kết nối nên ngăn chưa dùng được.' },
     NOT_SELLING: { label: 'Chưa bán', tone: 'warning', icon: 'pause', description: 'Ngăn đang bật nhưng chưa bán được.' },
     EMPTY: { label: 'Hết hàng', tone: 'warning', icon: 'alert', description: 'Ngăn không còn hộp nào. Cần nạp hộp.' },
